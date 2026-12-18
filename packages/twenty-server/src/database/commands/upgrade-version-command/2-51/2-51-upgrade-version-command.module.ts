@@ -13,6 +13,7 @@ import { UpdateBettyGuiaSkillContentCommand } from 'src/database/commands/upgrad
 import { OfferFinanzasInBettyGuiaSkillCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-workspace-command-1794990000000-offer-finanzas-in-betty-guia-skill.command';
 import { AddBettyExplorarSkillCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-workspace-command-1795100000000-add-betty-explorar-skill.command';
 import { AddExplorePointerToBettyGuiaSkillCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-workspace-command-1795100000001-add-explore-pointer-to-betty-guia-skill.command';
+import { UnlistRegistrySyncedRegistrationsCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-workspace-command-1795200000000-unlist-registry-synced-registrations.command';
 import { ApplicationModule } from 'src/engine/core-modules/application/application.module';
 import { ConnectedAccountMetadataModule } from 'src/engine/metadata-modules/connected-account/connected-account-metadata.module';
 import { WorkspaceCacheModule } from 'src/engine/workspace-cache/workspace-cache.module';
@@ -39,6 +40,7 @@ import { WorkspaceMigrationModule } from 'src/engine/workspace-manager/workspace
     OfferFinanzasInBettyGuiaSkillCommand,
     AddBettyExplorarSkillCommand,
     AddExplorePointerToBettyGuiaSkillCommand,
+    UnlistRegistrySyncedRegistrationsCommand,
   ],
 })
 export class V2_51_UpgradeVersionCommandModule {}
