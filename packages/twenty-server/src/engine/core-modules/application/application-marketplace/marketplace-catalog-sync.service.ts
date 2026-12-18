@@ -7,6 +7,7 @@ import {
   MarketplaceService,
   type RegistryPackageInfo,
 } from 'src/engine/core-modules/application/application-marketplace/marketplace.service';
+import { TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
 import { ApplicationPackageFetcherService } from 'src/engine/core-modules/application/application-package/application-package-fetcher.service';
 import { ApplicationRegistrationVersionService } from 'src/engine/core-modules/application/application-registration-version/application-registration-version.service';
 import { ApplicationRegistrationAssetService } from 'src/engine/core-modules/application/application-registration/application-registration-asset.service';
@@ -27,6 +28,7 @@ export class MarketplaceCatalogSyncService {
     private readonly applicationRegistrationVersionService: ApplicationRegistrationVersionService,
     private readonly marketplaceService: MarketplaceService,
     private readonly applicationPackageFetcherService: ApplicationPackageFetcherService,
+    private readonly twentyConfigService: TwentyConfigService,
   ) {}
 
   async syncCatalog(): Promise<void> {
@@ -78,6 +80,9 @@ export class MarketplaceCatalogSyncService {
             sourcePackage: pkg.name,
             latestAvailableVersion: pkg.version ?? null,
             manifest: fetchedManifest,
+            isListed: this.twentyConfigService.get(
+              'MARKETPLACE_CATALOG_SYNC_CRON_ENABLED',
+            ),
           });
 
         if (!isDefined(registration)) {
