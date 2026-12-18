@@ -15,6 +15,10 @@
 // consent screen read for Betty's app icon and ornament, with every image the
 // page PAINTED (img sources plus computed background-image) asserted to name no
 // Twenty asset
+// -> (CRM-064) Settings > Applications as that administrator: the marketplace
+// lists Finanzas and not the synced registry registration planted by this run,
+// the installed tab and the detail of Finanzas carry no upstream text, link or
+// image, and the planted registration's own detail is not served
 // -> every request the page made to a host other than loopback reported as
 // metadata and asserted to name no Twenty-owned host.
 // @e2e-falla-si: put "Twenty" back in any of those screens, point the legal
@@ -50,6 +54,7 @@ import {
   founderWorkspaceOrigin,
   http,
   linuxRepoRoot,
+  psql,
   wsl,
 } from '../mcp/lib.mjs';
 
@@ -67,6 +72,10 @@ const PHASE_TIMEOUT_MS = 420_000;
 // Registered but never dialled: the consent screen is only read, never
 // submitted, so nothing ever redirects here.
 const AUTHORIZE_REDIRECT_URI = 'http://127.0.0.1:43999/aos-crm-brand-callback';
+
+const UPSTREAM_APP_ID = randomUUID();
+const UPSTREAM_APP_NAME = `Last contact, by Twenty ${RUN_MARKER}`;
+const FINANZAS_UNIVERSAL_IDENTIFIER = 'e591c455-b58d-471b-9b56-99d444b33c0c';
 
 let linuxRoot = null;
 let workspaceBaseUrl = null;
@@ -174,6 +183,35 @@ function assertPhasePassed(result, phase) {
   assert.ok(result.checks.length > 0, `phase '${phase}' ran no checks at all`);
 }
 
+// A registry registration in the state the beta is in after the 2.51 upgrade:
+// source npm, unlisted. It is a copy of the Finanzas row with its own identity,
+// so every NOT NULL column is already satisfied. Removed again in after().
+function plantSyncedRegistration() {
+  const finanzas = Number(
+    psql(
+      `select count(*) from core."applicationRegistration" where "universalIdentifier" = '${FINANZAS_UNIVERSAL_IDENTIFIER}' and "isListed" = true`,
+    ),
+  );
+
+  assert.equal(
+    finanzas,
+    1,
+    'the local stack has no listed Finanzas registration: register and list the Finanzas tarball first (docs/aos/product/BETA_RUNBOOK.md)',
+  );
+  psql(
+    `create temp table crm064_plant as select * from core."applicationRegistration" where "universalIdentifier" = '${FINANZAS_UNIVERSAL_IDENTIFIER}'; ` +
+      `update crm064_plant set id = gen_random_uuid(), "universalIdentifier" = '${UPSTREAM_APP_ID}', name = '${UPSTREAM_APP_NAME}', ` +
+      `"sourceType" = 'npm', "sourcePackage" = '@aos-brand/${RUN_MARKER}', "isListed" = false, "oAuthClientId" = gen_random_uuid()::text; ` +
+      `insert into core."applicationRegistration" select * from crm064_plant;`,
+  );
+}
+
+function removePlantedRegistration() {
+  psql(
+    `delete from core."applicationRegistration" where "universalIdentifier" = '${UPSTREAM_APP_ID}'`,
+  );
+}
+
 before(async () => {
   linuxRoot = linuxRepoRoot();
 
@@ -202,6 +240,7 @@ before(async () => {
   );
 
   await waitForHealthy(HEALTH_TIMEOUT_MS);
+  plantSyncedRegistration();
   workspaceBaseUrl = founderWorkspaceOrigin();
 
   // The same context crm-browser-e2e builds, derived from the shared
@@ -227,6 +266,8 @@ before(async () => {
 });
 
 after(() => {
+  if (linuxRoot) removePlantedRegistration();
+
   // Only this run's own image tag, by name. Nothing by pattern, by age or by
   // image: this daemon also holds the running stack and other gates' images.
   if (linuxRoot) {
@@ -308,13 +349,22 @@ test("the OAuth consent screen shows Betty's icon and ornament, not Twenty's log
   assertNoTwentyHost(results.authorize, 'authorize');
 });
 
+test('Settings > Applications shows only Finanzas, with no upstream text, link or image, and the planted registry registration stays hidden', () => {
+  results.applications = runBrowserPhase('applications', {
+    AOS_CRM_UPSTREAM_APP_NAME: UPSTREAM_APP_NAME,
+    AOS_CRM_UPSTREAM_APP_ID: UPSTREAM_APP_ID,
+  });
+  assertPhasePassed(results.applications, 'applications');
+  assertNoTwentyHost(results.applications, 'applications');
+});
+
 test('no phase reached a Twenty-owned host at all', () => {
   const phases = Object.entries(results);
 
   assert.equal(
     phases.length,
-    4,
-    `expected four measured phases, got ${phases.map(([name]) => name).join(', ') || 'none'}`,
+    5,
+    `expected five measured phases, got ${phases.map(([name]) => name).join(', ') || 'none'}`,
   );
 
   for (const [phase, result] of phases) assertNoTwentyHost(result, phase);

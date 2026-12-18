@@ -416,6 +416,97 @@ async function runAuthorizePhase(page) {
   );
 }
 
+// CRM-064: Settings > Applications as a workspace administrator. The upstream
+// catalog and the cover screenshot both reached the founder there, so this
+// reads the marketplace tab, the installed tab and the detail of the listed
+// app, and judges what each page SHOWS: text, link targets and painted images.
+const FINANZAS_UNIVERSAL_IDENTIFIER = 'e591c455-b58d-471b-9b56-99d444b33c0c';
+const UPSTREAM_HOST = /\btwenty(hq)?\b[a-z0-9.-]*\.[a-z]{2,}/i;
+const UPSTREAM_IMAGE = /twenty|cover-(?:light|dark)|standard-illustrations|custom-illustrations/i;
+
+async function recordApplicationsSurface(page, label) {
+  recordNoTwenty(`no "Twenty" text on ${label}`, await visibleText(page));
+
+  const hrefs = await page
+    .locator('a[href]')
+    .evaluateAll((anchors) => anchors.map((a) => a.getAttribute('href') ?? ''));
+  const upstreamLinks = hrefs.filter((href) => UPSTREAM_HOST.test(href));
+
+  record(
+    `no link on ${label} points to an upstream host`,
+    upstreamLinks.length === 0,
+    upstreamLinks.join(' | ').slice(0, 300),
+  );
+
+  const painted = await paintedImageUrls(page);
+  const upstreamImages = painted.filter((value) => UPSTREAM_IMAGE.test(value));
+
+  record(
+    `no image on ${label} is an upstream asset`,
+    upstreamImages.length === 0,
+    upstreamImages.join(' | ').slice(0, 300),
+  );
+}
+
+async function runApplicationsPhase(page) {
+  const upstreamName = requireEnv('AOS_CRM_UPSTREAM_APP_NAME');
+
+  await signIn(page);
+  await page.goto(`${BASE_URL}/settings/applications`, {
+    waitUntil: 'domcontentloaded',
+  });
+  await page
+    .getByRole('tab', { name: /marketplace/i })
+    .first()
+    .waitFor({ timeout: LOCATOR_TIMEOUT_MS });
+
+  const finanzasCard = page.locator(
+    `a[href*="${FINANZAS_UNIVERSAL_IDENTIFIER}"], [data-testid*="${FINANZAS_UNIVERSAL_IDENTIFIER}"]`,
+  );
+
+  await finanzasCard.first().waitFor({ timeout: LOCATOR_TIMEOUT_MS });
+  record('the marketplace lists Finanzas', true);
+
+  const marketplaceText = await visibleText(page);
+
+  record(
+    'the marketplace does not list the synced registry registration',
+    !marketplaceText.includes(upstreamName),
+    `looked for "${upstreamName}"`,
+  );
+  record(
+    'the marketplace has no cover image of the upstream product',
+    (await paintedImageUrls(page)).every(
+      (value) => !/cover-(?:light|dark)/i.test(value),
+    ),
+  );
+  await recordApplicationsSurface(page, 'the marketplace');
+
+  await page.getByRole('tab', { name: /installed/i }).first().click();
+  await page.waitForTimeout(1500);
+  await recordApplicationsSurface(page, 'the installed tab');
+
+  await page.goto(
+    `${BASE_URL}/settings/applications/available/${FINANZAS_UNIVERSAL_IDENTIFIER}`,
+    { waitUntil: 'domcontentloaded' },
+  );
+  await page
+    .getByText(/finanzas/i)
+    .first()
+    .waitFor({ timeout: LOCATOR_TIMEOUT_MS });
+  await recordApplicationsSurface(page, 'the detail of Finanzas');
+
+  await page.goto(`${BASE_URL}/settings/applications/available/${requireEnv('AOS_CRM_UPSTREAM_APP_ID')}`, {
+    waitUntil: 'domcontentloaded',
+  });
+  await page.waitForTimeout(2500);
+  record(
+    'the detail of the synced registry registration is not served',
+    !(await visibleText(page)).includes(upstreamName),
+    `looked for "${upstreamName}"`,
+  );
+}
+
 async function main() {
   // chromiumSandbox: true EXPLICITLY. Playwright's own default is false, and a
   // browser with its sandbox off is not the browser this acceptance is about.
@@ -452,6 +543,7 @@ async function main() {
     else if (PHASE === 'settings') await runSettingsPhase(page);
     else if (PHASE === 'navigation') await runNavigationPhase(page);
     else if (PHASE === 'authorize') await runAuthorizePhase(page);
+    else if (PHASE === 'applications') await runApplicationsPhase(page);
     else throw new Error(`unknown phase '${PHASE}'`);
   } finally {
     await context.close();
