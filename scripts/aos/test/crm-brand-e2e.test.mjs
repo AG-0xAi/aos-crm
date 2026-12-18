@@ -156,7 +156,8 @@ function hostOf(metadata) {
 // Every Twenty-owned host family CRM-019 removed a caller for: the icon
 // provider, the placeholder images, the documentation, the hosted app and the
 // telemetry endpoint.
-const FORBIDDEN_HOST_PATTERN = /\btwenty(hq|-[a-z]+)?\b[a-z0-9.-]*\.[a-z]{2,}$/i;
+const FORBIDDEN_HOST_PATTERN =
+  /\btwenty(hq|-[a-z]+)?\b[a-z0-9.-]*\.[a-z]{2,}$/i;
 
 function assertNoTwentyHost(result, phase) {
   const hosts = [...new Set(result.externalRequests.map(hostOf))];
