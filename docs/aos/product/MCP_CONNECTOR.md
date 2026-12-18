@@ -393,8 +393,9 @@ workspace, aunque comparta el mismo despliegue. Lo prueba
 ### Cómo arranca
 
 En **ChatGPT**, la persona abre una conversación nueva con el conector de Betty activo y escribe
-algo como «Hola @Betty, soy Andrés» (o se presenta, pregunta qué puede hacer Betty, o describe un
-problema sin nombrar una función concreta). ChatGPT solo enruta el saludo al conector cuando la
+algo como «Hola @Betty, soy Andrés» (o se presenta, o describe un problema sin nombrar una
+función concreta). Preguntar qué puede hacer Betty ya no abre la entrevista: lo atiende
+`explore_betty` (sección 11). ChatGPT solo enruta el saludo al conector cuando la
 persona menciona `@Betty` explícitamente — sin esa mención, lo trata como charla y nunca llama a
 ninguna herramienta.
 
@@ -447,3 +448,56 @@ sin duplicarla si ya existe (segunda corrida: no-op). `upgrade:2-51:update-betty
 reescribe el contenido en los workspaces que ya la tenían de antes de CRM-047, para que dejen de
 pedirle al asistente que busque la nota de perfil por su cuenta; también es no-op si el contenido ya
 coincide con el catálogo.
+
+## 11. CRM-063 — «Qué puedo hacer con Betty» (`explore_betty`)
+
+La persona puede ver en cualquier momento todo lo que Betty puede hacer, por categorías y con
+ejemplos, incluidas las plantillas listas para instalar como Finanzas. Se apoya en el catálogo de
+casos que ya existe (110 casos en 8 categorías).
+
+### Quién responde a qué
+
+| La persona… | Herramienta |
+|---|---|
+| Saluda, se presenta o describe un problema sin nombrar una función | `start_betty_guide`: abre la entrevista (saluda por el nombre y hace la primera pregunta). No cambia. |
+| Pregunta «¿qué puedes hacer?», pide ayuda, el menú, ejemplos o las funciones («ayuda», «menú», «what can you do») | `explore_betty` |
+| Pide algo que cubre una plantilla sin nombrarla («ayúdame a organizar mis finanzas», «quiero llevar mis gastos», «registra esta compra») | `explore_betty` |
+
+«Pregunta qué puede hacer Betty» salió del disparador de `start_betty_guide`, tanto en las
+instrucciones del servidor como en la descripción de la herramienta. El saludo y la presentación
+siguen igual.
+
+### La herramienta
+
+`explore_betty` es de solo lectura y cerrada al mundo, como `search_use_cases` y `list_templates`. Entrada
+opcional: `category`.
+
+- **Sin `category`:** devuelve `categories` (nombre, número de casos y dos ejemplos con título y prompt;
+  los dos primeros por `level`, así que el resultado es estable), `templates` (las plantillas registradas
+  en este servidor, con `installed` para el workspace de quien llama, con la misma regla que
+  `list_templates`) y `howToGoDeeper` (volver a llamar con una categoría, o usar `search_use_cases`).
+- **Con una categoría conocida** (sin distinguir mayúsculas ni acentos): todos los casos de esa categoría,
+  con título, objetivo, el primer prompt y los conectores que necesita.
+- **Con una categoría desconocida:** `validCategories` y un mensaje; no lanza error.
+
+Solo lee el catálogo estático y el estado de instalación de las plantillas. Nunca lee registros del
+workspace.
+
+### El comando del menú
+
+Cada workspace tiene la skill estándar `betty-explorar`, titulada «Qué puedo hacer con Betty», que
+aparece en `prompts/list` (el menú `/` del cliente). Su contenido pide al asistente que llame a
+`explore_betty`, muestre las categorías con su número de casos y un ejemplo cada una (nunca el
+catálogo entero), deje elegir una categoría o describir lo que quiere (entonces llama a
+`explore_betty` con la categoría o a `search_use_cases`), ofrezca en una línea cada plantilla no
+instalada, instale solo con un «sí» explícito mediante `install_template` y no invente casos,
+plantillas ni límites. «Conóceme» (`betty-guia`) añade una línea al proponer caminos: la persona puede
+preguntar «¿Qué puedes hacer?» en cualquier momento.
+
+### Workspaces existentes
+
+- `upgrade:2-51:add-betty-explorar-skill` añade `betty-explorar` a los workspaces que no la tienen.
+- `upgrade:2-51:add-explore-pointer-to-betty-guia-skill` reescribe el contenido de `betty-guia` cuando
+  difiere del estándar.
+
+Ambos son idempotentes: la segunda corrida no cambia nada, y con `--dry-run` no escriben.
