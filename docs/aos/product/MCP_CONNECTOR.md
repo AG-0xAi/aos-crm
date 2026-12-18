@@ -453,7 +453,7 @@ coincide con el catálogo.
 
 La persona puede ver en cualquier momento todo lo que Betty puede hacer, por categorías y con
 ejemplos, incluidas las plantillas listas para instalar como Finanzas. Se apoya en el catálogo de
-casos que ya existe (110 casos en 8 categorías).
+casos que ya existe (8 categorías).
 
 ### Quién responde a qué
 
