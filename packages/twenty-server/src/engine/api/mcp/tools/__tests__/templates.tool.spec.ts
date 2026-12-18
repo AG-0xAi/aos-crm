@@ -2,6 +2,9 @@ import { BETTY_TEMPLATES } from 'src/engine/api/mcp/constants/betty-template-cat
 import { createInstallTemplateTool } from 'src/engine/api/mcp/tools/install-template.tool';
 import { createListTemplatesTool } from 'src/engine/api/mcp/tools/list-templates.tool';
 
+import { MarketplaceQueryService } from 'src/engine/core-modules/application/application-marketplace/marketplace-query.service';
+import { ApplicationRegistrationSourceType } from 'src/engine/core-modules/application/application-registration/enums/application-registration-source-type.enum';
+
 const FINANZAS = BETTY_TEMPLATES[0];
 const WORKSPACE_A = 'workspace-a';
 const WORKSPACE_B = 'workspace-b';
@@ -125,6 +128,50 @@ describe('install_template', () => {
       entryPoints: FINANZAS.entryPoints,
     });
     expect(install).toHaveBeenCalledTimes(1);
+  });
+
+  it('installs a TARBALL registration that is unlisted and absent from the marketplace catalog', async () => {
+    const world = buildWorld();
+    const services = buildServices(world);
+    const unlistedTarball = {
+      id: 'registration-1',
+      sourceType: ApplicationRegistrationSourceType.TARBALL,
+      isListed: false,
+    };
+    const catalogService = new MarketplaceQueryService(
+      {} as never,
+      {} as never,
+      { get: jest.fn().mockResolvedValue({}) } as never,
+      {} as never,
+    );
+
+    await expect(catalogService.findManyMarketplaceApps()).resolves.toEqual([]);
+
+    const tool = createInstallTemplateTool({
+      caller: {
+        workspaceId: WORKSPACE_A,
+        userWorkspaceId: 'user-workspace-1',
+        apiKeyId: undefined,
+        applicationId: undefined,
+        agentId: undefined,
+      },
+      ...services,
+      applicationRegistrationLookupService: {
+        findOneByUniversalIdentifierGlobal: jest
+          .fn()
+          .mockResolvedValue(unlistedTarball),
+      } as never,
+    });
+
+    await expect(
+      tool.execute({ templateId: 'finanzas' }),
+    ).resolves.toMatchObject({ success: true, status: 'installed' });
+    expect(services.install).toHaveBeenCalledWith(
+      expect.objectContaining({
+        appRegistrationId: 'registration-1',
+        workspaceId: WORKSPACE_A,
+      }),
+    );
   });
 
   it('never installs in another workspace: the workspace comes from the caller, not from input', async () => {

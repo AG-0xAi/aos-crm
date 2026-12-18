@@ -66,11 +66,15 @@ export class MarketplaceQueryService {
 
   async findMarketplaceAppDetail(
     universalIdentifier: string,
+    workspaceId?: string,
   ): Promise<MarketplaceAppDetailDTO> {
     const registration =
       await this.findRegistrationByUniversalIdentifier(universalIdentifier);
 
-    if (!isRegistrationVisibleToUsers(registration)) {
+    if (
+      !isRegistrationVisibleToUsers(registration) &&
+      !(await this.isInstalledInWorkspace(registration, workspaceId))
+    ) {
       throw new ApplicationRegistrationException(
         `No application registration found for identifier "${universalIdentifier}"`,
         ApplicationRegistrationExceptionCode.APPLICATION_REGISTRATION_NOT_FOUND,
@@ -78,6 +82,22 @@ export class MarketplaceQueryService {
     }
 
     return this.toMarketplaceAppDetailDTO(registration);
+  }
+
+  private async isInstalledInWorkspace(
+    registration: ApplicationRegistrationEntity,
+    workspaceId?: string,
+  ): Promise<boolean> {
+    if (!isDefined(workspaceId)) {
+      return false;
+    }
+
+    return isDefined(
+      await this.applicationService.findOneApplication({
+        universalIdentifier: registration.universalIdentifier,
+        workspaceId,
+      }),
+    );
   }
 
   async findRegistrationByUniversalIdentifier(

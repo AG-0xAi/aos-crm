@@ -5,7 +5,10 @@ const FINANZAS_UNIVERSAL_IDENTIFIER = 'e591c455-b58d-471b-9b56-99d444b33c0c';
 const NPM_UNIVERSAL_IDENTIFIER = '66a504cc-0a75-410e-a43f-cdeae1db1522';
 
 describe('MarketplaceQueryService.findMarketplaceAppDetail', () => {
-  const buildService = (registration: Record<string, unknown>) =>
+  const buildService = (
+    registration: Record<string, unknown>,
+    installedApplication: unknown = null,
+  ) =>
     new MarketplaceQueryService(
       {
         findOneByUniversalIdentifierGlobal: jest
@@ -19,6 +22,7 @@ describe('MarketplaceQueryService.findMarketplaceAppDetail', () => {
       {} as never,
       {
         countInstalledWorkspacesForApplication: jest.fn().mockResolvedValue(0),
+        findOneApplication: jest.fn().mockResolvedValue(installedApplication),
       } as never,
     );
 
@@ -41,6 +45,58 @@ describe('MarketplaceQueryService.findMarketplaceAppDetail', () => {
     await expect(
       service.findMarketplaceAppDetail(NPM_UNIVERSAL_IDENTIFIER),
     ).rejects.toThrow('No application registration found');
+  });
+
+  it('still serves an unlisted NPM registration installed in the caller workspace', async () => {
+    const service = buildService(
+      registration({
+        universalIdentifier: NPM_UNIVERSAL_IDENTIFIER,
+        sourceType: ApplicationRegistrationSourceType.NPM,
+        isListed: false,
+      }),
+      { id: 'application-id' },
+    );
+
+    await expect(
+      service.findMarketplaceAppDetail(
+        NPM_UNIVERSAL_IDENTIFIER,
+        'workspace-id',
+      ),
+    ).resolves.toMatchObject({ universalIdentifier: NPM_UNIVERSAL_IDENTIFIER });
+  });
+
+  it('hides an unlisted NPM registration when the caller workspace has not installed it', async () => {
+    const service = buildService(
+      registration({
+        universalIdentifier: NPM_UNIVERSAL_IDENTIFIER,
+        sourceType: ApplicationRegistrationSourceType.NPM,
+        isListed: false,
+      }),
+      null,
+    );
+
+    await expect(
+      service.findMarketplaceAppDetail(
+        NPM_UNIVERSAL_IDENTIFIER,
+        'workspace-id',
+      ),
+    ).rejects.toThrow('No application registration found');
+  });
+
+  it('still serves the unlisted TARBALL detail for share links', async () => {
+    const service = buildService(
+      registration({
+        universalIdentifier: FINANZAS_UNIVERSAL_IDENTIFIER,
+        sourceType: ApplicationRegistrationSourceType.TARBALL,
+        isListed: false,
+      }),
+    );
+
+    await expect(
+      service.findMarketplaceAppDetail(FINANZAS_UNIVERSAL_IDENTIFIER),
+    ).resolves.toMatchObject({
+      universalIdentifier: FINANZAS_UNIVERSAL_IDENTIFIER,
+    });
   });
 
   it('shows an NPM registration the operator listed', async () => {
