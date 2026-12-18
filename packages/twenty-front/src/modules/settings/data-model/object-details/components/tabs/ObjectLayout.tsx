@@ -14,8 +14,6 @@ import { useResetPageLayoutToDefault } from '@/page-layout/hooks/useResetPageLay
 import { recordPageLayoutByObjectMetadataIdFamilySelector } from '@/page-layout/states/selectors/recordPageLayoutByObjectMetadataIdFamilySelector';
 import { SettingsDiscoveryHeroCard } from '@/settings/components/SettingsDiscoveryHeroCard';
 import { SettingsDiscoveryHeroCardFooter } from '@/settings/components/SettingsDiscoveryHeroCardFooter';
-import recordPageLayoutCoverDark from '@/settings/data-model/object-details/assets/record-page-layout-cover-dark.png';
-import recordPageLayoutCoverLight from '@/settings/data-model/object-details/assets/record-page-layout-cover-light.png';
 import { ObjectOpenRecordInPicker } from '@/settings/data-model/object-details/components/tabs/ObjectOpenRecordInPicker';
 import { useHasPermissionFlag } from '@/settings/roles/hooks/useHasPermissionFlag';
 import { ConfirmationDialog } from '@/ui/layout/dialog/components/ConfirmationDialog';
@@ -101,9 +99,6 @@ export const ObjectLayout = ({ objectMetadataItem }: ObjectLayoutProps) => {
           description={t`Customize the workspace record page`}
         />
         <SettingsDiscoveryHeroCard
-          lightSrc={recordPageLayoutCoverLight}
-          darkSrc={recordPageLayoutCoverDark}
-          coverHeight={153}
           footer={
             <SettingsDiscoveryHeroCardFooter
               Icon={IconAddressBook}

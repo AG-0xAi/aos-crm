@@ -1,6 +1,5 @@
 import { NavigationButton } from '@/ui/input/components/NavigationButton';
 
-import { SettingsDiscoveryHeroCard } from '@/settings/components/SettingsDiscoveryHeroCard';
 import { SettingsPageContainer } from '@/settings/components/SettingsPageContainer';
 import { SettingsPageLayout } from '@/settings/components/layout/SettingsPageLayout';
 import { SettingsTabBar } from '@/settings/components/layout/SettingsTabBar';
@@ -9,7 +8,6 @@ import { SettingsPath } from 'twenty-shared/types';
 import { getSettingsPath } from 'twenty-shared/utils';
 
 import { t } from '@lingui/core/macro';
-import { Section } from 'twenty-ui/components/layout';
 import {
   IconBook,
   IconChartBar,
@@ -24,13 +22,8 @@ import { SettingsAgentToolsTab } from '~/pages/settings/ai/components/SettingsAg
 import { SettingsAiModelsTab } from '~/pages/settings/ai/components/SettingsAiModelsTab';
 import { SettingsAiUsageTab } from '~/pages/settings/ai/components/SettingsAiUsageTab';
 import { SETTINGS_AI_TABS } from '@/settings/ai/constants/SettingsAiTabs';
-import McpCoverDark from '@/settings/mcp/assets/mcp-cover-dark.png';
-import McpCoverLight from '@/settings/mcp/assets/mcp-cover-light.png';
 import { SettingsMcpSetup } from '@/settings/mcp/components/SettingsMcpSetup';
 import { useCreateTool } from '~/pages/settings/ai/hooks/useCreateTool';
-
-const AI_HERO_LIGHT = '/images/ai/ai-tools-cover-light.png';
-const AI_HERO_DARK = '/images/ai/ai-tools-cover-dark.png';
 
 export const SettingsAI = () => {
   const { handleCreateTool, isCreatingTool } = useCreateTool();
@@ -115,22 +108,8 @@ export const SettingsAI = () => {
       <SettingsPageContainer>
         {isMcpTab && (
           <>
-            <Section.Root>
-              <SettingsDiscoveryHeroCard
-                lightSrc={McpCoverLight}
-                darkSrc={McpCoverDark}
-              />
-            </Section.Root>
             <SettingsMcpSetup />
           </>
-        )}
-        {(isSkillsTab || isToolsTab || isUsageTab) && (
-          <Section.Root>
-            <SettingsDiscoveryHeroCard
-              lightSrc={AI_HERO_LIGHT}
-              darkSrc={AI_HERO_DARK}
-            />
-          </Section.Root>
         )}
         {isModelsTab && <SettingsAiModelsTab />}
         {isSkillsTab && <SettingsAgentSkillsTab />}

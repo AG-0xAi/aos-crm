@@ -1,4 +1,3 @@
-import { SettingsDiscoveryHeroCard } from '@/settings/components/SettingsDiscoveryHeroCard';
 import { SettingsPageContainer } from '@/settings/components/SettingsPageContainer';
 import { SETTINGS_DEVELOPERS_TABS } from '@/settings/developers/constants/SettingsDevelopersTabs';
 import { SettingsPageLayout } from '@/settings/components/layout/SettingsPageLayout';
@@ -8,10 +7,7 @@ import { useLingui } from '@lingui/react/macro';
 import { Navigate, useLocation } from 'react-router-dom';
 import { SettingsPath } from 'twenty-shared/types';
 import { getSettingsPath } from 'twenty-shared/utils';
-import { Section } from 'twenty-ui/components/layout';
 import { IconApps, IconShoppingBag } from 'twenty-ui/icon';
-import coverDark from '~/pages/settings/applications/assets/cover-dark.png';
-import coverLight from '~/pages/settings/applications/assets/cover-light.png';
 import { SettingsApplicationsAvailableTab } from '~/pages/settings/applications/tabs/SettingsApplicationsAvailableTab';
 import { SettingsApplicationsInstalledTab } from '~/pages/settings/applications/tabs/SettingsApplicationsInstalledTab';
 
@@ -76,15 +72,7 @@ export const SettingsApplications = () => {
         { children: t`Applications` },
       ]}
     >
-      <SettingsPageContainer>
-        <Section.Root>
-          <SettingsDiscoveryHeroCard
-            lightSrc={coverLight}
-            darkSrc={coverDark}
-          />
-        </Section.Root>
-        {renderActiveTabContent()}
-      </SettingsPageContainer>
+      <SettingsPageContainer>{renderActiveTabContent()}</SettingsPageContainer>
     </SettingsPageLayout>
   );
 };

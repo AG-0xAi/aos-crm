@@ -8,7 +8,6 @@ export type BuiltInAccountApp = {
   name: MessageDescriptor;
   description: MessageDescriptor;
   logo: string;
-  coverImage: string;
   Icon: IconComponent;
   provider: ConnectedAccountProvider;
   hasEmails: boolean;
