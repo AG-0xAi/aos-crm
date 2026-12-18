@@ -90,7 +90,7 @@ export class ApplicationLifecycleJobService {
     workspaceId,
   }: LifecycleJobTarget): Promise<{ jobId: string }> {
     const registration =
-      await this.marketplaceQueryService.findRegistrationByUniversalIdentifier(
+      await this.marketplaceQueryService.findInstallableRegistrationByUniversalIdentifier(
         universalIdentifier,
       );
 

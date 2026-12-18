@@ -168,4 +168,38 @@ describe('MarketplaceQueryService.findMarketplaceAppDetail', () => {
       service.findRegistrationByUniversalIdentifier(NPM_UNIVERSAL_IDENTIFIER),
     ).resolves.toMatchObject({ universalIdentifier: NPM_UNIVERSAL_IDENTIFIER });
   });
+
+  it('refuses an install lookup of a hidden NPM registration', async () => {
+    const service = buildService(
+      registration({
+        universalIdentifier: NPM_UNIVERSAL_IDENTIFIER,
+        sourceType: ApplicationRegistrationSourceType.NPM,
+        isListed: false,
+      }),
+    );
+
+    await expect(
+      service.findInstallableRegistrationByUniversalIdentifier(
+        NPM_UNIVERSAL_IDENTIFIER,
+      ),
+    ).rejects.toThrow('No application registration found');
+  });
+
+  it('allows an install lookup of an unlisted TARBALL registration', async () => {
+    const service = buildService(
+      registration({
+        universalIdentifier: FINANZAS_UNIVERSAL_IDENTIFIER,
+        sourceType: ApplicationRegistrationSourceType.TARBALL,
+        isListed: false,
+      }),
+    );
+
+    await expect(
+      service.findInstallableRegistrationByUniversalIdentifier(
+        FINANZAS_UNIVERSAL_IDENTIFIER,
+      ),
+    ).resolves.toMatchObject({
+      universalIdentifier: FINANZAS_UNIVERSAL_IDENTIFIER,
+    });
+  });
 });

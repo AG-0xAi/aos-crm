@@ -119,6 +119,22 @@ export class MarketplaceQueryService {
     return registration;
   }
 
+  async findInstallableRegistrationByUniversalIdentifier(
+    universalIdentifier: string,
+  ): Promise<ApplicationRegistrationEntity> {
+    const registration =
+      await this.findRegistrationByUniversalIdentifier(universalIdentifier);
+
+    if (!isRegistrationVisibleToUsers(registration)) {
+      throw new ApplicationRegistrationException(
+        `No application registration found for identifier "${universalIdentifier}"`,
+        ApplicationRegistrationExceptionCode.APPLICATION_REGISTRATION_NOT_FOUND,
+      );
+    }
+
+    return registration;
+  }
+
   private async toMarketplaceAppDetailDTO(
     registration: ApplicationRegistrationEntity,
   ): Promise<MarketplaceAppDetailDTO> {
