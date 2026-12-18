@@ -8,6 +8,7 @@ describe('MarketplaceQueryService.findMarketplaceAppDetail', () => {
   const buildService = (
     registration: Record<string, unknown>,
     installedApplication: unknown = null,
+    findOneApplication = jest.fn().mockResolvedValue(installedApplication),
   ) =>
     new MarketplaceQueryService(
       {
@@ -22,7 +23,7 @@ describe('MarketplaceQueryService.findMarketplaceAppDetail', () => {
       {} as never,
       {
         countInstalledWorkspacesForApplication: jest.fn().mockResolvedValue(0),
-        findOneApplication: jest.fn().mockResolvedValue(installedApplication),
+        findOneApplication,
       } as never,
     );
 
@@ -47,7 +48,27 @@ describe('MarketplaceQueryService.findMarketplaceAppDetail', () => {
     ).rejects.toThrow('No application registration found');
   });
 
+  it('hides an unlisted NPM registration even with a logo, vetted and an owner', async () => {
+    const service = buildService(
+      registration({
+        universalIdentifier: NPM_UNIVERSAL_IDENTIFIER,
+        sourceType: ApplicationRegistrationSourceType.NPM,
+        isListed: false,
+        logoFileId: 'logo-file-id',
+        isVetted: true,
+        ownerWorkspaceId: 'owner-workspace-id',
+      }),
+    );
+
+    await expect(
+      service.findMarketplaceAppDetail(NPM_UNIVERSAL_IDENTIFIER),
+    ).rejects.toThrow('No application registration found');
+  });
+
   it('still serves an unlisted NPM registration installed in the caller workspace', async () => {
+    const findOneApplication = jest
+      .fn()
+      .mockResolvedValue({ id: 'application-id' });
     const service = buildService(
       registration({
         universalIdentifier: NPM_UNIVERSAL_IDENTIFIER,
@@ -55,6 +76,7 @@ describe('MarketplaceQueryService.findMarketplaceAppDetail', () => {
         isListed: false,
       }),
       { id: 'application-id' },
+      findOneApplication,
     );
 
     await expect(
@@ -63,6 +85,10 @@ describe('MarketplaceQueryService.findMarketplaceAppDetail', () => {
         'workspace-id',
       ),
     ).resolves.toMatchObject({ universalIdentifier: NPM_UNIVERSAL_IDENTIFIER });
+    expect(findOneApplication).toHaveBeenCalledWith({
+      universalIdentifier: NPM_UNIVERSAL_IDENTIFIER,
+      workspaceId: 'workspace-id',
+    });
   });
 
   it('hides an unlisted NPM registration when the caller workspace has not installed it', async () => {

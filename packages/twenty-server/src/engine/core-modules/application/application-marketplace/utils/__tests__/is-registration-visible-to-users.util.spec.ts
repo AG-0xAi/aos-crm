@@ -11,6 +11,18 @@ describe('isRegistrationVisibleToUsers', () => {
     ).toBe(false);
   });
 
+  it('hides an unlisted NPM registration even with a logo, vetted and an owner', () => {
+    expect(
+      isRegistrationVisibleToUsers({
+        sourceType: ApplicationRegistrationSourceType.NPM,
+        isListed: false,
+        logoFileId: 'logo-file-id',
+        isVetted: true,
+        ownerWorkspaceId: 'owner-workspace-id',
+      } as never),
+    ).toBe(false);
+  });
+
   it('shows an NPM registration the operator listed on purpose', () => {
     expect(
       isRegistrationVisibleToUsers({
