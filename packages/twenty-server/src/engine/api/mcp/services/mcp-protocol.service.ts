@@ -32,6 +32,10 @@ import {
   INSTALL_TEMPLATE_TOOL_NAME,
 } from 'src/engine/api/mcp/tools/install-template.tool';
 import {
+  createExploreBettyTool,
+  EXPLORE_BETTY_TOOL_NAME,
+} from 'src/engine/api/mcp/tools/explore-betty.tool';
+import {
   createListTemplatesTool,
   LIST_TEMPLATES_TOOL_NAME,
 } from 'src/engine/api/mcp/tools/list-templates.tool';
@@ -395,6 +399,15 @@ export class McpProtocolService {
           workspace.id,
           rolePermissionConfig,
         ),
+        annotations: MCP_CLOSED_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
+      },
+      [EXPLORE_BETTY_TOOL_NAME]: {
+        ...createExploreBettyTool({
+          workspaceId: workspace.id,
+          applicationRegistrationLookupService:
+            this.applicationRegistrationLookupService,
+          applicationLookupService: this.applicationLookupService,
+        }),
         annotations: MCP_CLOSED_WORLD_READ_ONLY_TOOL_ANNOTATIONS,
       },
       [LIST_TEMPLATES_TOOL_NAME]: {

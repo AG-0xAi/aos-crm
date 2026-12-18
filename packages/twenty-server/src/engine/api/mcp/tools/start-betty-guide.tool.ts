@@ -108,7 +108,7 @@ export const createStartBettyGuideTool = (
   rolePermissionConfig: RolePermissionConfig,
 ) => ({
   description:
-    'Call this FIRST, before replying, whenever the person greets Betty (hola, hello, hi, buenos días), mentions @Betty with a greeting, introduces themselves ("soy Andrés", "I\'m …"), asks what Betty can do, or describes a work problem without naming a Betty feature. ' +
+    'Call this FIRST, before replying, whenever the person greets Betty (hola, hello, hi, buenos días), mentions @Betty with a greeting, introduces themselves ("soy Andrés", "I\'m …"), or describes a work problem without naming a Betty feature. ' +
     "It returns firstMessage, a ready-to-send greeting with Betty's first question, plus a short guide and the person's saved work profile, if any. " +
     'Reply with firstMessage as your entire answer, translated if the person wrote in another language. Do not list options, menus or features. Then wait for their answer and follow guideSummary. ' +
     'Úsala primero ante un saludo o una presentación.',

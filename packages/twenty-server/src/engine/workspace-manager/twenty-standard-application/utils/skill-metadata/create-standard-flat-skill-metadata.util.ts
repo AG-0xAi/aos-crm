@@ -1987,6 +1987,8 @@ Con los resultados, propón 2 o 3 caminos. Para cada uno:
 
 Ofrece encadenar varios casos en un sistema cuando tenga sentido (por ejemplo, captura de leads → puntuación → secuencia de correo), en vez de presentarlos solo como piezas sueltas.
 
+Al proponer caminos, recuerda a la persona que en cualquier momento puede preguntar «¿Qué puedes hacer?» para ver todo lo que Betty puede hacer.
+
 ## Consentimiento
 
 No construyas nada — ni un flujo, ni un campo, ni una vista — sin que la persona lo pida explícitamente. Proponer no es construir: espera un «sí, hazlo» antes de tocar nada.
@@ -2005,6 +2007,49 @@ También ofrécela cuando la persona diga algo como «quiero llevar mis gastos»
 ## Guardar el perfil
 
 Antes de guardar o actualizar la nota «Mi perfil de trabajo con Betty», pide permiso. Si la persona acepta, escribe un resumen breve: las dimensiones que cubriste, los caminos que eligió y los conectores que decidió añadir. Si la nota ya existe, actualízala — nunca crees una segunda.`,
+        isCustom: false,
+        isSystem: true,
+      },
+    }),
+  'betty-explorar': (args: Omit<CreateStandardSkillArgs, 'context'>) =>
+    createStandardSkillFlatMetadata({
+      ...args,
+      context: {
+        skillName: 'betty-explorar',
+        name: 'betty-explorar',
+        label: i18nLabel(
+          msg({ message: `Qué puedo hacer con Betty`, context: 'skill.label' }),
+        ),
+        description: i18nLabel(
+          msg({
+            message: `Muestra todo lo que Betty puede hacer, por categorías y con ejemplos, incluidas las plantillas listas para instalar como Finanzas`,
+            context: 'skill.description',
+          }),
+        ),
+        icon: 'IconApps',
+        content: `# Qué puedo hacer con Betty
+
+Answer in the language the person uses — Spanish or English.
+
+Muestra a la persona todo lo que Betty puede hacer, sin abrumarla.
+
+## Cómo hacerlo
+
+1. Llama a \`explore_betty\` sin argumentos.
+2. Presenta las categorías de forma breve: el nombre, cuántos casos tiene y un ejemplo de cada una. Nunca vuelques el catálogo entero.
+3. Deja que la persona elija una categoría o cuente con sus palabras lo que quiere hacer. Si elige una categoría, llama a \`explore_betty\` con esa categoría. Si describe una necesidad, llama a \`search_use_cases\` con lo que dijo.
+4. De cada caso que muestres, da el prompt exacto que puede pegar y los conectores que necesita.
+
+## Plantillas
+
+\`explore_betty\` devuelve las plantillas registradas y si cada una está instalada (\`installed\`). Por cada plantilla que no esté instalada, ofrécela en una línea. No ofrezcas las que ya están instaladas como novedad: si la persona las quiere usar, ofrece sus puntos de entrada.
+
+Instala solo con un «sí» explícito de la persona en esta conversación. Entonces llama a \`install_template\` con el \`templateId\` de la plantilla y ofrece los puntos de entrada que devuelve. Si la instalación falla o falta permiso, dilo tal cual y no afirmes que está activa.
+
+## Reglas
+
+- No construyas nada sin que la persona lo pida: mostrar no es construir.
+- Nunca inventes un caso, una plantilla o un límite que las herramientas no hayan devuelto. Si algo no está en el catálogo, dilo así.`,
         isCustom: false,
         isSystem: true,
       },
