@@ -45,6 +45,18 @@ describe('createStartBettyGuideTool', () => {
     expect(tool.description).toContain('FIRST');
   });
 
+  it('leaves "what can you do" to explore_betty', () => {
+    const tool = createStartBettyGuideTool(
+      buildSkillServiceMock() as never,
+      buildWorkspaceOrmManagerMock(null) as never,
+      'workspace-a',
+      ROLE_PERMISSION_CONFIG,
+    );
+
+    expect(tool.description).not.toContain('asks what Betty can do');
+    expect(tool.description).toContain('describes a work problem');
+  });
+
   it('returns the betty-guia content, a null profile note, and a discovery nextStep', async () => {
     const skillService = buildSkillServiceMock([
       { name: BETTY_GUIDE_SKILL_NAME, content: 'Guide body' },

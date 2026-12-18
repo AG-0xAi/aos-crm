@@ -51,6 +51,63 @@ describe('betty-guia standard skill', () => {
   });
 });
 
+describe('betty-guia opening and explore pointer', () => {
+  const { allFlatEntityMaps } =
+    computeTwentyStandardApplicationAllFlatEntityMaps({
+      now: '2026-01-01T00:00:00.000Z',
+      workspaceId: WORKSPACE_ID,
+      twentyStandardApplicationId: STANDARD_APPLICATION_ID,
+    });
+
+  const content =
+    allFlatEntityMaps.flatSkillMaps.byUniversalIdentifier[
+      STANDARD_SKILL['betty-guia'].universalIdentifier
+    ]?.content ?? '';
+
+  it('keeps the greeting opening and the interview rules', () => {
+    expect(content).toContain('## Antes de empezar');
+    expect(content).toContain('- Saluda a la persona por su nombre.');
+    expect(content).toContain('- Haz una sola pregunta a la vez.');
+    expect(content).toContain('## Plantillas listas para usar');
+  });
+
+  it('points to «¿Qué puedes hacer?» inside Proponer caminos', () => {
+    const section = content.split('## Proponer caminos')[1].split('\n## ')[0];
+
+    expect(section).toContain('¿Qué puedes hacer?');
+  });
+});
+
+describe('betty-explorar standard skill', () => {
+  const { allFlatEntityMaps } =
+    computeTwentyStandardApplicationAllFlatEntityMaps({
+      now: '2026-01-01T00:00:00.000Z',
+      workspaceId: WORKSPACE_ID,
+      twentyStandardApplicationId: STANDARD_APPLICATION_ID,
+    });
+
+  const skill =
+    allFlatEntityMaps.flatSkillMaps.byUniversalIdentifier[
+      STANDARD_SKILL['betty-explorar'].universalIdentifier
+    ];
+
+  it('is present, titled "Qué puedo hacer con Betty"', () => {
+    expect(skill?.name).toBe('betty-explorar');
+    expect(skill?.label).toBe('Qué puedo hacer con Betty');
+  });
+
+  it('names the tools, the consent rule and the no-invention rule', () => {
+    const content = skill?.content ?? '';
+
+    expect(content).toContain('explore_betty');
+    expect(content).toContain('search_use_cases');
+    expect(content).toContain('install_template');
+    expect(content).toContain('«sí» explícito');
+    expect(content).toContain('Nunca inventes un caso');
+    expect(content).toContain('Nunca vuelques el catálogo entero');
+  });
+});
+
 describe('conectar-correo standard skill', () => {
   const { allFlatEntityMaps } =
     computeTwentyStandardApplicationAllFlatEntityMaps({

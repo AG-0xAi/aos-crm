@@ -53,6 +53,9 @@ export const STANDARD_SKILL = {
   'conectar-correo': {
     universalIdentifier: '20202020-b3d8-4e5a-8c17-2a9f6d41e0c3',
   },
+  'betty-explorar': {
+    universalIdentifier: '20202020-7c4e-4d19-a0b6-5e82f13c9d74',
+  },
 } as const satisfies Record<
   string,
   {

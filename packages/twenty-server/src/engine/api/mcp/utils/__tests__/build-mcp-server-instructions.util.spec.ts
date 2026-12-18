@@ -137,8 +137,45 @@ describe('buildMcpServerInstructions', () => {
 
     expect(instructions).toContain('betty-guia');
     expect(instructions).toContain(
-      'greets Betty, introduces themselves, asks what Betty can do, or describes a problem without naming a feature',
+      'greets Betty, introduces themselves, or describes a problem without naming a feature',
     );
+  });
+
+  it('keeps "asks what Betty can do" out of every start_betty_guide trigger line (R3)', () => {
+    const instructions = buildMcpServerInstructions({
+      objectNames: 'companies',
+      actionToolNames: ['send_email'],
+      isDirectMode: false,
+    });
+
+    const guideLines = instructions
+      .split('\n')
+      .filter((line) => line.includes('Call start_betty_guide'));
+
+    expect(guideLines.length).toBeGreaterThan(0);
+
+    for (const line of guideLines) {
+      expect(line).not.toContain('asks what Betty can do');
+    }
+  });
+
+  it('names explore_betty with the what-can-you-do and finance triggers (R3.1)', () => {
+    const instructions = buildMcpServerInstructions({
+      objectNames: 'companies',
+      actionToolNames: ['send_email'],
+      isDirectMode: false,
+    });
+
+    const exploreLine = instructions
+      .split('\n')
+      .find((line) => line.includes('call explore_betty'));
+
+    expect(exploreLine).toContain('asks what Betty can do');
+    expect(exploreLine).toContain('¿qué puedes hacer?');
+    expect(exploreLine).toContain('what can you do');
+    expect(exploreLine).toContain('ayúdame a organizar mis finanzas');
+    expect(exploreLine).toContain('quiero llevar mis gastos');
+    expect(exploreLine).toContain('registra esta compra');
   });
 
   it('should name conectar-correo for email connection questions', () => {

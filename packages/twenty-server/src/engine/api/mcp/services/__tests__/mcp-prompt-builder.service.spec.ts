@@ -109,6 +109,11 @@ describe('McpPromptBuilderService', () => {
       expect(
         prompts.find((prompt) => prompt.name === 'conectar-correo')?.title,
       ).toBe('Conectar tu correo');
+      expect(
+        prompts.filter(
+          (prompt) => prompt.title === 'Qué puedo hacer con Betty',
+        ),
+      ).toHaveLength(1);
     });
   });
 

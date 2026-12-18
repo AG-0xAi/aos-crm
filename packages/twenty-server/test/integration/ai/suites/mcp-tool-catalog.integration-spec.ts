@@ -7,6 +7,8 @@ import { makeMetadataApiRequest } from 'test/integration/metadata/suites/utils/m
 import { jestExpectToBeDefined } from 'test/utils/jest-expect-to-be-defined.util.test';
 import { ToolCategory } from 'twenty-shared/ai';
 
+import { BETTY_USE_CASES } from 'src/engine/api/mcp/catalog/betty-use-case-catalog.data';
+
 const baseUrl = `http://localhost:${APP_PORT}`;
 
 const postMcp = (body: object, bearer: string, path = '/mcp') =>
@@ -104,6 +106,7 @@ const listMcpTools = async (
 // excluded from MCP entirely (MCP_EXCLUDED_TOOL_NAMES), in both modes.
 const META_MODE_TOOL_NAMES = [
   'execute_tool',
+  'explore_betty',
   'get_tool_catalog',
   'install_template',
   'learn_tools',
@@ -409,6 +412,100 @@ describe('MCP tool catalog (integration)', () => {
       expect(isError).toBe(true);
       expect(output.success).toBe(false);
       expect(output.status).toBe('unknown_template');
+    });
+  });
+
+  describe('explore_betty', () => {
+    type ExploreOutput = {
+      categories?: {
+        name: string;
+        count: number;
+        examples: { title: string; prompt: string }[];
+      }[];
+      category?: string;
+      cases?: { title: string; goal: string; prompt: string }[];
+      validCategories?: string[];
+    };
+
+    const callExploreBetty = async (toolArguments: object) => {
+      const result = await callMcpTool(
+        adminApiKeyToken,
+        'explore_betty',
+        toolArguments,
+      );
+
+      return {
+        isError: result.isError,
+        output: JSON.parse(result.content[0].text) as ExploreOutput,
+      };
+    };
+
+    it('is listed on plain /mcp and in direct mode', async () => {
+      for (const path of ['/mcp', DIRECT_MODE_PATH]) {
+        const toolNames = (await listMcpTools(adminApiKeyToken, path)).map(
+          (tool) => tool.name,
+        );
+
+        expect(toolNames).toContain('explore_betty');
+      }
+    });
+
+    it('returns every category with two examples when called without arguments', async () => {
+      const { isError, output } = await callExploreBetty({});
+
+      expect(isError).toBe(false);
+      jestExpectToBeDefined(output.categories);
+      expect(output.categories.length).toBeGreaterThan(0);
+
+      for (const category of output.categories) {
+        expect(category.examples).toHaveLength(2);
+      }
+
+      const totalCount = output.categories.reduce(
+        (sum, category) => sum + category.count,
+        0,
+      );
+
+      expect(totalCount).toBe(BETTY_USE_CASES.length);
+    });
+
+    it('lists the Finanzas cases when called with category finanzas', async () => {
+      const { isError, output } = await callExploreBetty({
+        category: 'finanzas',
+      });
+
+      expect(isError).toBe(false);
+      expect(output.category).toBe('Finanzas');
+      expect(output.cases?.map((useCase) => useCase.title).sort()).toEqual(
+        BETTY_USE_CASES.filter((useCase) => useCase.category === 'Finanzas')
+          .map((useCase) => useCase.title)
+          .sort(),
+      );
+    });
+
+    it('returns validCategories for an unknown category', async () => {
+      const { isError, output } = await callExploreBetty({
+        category: 'not-a-category',
+      });
+
+      expect(isError).toBe(false);
+      expect(output.validCategories).toContain('Finanzas');
+    });
+
+    it('lists the betty-explorar prompt in prompts/list', async () => {
+      const response = await postMcp(
+        { jsonrpc: '2.0', method: 'prompts/list', id: '1' },
+        adminApiKeyToken,
+      ).expect(200);
+
+      const prompts = response.body.result.prompts as {
+        name: string;
+        title: string;
+      }[];
+
+      expect(
+        prompts.find((prompt) => prompt.name === 'betty-explorar')?.title,
+      ).toBe('Qué puedo hacer con Betty');
     });
   });
 
