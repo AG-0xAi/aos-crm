@@ -1,17 +1,53 @@
 import { type WorkspaceIteratorService } from 'src/database/commands/command-runners/workspace-iterator.service';
 import {
+  BACKFILL_AVAILABILITY_MARKER_KEY,
   BackfillApplicationRegistrationAvailabilityCommand,
   FINANZAS_APPLICATION_UNIVERSAL_IDENTIFIER,
+  REVERT_BACKFILL_AVAILABILITY_SQL,
+  type AvailabilityBackfillRow,
 } from 'src/database/commands/upgrade-version-command/2-51/2-51-workspace-command-1795300000001-backfill-application-registration-availability.command';
 
-const setup = ({ markerExists }: { markerExists: boolean }) => {
+const row = (
+  id: string,
+  overrides: Partial<AvailabilityBackfillRow> = {},
+): AvailabilityBackfillRow => ({
+  id,
+  availability: 'NONE',
+  isListed: false,
+  sourceType: 'npm',
+  universalIdentifier: `uid-${id}`,
+  ...overrides,
+});
+
+const betaRows: AvailabilityBackfillRow[] = [
+  row('listed-npm', { isListed: true }),
+  row('listed-oauth', { isListed: true, sourceType: 'oauth_only' }),
+  row('finanzas', {
+    sourceType: 'tarball',
+    universalIdentifier: FINANZAS_APPLICATION_UNIVERSAL_IDENTIFIER,
+  }),
+  row('unlisted-npm-1'),
+  row('unlisted-npm-2'),
+  row('other-tarball', { sourceType: 'tarball' }),
+  row('finanzas-id-but-npm', {
+    universalIdentifier: FINANZAS_APPLICATION_UNIVERSAL_IDENTIFIER,
+  }),
+];
+
+const setup = ({
+  markerExists,
+  rows = betaRows,
+}: {
+  markerExists: boolean;
+  rows?: AvailabilityBackfillRow[];
+}) => {
   const query = jest.fn(async (sql: string) => {
     if (sql.startsWith('SELECT 1')) {
       return markerExists ? [{ '?column?': 1 }] : [];
     }
 
-    if (sql.startsWith('UPDATE')) {
-      return [[{ id: 'reg-1' }, { id: 'reg-2' }], 2];
+    if (sql.startsWith('SELECT "id"')) {
+      return rows;
     }
 
     return [];
@@ -43,8 +79,13 @@ const run = (
 const sqlOf = (query: jest.Mock) =>
   query.mock.calls.map(([sql]) => sql as string);
 
+const updatesOf = (query: jest.Mock) =>
+  (query.mock.calls as [string, unknown[]][])
+    .filter(([sql]) => sql.startsWith('UPDATE'))
+    .map(([, params]) => params as [string, string[]]);
+
 describe('BackfillApplicationRegistrationAvailabilityCommand', () => {
-  it('creates the schema, then sets ALL on listed registrations and the Finanzas tarball only', async () => {
+  it('creates the schema before it reads or changes any registration', async () => {
     const { command, query } = setup({ markerExists: false });
 
     await run(command);
@@ -54,24 +95,73 @@ describe('BackfillApplicationRegistrationAvailabilityCommand', () => {
     expect(statements[0]).toContain('ADD COLUMN IF NOT EXISTS "availability"');
     expect(
       statements.some((sql) =>
-        sql.includes('CREATE TABLE IF NOT EXISTS "core"."applicationRegistrationGrant"'),
+        sql.includes(
+          'CREATE TABLE IF NOT EXISTS "core"."applicationRegistrationGrant"',
+        ),
       ),
     ).toBe(true);
+  });
 
-    const update = query.mock.calls.find(([sql]) =>
-      sql.startsWith('UPDATE'),
-    ) as unknown as [string, string[]];
+  it('sets ALL on listed registrations and the Finanzas tarball only, and leaves the rest NONE', async () => {
+    const { command, query } = setup({ markerExists: false });
 
-    expect(update[0]).toContain(`SET "availability" = 'ALL'`);
-    expect(update[0]).toContain(`"isListed" = true`);
-    expect(update[0]).toContain(`"sourceType" = 'tarball'`);
-    expect(update[1]).toEqual([FINANZAS_APPLICATION_UNIVERSAL_IDENTIFIER]);
+    await run(command);
 
-    const insert = query.mock.calls.find(([sql]) =>
+    expect(updatesOf(query)).toEqual([
+      ['ALL', ['listed-npm', 'listed-oauth', 'finanzas']],
+    ]);
+  });
+
+  it('sets NONE on a row that was not NONE and is neither listed nor Finanzas', async () => {
+    const { command, query } = setup({
+      markerExists: false,
+      rows: [
+        row('operator-set', { availability: 'GRANTED' }),
+        row('listed-npm', { isListed: true }),
+      ],
+    });
+
+    await run(command);
+
+    expect(updatesOf(query)).toEqual([
+      ['ALL', ['listed-npm']],
+      ['NONE', ['operator-set']],
+    ]);
+  });
+
+  it('keeps the id and previous value of every row it changed in the marker', async () => {
+    const { command, query } = setup({
+      markerExists: false,
+      rows: [
+        row('operator-set', { availability: 'GRANTED' }),
+        row('listed-npm', { isListed: true }),
+        row('untouched'),
+      ],
+    });
+
+    await run(command);
+
+    const insert = (query.mock.calls as [string, string[]][]).find(([sql]) =>
       sql.startsWith('INSERT'),
-    ) as unknown as [string, string[]];
+    ) as [string, string[]];
 
-    expect(JSON.parse(insert[1][1])).toEqual(['reg-1', 'reg-2']);
+    expect(insert[1][0]).toBe(BACKFILL_AVAILABILITY_MARKER_KEY);
+    expect(JSON.parse(insert[1][1])).toEqual([
+      { id: 'operator-set', availability: 'GRANTED' },
+      { id: 'listed-npm', availability: 'NONE' },
+    ]);
+  });
+
+  it('documents a revert that reads the marker id and previous value back', () => {
+    expect(REVERT_BACKFILL_AVAILABILITY_SQL).toContain(
+      `kv."key" = '${BACKFILL_AVAILABILITY_MARKER_KEY}'`,
+    );
+    expect(REVERT_BACKFILL_AVAILABILITY_SQL).toContain(
+      'jsonb_to_recordset(kv."value") AS p("id" uuid, "availability" text)',
+    );
+    expect(REVERT_BACKFILL_AVAILABILITY_SQL).toContain(
+      'SET "availability" = p."availability"',
+    );
   });
 
   it('does not touch availability again once the marker exists, but keeps the schema idempotent', async () => {

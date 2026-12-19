@@ -3,27 +3,29 @@ import { randomUUID } from 'node:crypto';
 import gql from 'graphql-tag';
 import request from 'supertest';
 import { getNonServerAdminAccessToken } from 'test/integration/graphql/suites/admin-panel/utils/make-admin-panel-api-request-as-non-server-admin.util';
+import { registerTarballApp } from 'test/integration/application-registration/utils/register-tarball-app.util';
+import { uninstallApplication } from 'test/integration/metadata/suites/application/utils/uninstall-application.util';
+import { deleteApplicationRegistration } from 'test/integration/metadata/suites/application-registration/utils/delete-application-registration.util';
+import { findOneRoleByLabel } from 'test/integration/metadata/suites/role/utils/find-one-role-by-label.util';
+import { updateWorkspaceMemberRole } from 'test/integration/metadata/suites/role/utils/update-workspace-member-role.util';
 import { makeMetadataApiRequest } from 'test/integration/metadata/suites/utils/make-metadata-api-request.util';
 import { makeAdminPanelApiRequest } from 'test/integration/twenty-config/utils/make-admin-panel-api-request.util';
 import { generateYCombinatorAdminAccessToken } from 'test/integration/utils/generate-ycombinator-admin-access-token.util';
-import { getAppProviderByClassName } from 'test/integration/utils/get-app-provider-by-class-name.util';
 
-import { MARKETPLACE_CATALOG_CACHE_ENTITY_ID } from 'src/engine/core-modules/application/application-marketplace/constants/marketplace-apps-cache.constant';
-import { type ApplicationRegistrationService } from 'src/engine/core-modules/application/application-registration/application-registration.service';
 import { ApplicationRegistrationAvailability } from 'src/engine/core-modules/application/application-registration/enums/application-registration-availability.enum';
-import { ApplicationRegistrationSourceType } from 'src/engine/core-modules/application/application-registration/enums/application-registration-source-type.enum';
-import { type CoreEntityCacheService } from 'src/engine/core-entity-cache/services/core-entity-cache.service';
 import {
   SEED_APPLE_WORKSPACE_ID,
   SEED_YCOMBINATOR_WORKSPACE_ID,
 } from 'src/engine/workspace-manager/dev-seeder/core/constants/seeder-workspaces.constant';
+import { WORKSPACE_MEMBER_DATA_SEED_IDS } from 'src/engine/workspace-manager/dev-seeder/data/constants/workspace-member-data-seeds.constant';
 
 /* global APPLE_JANE_ADMIN_ACCESS_TOKEN */
 
 // CRM-065: per-workspace availability of application registrations. Workspace
-// A is Apple and workspace B is YCombinator. Nothing here mocks the rule: the
-// registrations, grants and installs are real rows read through the real
-// resolvers and MCP tools.
+// A is Apple and workspace B is YCombinator. The suite enters only through
+// public endpoints: the admin and metadata GraphQL APIs, the tarball upload
+// flow that registers an app, and the MCP endpoint. It never touches the
+// database and never mocks the visibility rule.
 const FINANZAS_UNIVERSAL_IDENTIFIER = 'e591c455-b58d-471b-9b56-99d444b33c0c';
 const NOT_FOUND_PATTERN = /not found/i;
 
@@ -166,18 +168,7 @@ describe('marketplace permissions per workspace (CRM-065)', () => {
   let tokenA: string;
   let tokenB: string;
   let nonServerAdminToken: string;
-  let coreEntityCacheService: CoreEntityCacheService;
-  let applicationRegistrationService: ApplicationRegistrationService;
-  const createdRegistrationIds: string[] = [];
-  let finanzasRegistrationId: string;
-  let finanzasWasCreated = false;
-  let finanzasOriginalAvailability: string | null = null;
-
-  const invalidateCatalog = () =>
-    coreEntityCacheService.invalidate(
-      'marketplaceCatalog',
-      MARKETPLACE_CATALOG_CACHE_ENTITY_ID,
-    );
+  const registered: { id: string; universalIdentifier: string }[] = [];
 
   const admin = (
     operation: { query: unknown; variables?: Record<string, unknown> },
@@ -194,7 +185,6 @@ describe('marketplace permissions per workspace (CRM-065)', () => {
     });
 
     expect(response.body.errors).toBeUndefined();
-    await invalidateCatalog();
   };
 
   const grant = (applicationRegistrationId: string, workspaceId: string) =>
@@ -203,39 +193,46 @@ describe('marketplace permissions per workspace (CRM-065)', () => {
       variables: { applicationRegistrationId, workspaceId },
     });
 
-  const countGrants = async (
-    applicationRegistrationId: string,
-    workspaceId: string,
-  ): Promise<number> => {
-    const rows = await globalThis.testDataSource.query(
-      `SELECT 1 FROM "core"."applicationRegistrationGrant"
-       WHERE "applicationRegistrationId" = $1 AND "workspaceId" = $2`,
-      [applicationRegistrationId, workspaceId],
-    );
-
-    return rows.length;
-  };
-
-  const createTarballRegistration = async (): Promise<{
-    id: string;
-    universalIdentifier: string;
-  }> => {
-    const universalIdentifier = randomUUID();
-    const registration = await applicationRegistrationService.create({
-      universalIdentifier,
-      name: `CRM-065 custom app ${universalIdentifier}`,
-      sourceType: ApplicationRegistrationSourceType.TARBALL,
-      oAuthClientId: randomUUID(),
-      oAuthRedirectUris: [],
-      oAuthScopes: [],
-      isListed: false,
-      isVetted: false,
-      ownerWorkspaceId: null,
+  const revoke = (applicationRegistrationId: string, workspaceId: string) =>
+    admin({
+      query: revokeMutation,
+      variables: { applicationRegistrationId, workspaceId },
     });
 
-    createdRegistrationIds.push(registration.id);
+  const grantedWorkspaceIds = async (
+    applicationRegistrationId: string,
+  ): Promise<string[]> => {
+    const response = await admin({
+      query: grantsQuery,
+      variables: { applicationRegistrationId },
+    });
 
-    return { id: registration.id, universalIdentifier };
+    expect(response.body.errors).toBeUndefined();
+
+    return response.body.data.findApplicationRegistrationGrants.map(
+      (row: { workspaceId: string }) => row.workspaceId,
+    );
+  };
+
+  const registerCustomApp = async () => {
+    const app = await registerTarballApp();
+
+    registered.push(app);
+
+    return app;
+  };
+
+  let finanzas: { id: string; universalIdentifier: string } | undefined;
+
+  const registerFinanzasOnce = async () => {
+    if (finanzas === undefined) {
+      finanzas = await registerTarballApp({
+        universalIdentifier: FINANZAS_UNIVERSAL_IDENTIFIER,
+      });
+      registered.push(finanzas);
+    }
+
+    return finanzas;
   };
 
   const catalogIds = async (token: string | null) => {
@@ -301,69 +298,28 @@ describe('marketplace permissions per workspace (CRM-065)', () => {
     tokenA = APPLE_JANE_ADMIN_ACCESS_TOKEN;
     tokenB = await generateYCombinatorAdminAccessToken();
     nonServerAdminToken = await getNonServerAdminAccessToken();
-    coreEntityCacheService = getAppProviderByClassName<CoreEntityCacheService>(
-      'CoreEntityCacheService',
-    );
-    applicationRegistrationService =
-      getAppProviderByClassName<ApplicationRegistrationService>(
-        'ApplicationRegistrationService',
-      );
-
-    const existing = await globalThis.testDataSource.query(
-      `SELECT id, availability FROM "core"."applicationRegistration"
-       WHERE "universalIdentifier" = $1`,
-      [FINANZAS_UNIVERSAL_IDENTIFIER],
-    );
-
-    if (existing.length > 0) {
-      finanzasRegistrationId = existing[0].id;
-      finanzasOriginalAvailability = existing[0].availability;
-    } else {
-      const [{ id }] = await globalThis.testDataSource.query(
-        `INSERT INTO "core"."applicationRegistration"
-           ("universalIdentifier", name, "oAuthClientId", "sourceType", "isListed")
-         VALUES ($1, 'Finanzas (CRM-065 test)', $2, 'tarball', false)
-         RETURNING id`,
-        [FINANZAS_UNIVERSAL_IDENTIFIER, randomUUID()],
-      );
-
-      finanzasRegistrationId = id;
-      finanzasWasCreated = true;
-    }
   });
 
   afterAll(async () => {
-    await globalThis.testDataSource.query(
-      `DELETE FROM "core"."applicationRegistrationGrant"
-       WHERE "applicationRegistrationId" = $1`,
-      [finanzasRegistrationId],
-    );
+    for (const { id, universalIdentifier } of registered) {
+      for (const token of [tokenA, tokenB]) {
+        await uninstallApplication({
+          universalIdentifier,
+          token,
+          expectToFail: false,
+        }).catch(() => undefined);
+      }
 
-    if (finanzasWasCreated) {
-      await globalThis.testDataSource.query(
-        `DELETE FROM "core"."applicationRegistration" WHERE id = $1`,
-        [finanzasRegistrationId],
-      );
-    } else {
-      await globalThis.testDataSource.query(
-        `UPDATE "core"."applicationRegistration" SET availability = $2 WHERE id = $1`,
-        [finanzasRegistrationId, finanzasOriginalAvailability],
-      );
+      await deleteApplicationRegistration({
+        input: { id },
+        token: tokenA,
+      }).catch(() => undefined);
     }
-
-    for (const id of createdRegistrationIds) {
-      await globalThis.testDataSource.query(
-        `DELETE FROM "core"."applicationRegistration" WHERE id = $1`,
-        [id],
-      );
-    }
-
-    await invalidateCatalog();
   });
 
   describe('R1.1 grants are idempotent, revocable and admin-only', () => {
     it('grants A twice, grants B and revokes A: B stays once, A is gone', async () => {
-      const { id } = await createTarballRegistration();
+      const { id } = await registerCustomApp();
 
       await setAvailability(id, ApplicationRegistrationAvailability.GRANTED);
 
@@ -381,21 +337,16 @@ describe('marketplace permissions per workspace (CRM-065)', () => {
       const secondGrant = await grant(id, SEED_APPLE_WORKSPACE_ID);
 
       expect(secondGrant.body.errors).toBeUndefined();
-      expect(await countGrants(id, SEED_APPLE_WORKSPACE_ID)).toBe(1);
+      expect(await grantedWorkspaceIds(id)).toEqual([SEED_APPLE_WORKSPACE_ID]);
 
       await grant(id, SEED_YCOMBINATOR_WORKSPACE_ID);
 
-      const revoked = await admin({
-        query: revokeMutation,
-        variables: {
-          applicationRegistrationId: id,
-          workspaceId: SEED_APPLE_WORKSPACE_ID,
-        },
-      });
+      const revoked = await revoke(id, SEED_APPLE_WORKSPACE_ID);
 
       expect(revoked.body.errors).toBeUndefined();
-      expect(await countGrants(id, SEED_APPLE_WORKSPACE_ID)).toBe(0);
-      expect(await countGrants(id, SEED_YCOMBINATOR_WORKSPACE_ID)).toBe(1);
+      expect(await grantedWorkspaceIds(id)).toEqual([
+        SEED_YCOMBINATOR_WORKSPACE_ID,
+      ]);
 
       const listed = await admin({
         query: grantsQuery,
@@ -410,66 +361,91 @@ describe('marketplace permissions per workspace (CRM-065)', () => {
       ]);
     });
 
-    it('refuses a user who is not a server admin and changes nothing', async () => {
-      const { id } = await createTarballRegistration();
+    describe('a workspace admin who is not a server admin', () => {
+      let originalRoleId: string;
 
-      const refusedSet = await admin(
-        {
-          query: setAvailabilityMutation,
-          variables: {
-            applicationRegistrationId: id,
-            availability: ApplicationRegistrationAvailability.ALL,
+      beforeAll(async () => {
+        originalRoleId = (await findOneRoleByLabel({ label: 'Impersonate-only' }))
+          .id;
+
+        const adminRole = await findOneRoleByLabel({ label: 'Admin' });
+
+        await updateWorkspaceMemberRole({
+          input: {
+            roleId: adminRole.id,
+            workspaceMemberId: WORKSPACE_MEMBER_DATA_SEED_IDS.SCOTT,
           },
-        },
-        nonServerAdminToken,
-      );
-      const refusedGrant = await admin(
-        {
-          query: grantMutation,
-          variables: {
-            applicationRegistrationId: id,
-            workspaceId: SEED_APPLE_WORKSPACE_ID,
+        });
+      });
+
+      afterAll(async () => {
+        await updateWorkspaceMemberRole({
+          input: {
+            roleId: originalRoleId,
+            workspaceMemberId: WORKSPACE_MEMBER_DATA_SEED_IDS.SCOTT,
           },
-        },
-        nonServerAdminToken,
-      );
-      const refusedRevoke = await admin(
-        {
-          query: revokeMutation,
-          variables: {
-            applicationRegistrationId: id,
-            workspaceId: SEED_APPLE_WORKSPACE_ID,
+        });
+      });
+
+      it('is refused on every admin mutation and cannot grant its own workspace', async () => {
+        const { id, universalIdentifier } = await registerCustomApp();
+
+        const refusedSet = await admin(
+          {
+            query: setAvailabilityMutation,
+            variables: {
+              applicationRegistrationId: id,
+              availability: ApplicationRegistrationAvailability.ALL,
+            },
           },
-        },
-        nonServerAdminToken,
-      );
+          nonServerAdminToken,
+        );
+        const refusedGrant = await admin(
+          {
+            query: grantMutation,
+            variables: {
+              applicationRegistrationId: id,
+              workspaceId: SEED_APPLE_WORKSPACE_ID,
+            },
+          },
+          nonServerAdminToken,
+        );
+        const refusedRevoke = await admin(
+          {
+            query: revokeMutation,
+            variables: {
+              applicationRegistrationId: id,
+              workspaceId: SEED_APPLE_WORKSPACE_ID,
+            },
+          },
+          nonServerAdminToken,
+        );
+        const refusedList = await admin(
+          {
+            query: grantsQuery,
+            variables: { applicationRegistrationId: id },
+          },
+          nonServerAdminToken,
+        );
 
-      expect(refusedSet.body.errors).toBeDefined();
-      expect(refusedGrant.body.errors).toBeDefined();
-      expect(refusedRevoke.body.errors).toBeDefined();
-      expect(await countGrants(id, SEED_APPLE_WORKSPACE_ID)).toBe(0);
+        expect(refusedSet.body.errors).toBeDefined();
+        expect(refusedGrant.body.errors).toBeDefined();
+        expect(refusedRevoke.body.errors).toBeDefined();
+        expect(refusedList.body.errors).toBeDefined();
 
-      const [{ availability }] = await globalThis.testDataSource.query(
-        `SELECT availability FROM "core"."applicationRegistration" WHERE id = $1`,
-        [id],
-      );
-
-      expect(availability).toBe(ApplicationRegistrationAvailability.NONE);
+        expect(await grantedWorkspaceIds(id)).toEqual([]);
+        expect(await catalogIds(nonServerAdminToken)).not.toContain(
+          universalIdentifier,
+        );
+        expect(await catalogIds(tokenB)).not.toContain(universalIdentifier);
+        expect(await publicCatalogIds()).not.toContain(universalIdentifier);
+      });
     });
   });
 
   describe('R3.1 a new TARBALL upload reaches nobody until it is granted', () => {
-    it('starts as NONE, stays hidden when GRANTED without grants, and appears only for the granted workspace', async () => {
-      const { id, universalIdentifier } = await createTarballRegistration();
-
-      const [{ availability }] = await globalThis.testDataSource.query(
-        `SELECT availability FROM "core"."applicationRegistration" WHERE id = $1`,
-        [id],
-      );
-
-      expect(availability).toBe(ApplicationRegistrationAvailability.NONE);
-
-      await invalidateCatalog();
+    it('starts hidden, stays hidden when GRANTED without grants, and appears only for the granted workspace', async () => {
+      const { id, universalIdentifier } = await registerCustomApp();
 
       for (const token of [tokenA, tokenB]) {
         expect(await catalogIds(token)).not.toContain(universalIdentifier);
@@ -477,6 +453,8 @@ describe('marketplace permissions per workspace (CRM-065)', () => {
           false,
         );
       }
+
+      expect(await publicCatalogIds()).not.toContain(universalIdentifier);
 
       await setAvailability(id, ApplicationRegistrationAvailability.GRANTED);
 
@@ -501,7 +479,7 @@ describe('marketplace permissions per workspace (CRM-065)', () => {
 
   describe('R2.1 one rule on every path', () => {
     it('refuses every install path by id to the workspace without the grant and lets the granted one through', async () => {
-      const { id, universalIdentifier } = await createTarballRegistration();
+      const { id, universalIdentifier } = await registerCustomApp();
 
       await setAvailability(id, ApplicationRegistrationAvailability.GRANTED);
       await grant(id, SEED_APPLE_WORKSPACE_ID);
@@ -519,8 +497,8 @@ describe('marketplace permissions per workspace (CRM-065)', () => {
           tokenA,
         );
 
-        // The upload has no tarball, so the install itself may fail later;
-        // what matters is that it was not refused by the access rule.
+        // The install itself may fail later or already be done by a previous
+        // path; what matters is that the access rule did not refuse it.
         expect(JSON.stringify(fromA.body.errors ?? [])).not.toMatch(
           /No application registration found|Application registration not found/i,
         );
@@ -528,7 +506,7 @@ describe('marketplace permissions per workspace (CRM-065)', () => {
     });
 
     it('hides a GRANTED app from the workspace without the grant in the catalog, the detail and the public catalog', async () => {
-      const { id, universalIdentifier } = await createTarballRegistration();
+      const { id, universalIdentifier } = await registerCustomApp();
 
       await setAvailability(id, ApplicationRegistrationAvailability.GRANTED);
       await grant(id, SEED_YCOMBINATOR_WORKSPACE_ID);
@@ -543,7 +521,7 @@ describe('marketplace permissions per workspace (CRM-065)', () => {
     });
 
     it('shows an ALL app to everyone, including the public catalog', async () => {
-      const { id, universalIdentifier } = await createTarballRegistration();
+      const { id, universalIdentifier } = await registerCustomApp();
 
       await setAvailability(id, ApplicationRegistrationAvailability.ALL);
 
@@ -554,11 +532,10 @@ describe('marketplace permissions per workspace (CRM-065)', () => {
     });
 
     it('offers the Finanzas template through list_templates, explore_betty and install_template only to the granted workspace', async () => {
-      await setAvailability(
-        finanzasRegistrationId,
-        ApplicationRegistrationAvailability.GRANTED,
-      );
-      await grant(finanzasRegistrationId, SEED_APPLE_WORKSPACE_ID);
+      const { id } = await registerFinanzasOnce();
+
+      await setAvailability(id, ApplicationRegistrationAvailability.GRANTED);
+      await grant(id, SEED_APPLE_WORKSPACE_ID);
 
       const listedForA = await callMcpTool(tokenA, TOOL_NAMES.list, {});
       const listedForB = await callMcpTool(tokenB, TOOL_NAMES.list, {});
@@ -592,11 +569,10 @@ describe('marketplace permissions per workspace (CRM-065)', () => {
       expect(installForA.status).not.toBe('unknown_template');
     });
 
-    it('offers nothing through the template tools while the template is NONE for a workspace that has not installed it', async () => {
-      await setAvailability(
-        finanzasRegistrationId,
-        ApplicationRegistrationAvailability.NONE,
-      );
+    it('offers nothing through the template tools once the template is NONE for a workspace that has not installed it', async () => {
+      const { id } = await registerFinanzasOnce();
+
+      await setAvailability(id, ApplicationRegistrationAvailability.NONE);
 
       const listedForB = await callMcpTool(tokenB, TOOL_NAMES.list, {});
       const installForB = await callMcpTool(tokenB, TOOL_NAMES.install, {
