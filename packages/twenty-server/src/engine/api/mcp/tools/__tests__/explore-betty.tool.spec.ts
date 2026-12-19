@@ -7,6 +7,9 @@ import {
   type ExploreBettyUnknownCategoryResult,
 } from 'src/engine/api/mcp/tools/explore-betty.tool';
 
+import { ApplicationRegistrationAvailability } from 'src/engine/core-modules/application/application-registration/enums/application-registration-availability.enum';
+import { ApplicationRegistrationSourceType } from 'src/engine/core-modules/application/application-registration/enums/application-registration-source-type.enum';
+
 const WORKSPACE_A = 'workspace-a';
 const WORKSPACE_B = 'workspace-b';
 
@@ -14,13 +17,28 @@ const buildTool = ({
   workspaceId = WORKSPACE_B,
   registered = true,
   installedIn = [WORKSPACE_A],
+  availability = ApplicationRegistrationAvailability.ALL,
+  grantedTo = [],
 }: {
   workspaceId?: string;
   registered?: boolean;
   installedIn?: string[];
+  availability?: ApplicationRegistrationAvailability;
+  grantedTo?: string[];
 } = {}) => {
   const findOneByUniversalIdentifierGlobal = jest.fn(async () =>
-    registered ? { id: 'registration-1' } : null,
+    registered
+      ? {
+          id: 'registration-1',
+          sourceType: ApplicationRegistrationSourceType.TARBALL,
+          isListed: false,
+          availability,
+        }
+      : null,
+  );
+  const findGrantedRegistrationIds = jest.fn(
+    async ({ workspaceId: grantedFor }: { workspaceId: string }) =>
+      new Set(grantedTo.includes(grantedFor) ? ['registration-1'] : []),
   );
   const findByUniversalIdentifier = jest.fn(
     async ({ workspaceId: lookedUp }: { workspaceId: string }) =>
@@ -32,6 +50,7 @@ const buildTool = ({
       workspaceId,
       applicationRegistrationLookupService: {
         findOneByUniversalIdentifierGlobal,
+        findGrantedRegistrationIds,
       } as never,
       applicationLookupService: { findByUniversalIdentifier } as never,
     }),
@@ -42,6 +61,40 @@ const buildTool = ({
 
 const overview = async (options?: Parameters<typeof buildTool>[0]) =>
   (await buildTool(options).tool.execute({})) as ExploreBettyOverview;
+
+describe('explore_betty template access', () => {
+  const templateIds = async (options: Parameters<typeof buildTool>[0]) =>
+    (await overview(options)).templates.map((template) => template.id);
+
+  it('offers a GRANTED template only to the workspace holding the grant', async () => {
+    const options = {
+      availability: ApplicationRegistrationAvailability.GRANTED,
+      grantedTo: [WORKSPACE_A],
+      installedIn: [],
+    };
+
+    await expect(
+      templateIds({ ...options, workspaceId: WORKSPACE_A }),
+    ).resolves.toEqual([BETTY_TEMPLATES[0].id]);
+    await expect(
+      templateIds({ ...options, workspaceId: WORKSPACE_B }),
+    ).resolves.toEqual([]);
+  });
+
+  it('hides a NONE template unless the workspace already installed it', async () => {
+    const options = {
+      availability: ApplicationRegistrationAvailability.NONE,
+      installedIn: [WORKSPACE_A],
+    };
+
+    await expect(
+      templateIds({ ...options, workspaceId: WORKSPACE_A }),
+    ).resolves.toEqual([BETTY_TEMPLATES[0].id]);
+    await expect(
+      templateIds({ ...options, workspaceId: WORKSPACE_B }),
+    ).resolves.toEqual([]);
+  });
+});
 
 describe('explore_betty', () => {
   it('returns every category, counts that add up to the catalog and two examples each', async () => {

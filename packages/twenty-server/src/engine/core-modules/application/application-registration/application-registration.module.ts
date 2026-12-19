@@ -7,6 +7,9 @@ import { ApplicationRegistrationAssetUrlService } from 'src/engine/core-modules/
 import { ApplicationRegistrationAssetService } from 'src/engine/core-modules/application/application-registration/application-registration-asset.service';
 import { ApplicationRegistrationClaimController } from 'src/engine/core-modules/application/application-registration/application-registration-claim.controller';
 import { ApplicationRegistrationClaimService } from 'src/engine/core-modules/application/application-registration/application-registration-claim.service';
+import { ApplicationRegistrationGrantEntity } from 'src/engine/core-modules/application/application-registration/application-registration-grant.entity';
+import { ApplicationRegistrationGrantResolver } from 'src/engine/core-modules/application/application-registration/application-registration-grant.resolver';
+import { ApplicationRegistrationGrantService } from 'src/engine/core-modules/application/application-registration/application-registration-grant.service';
 import { ApplicationRegistrationEntity } from 'src/engine/core-modules/application/application-registration/application-registration.entity';
 import { ApplicationRegistrationResolver } from 'src/engine/core-modules/application/application-registration/application-registration.resolver';
 import { ApplicationRegistrationService } from 'src/engine/core-modules/application/application-registration/application-registration.service';
@@ -39,6 +42,7 @@ import { WorkspaceManyOrAllFlatEntityMapsCacheModule } from 'src/engine/metadata
     WorkspaceManyOrAllFlatEntityMapsCacheModule,
     TypeOrmModule.forFeature([
       ApplicationRegistrationEntity,
+      ApplicationRegistrationGrantEntity,
       ApplicationEntity,
       WorkspaceEntity,
       FileEntity,
@@ -65,6 +69,8 @@ import { WorkspaceManyOrAllFlatEntityMapsCacheModule } from 'src/engine/metadata
     ApplicationRegistrationService,
     ApplicationRegistrationClaimService,
     ApplicationRegistrationResolver,
+    ApplicationRegistrationGrantService,
+    ApplicationRegistrationGrantResolver,
     ApplicationRegistrationSummaryResolver,
     ApplicationTarballService,
     ApplicationRegistrationAssetService,

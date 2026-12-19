@@ -2,8 +2,9 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 
 import { isDefined } from 'twenty-shared/utils';
-import { type Repository } from 'typeorm';
+import { In, type Repository } from 'typeorm';
 
+import { ApplicationRegistrationGrantEntity } from 'src/engine/core-modules/application/application-registration/application-registration-grant.entity';
 import { ApplicationRegistrationEntity } from 'src/engine/core-modules/application/application-registration/application-registration.entity';
 import {
   ApplicationRegistrationException,
@@ -20,7 +21,53 @@ export class ApplicationRegistrationLookupService {
   constructor(
     @InjectRepository(ApplicationRegistrationEntity)
     private readonly applicationRegistrationRepository: Repository<ApplicationRegistrationEntity>,
+    @InjectRepository(ApplicationRegistrationGrantEntity)
+    private readonly applicationRegistrationGrantRepository: Repository<ApplicationRegistrationGrantEntity>,
   ) {}
+
+  async findGrantedRegistrationIds({
+    workspaceId,
+    applicationRegistrationIds,
+  }: {
+    workspaceId: string;
+    applicationRegistrationIds?: string[];
+  }): Promise<Set<string>> {
+    const grants = await this.applicationRegistrationGrantRepository.find({
+      select: ['applicationRegistrationId'],
+      where: {
+        workspaceId,
+        ...(applicationRegistrationIds === undefined
+          ? {}
+          : { applicationRegistrationId: In(applicationRegistrationIds) }),
+      },
+    });
+
+    return new Set(grants.map((grant) => grant.applicationRegistrationId));
+  }
+
+  async findManyAccessInfoByUniversalIdentifiers(
+    universalIdentifiers: string[],
+  ): Promise<
+    Pick<
+      ApplicationRegistrationEntity,
+      'id' | 'universalIdentifier' | 'sourceType' | 'isListed' | 'availability'
+    >[]
+  > {
+    if (universalIdentifiers.length === 0) {
+      return [];
+    }
+
+    return this.applicationRegistrationRepository.find({
+      select: [
+        'id',
+        'universalIdentifier',
+        'sourceType',
+        'isListed',
+        'availability',
+      ],
+      where: { universalIdentifier: In(universalIdentifiers) },
+    });
+  }
 
   async findOneByIdOrThrow({
     applicationRegistrationId,

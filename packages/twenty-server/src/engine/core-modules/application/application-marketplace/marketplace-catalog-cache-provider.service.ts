@@ -53,7 +53,7 @@ export class MarketplaceCatalogCacheProviderService extends CoreEntityCacheProvi
 
   async computeForCache(): Promise<Record<string, MarketplaceAppDTO>> {
     const registrations =
-      await this.applicationRegistrationService.findManyListedCatalogCards();
+      await this.applicationRegistrationService.findManyCatalogCards();
 
     if (registrations.length === 0) {
       return {};

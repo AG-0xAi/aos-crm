@@ -53,10 +53,12 @@ export class MarketplaceResolver {
       type: () => [String],
       nullable: true,
     })
-    universalIdentifiers?: string[],
+    universalIdentifiers: string[] | undefined,
+    @AuthWorkspace() { id: workspaceId }: WorkspaceEntity,
   ): Promise<MarketplaceAppDTO[]> {
     return this.marketplaceQueryService.findManyMarketplaceApps({
       universalIdentifiers,
+      workspaceId,
     });
   }
 
