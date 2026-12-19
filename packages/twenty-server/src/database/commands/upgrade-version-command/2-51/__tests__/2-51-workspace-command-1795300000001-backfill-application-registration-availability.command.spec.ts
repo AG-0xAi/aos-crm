@@ -118,7 +118,7 @@ describe('BackfillApplicationRegistrationAvailabilityCommand', () => {
     ).toBe(false);
   });
 
-  it('writes an ALL row for listed registrations and the Finanzas tarball only; the rest get no row', async () => {
+  it('writes an ALL row for the Finanzas tarball only; listed ones are ALL by default and the rest get no row', async () => {
     const { command, query } = setup({ markerExists: false });
 
     await run(command);
@@ -126,12 +126,27 @@ describe('BackfillApplicationRegistrationAvailabilityCommand', () => {
     const inserts = accessInsertsOf(query);
 
     expect(inserts).toHaveLength(1);
-    expect(inserts[0][1]).toEqual([['listed-npm', 'listed-oauth', 'finanzas']]);
+    expect(inserts[0][1]).toEqual([['finanzas']]);
     expect(inserts[0][0]).toContain(`'ALL'`);
     expect(inserts[0][0]).toContain('ON CONFLICT');
   });
 
-  it('writes nothing for a registration set by an operator (it already has a row)', async () => {
+  it('takes a transaction advisory lock before it checks the marker', async () => {
+    const { command, query } = setup({ markerExists: false });
+
+    await run(command);
+
+    const statements = sqlOf(query);
+    const lock = statements.findIndex((sql) =>
+      sql.includes('pg_advisory_xact_lock'),
+    );
+    const check = statements.findIndex((sql) => sql.startsWith('SELECT 1'));
+
+    expect(lock).toBeGreaterThan(-1);
+    expect(lock).toBeLessThan(check);
+  });
+
+  it('writes no access row when there is no Finanzas tarball', async () => {
     const { command, query } = setup({
       markerExists: false,
       rows: [row('listed-npm', { isListed: true }), row('operator-set')],
@@ -139,7 +154,10 @@ describe('BackfillApplicationRegistrationAvailabilityCommand', () => {
 
     await run(command);
 
-    expect(accessInsertsOf(query)[0][1]).toEqual([['listed-npm']]);
+    expect(accessInsertsOf(query)).toHaveLength(0);
+    expect(
+      JSON.parse(callsOf(query, 'INTO "core"."keyValuePair"')[0][1][1] as string),
+    ).toEqual([]);
   });
 
   it('keeps the ids it wrote in the marker', async () => {
@@ -161,7 +179,6 @@ describe('BackfillApplicationRegistrationAvailabilityCommand', () => {
 
     expect(marker[1][0]).toBe(BACKFILL_AVAILABILITY_MARKER_KEY);
     expect(JSON.parse(marker[1][1] as string)).toEqual([
-      'listed-npm',
       'finanzas',
     ]);
   });

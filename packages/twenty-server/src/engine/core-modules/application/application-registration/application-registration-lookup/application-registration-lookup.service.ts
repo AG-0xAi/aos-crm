@@ -34,7 +34,7 @@ export class ApplicationRegistrationLookupService {
   ) {}
 
   // Only registrations with an access row appear; the access rule reads a
-  // missing one as NONE.
+  // missing one as ALL when listed and NONE when not.
   async findAvailabilityByRegistrationIds(
     applicationRegistrationIds: string[],
   ): Promise<Map<string, ApplicationRegistrationAvailability>> {

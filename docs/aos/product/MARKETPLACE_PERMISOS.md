@@ -35,10 +35,10 @@ antes; la habilitación de un espacio sí le basta a ese espacio.
 
 ## 2. Valores iniciales
 
-- Las apps que ya estaban listadas pasan a `ALL`.
-- Finanzas (el TARBALL `e591c455-b58d-471b-9b56-99d444b33c0c`) pasa a `ALL`: sigue alcanzable desde
+- Las apps listadas son `ALL` por defecto, sin escribir nada: una app listada que se crea después (instalación nueva, o una que el operador lista a propósito) se comporta como siempre.
+- Finanzas (el TARBALL `e591c455-b58d-471b-9b56-99d444b33c0c`, no listado) recibe una fila `ALL`: sigue alcanzable desde
   cualquier espacio, como hoy.
-- Todo lo demás queda sin fila de acceso, que se lee como `NONE`. Una app nueva del registro público tampoco
+- Todo lo demás queda sin fila de acceso: es `ALL` si está listada y `NONE` si no. Una app nueva del registro público tampoco
   tiene fila: el operador la abre con `setApplicationRegistrationAvailability`.
 - **Toda app nueva subida como TARBALL empieza en `NONE`.** Nadie la ve hasta que el operador decide.
 
@@ -47,8 +47,7 @@ El paso que lo hace en una instancia existente es un comando de espacio de la ve
 Crea las tablas si faltan (`applicationRegistrationAccess`, una fila por app con su disponibilidad, y
 `applicationRegistrationGrant`; ninguna columna nueva en una tabla que ya existía) y guarda en
 `core."keyValuePair"` una fila con la clave `betty.backfill-application-registration-availability`.
-Esa fila guarda los ids de las apps a las que el paso escribió una fila de acceso `ALL`. **Una app sin fila
-de acceso es `NONE`**: solo el paso o un administrador escriben `ALL` o `GRANTED`. Para deshacerlo (y
+Esa fila guarda los ids de las apps a las que el paso escribió una fila de acceso `ALL` (solo Finanzas). Un bloqueo de transacción en la base evita que dos espacios iterados a la vez lo ejecuten dos veces. **Una app sin fila de acceso es `ALL` si está listada y `NONE` si no**; una fila de un administrador (`ALL`, `GRANTED` o `NONE`) manda sobre `isListed`. Para deshacerlo (y
 después borrar esa fila si quieres permitir una nueva ejecución):
 
 ```sql
@@ -80,7 +79,7 @@ nada. Las operaciones están en el endpoint `/admin-panel`:
 | Operación | Qué hace |
 | --- | --- |
 | `setApplicationRegistrationAvailability(applicationRegistrationId, availability)` | Cambia la disponibilidad a `ALL`, `GRANTED` o `NONE`. |
-| `findApplicationRegistrationAvailability(applicationRegistrationId)` | Lee la disponibilidad (`NONE` si no hay fila). |
+| `findApplicationRegistrationAvailability(applicationRegistrationId)` | Lee la disponibilidad (`ALL` si está listada y `NONE` si no, cuando no hay fila). |
 | `grantApplicationRegistrationToWorkspace(applicationRegistrationId, workspaceId)` | Habilita un espacio. Idempotente. Devuelve nombre y subdominio del espacio. |
 | `revokeApplicationRegistrationFromWorkspace(applicationRegistrationId, workspaceId)` | Quita la habilitación. Idempotente. |
 | `findApplicationRegistrationGrants(applicationRegistrationId)` | Lista las habilitaciones de la app con nombre y subdominio de cada espacio. |

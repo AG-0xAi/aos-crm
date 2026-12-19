@@ -5,11 +5,11 @@ import { ApplicationRegistrationSourceType } from 'src/engine/core-modules/appli
 // The one rule behind catalog, detail, every install path and the MCP
 // templates. An absent workspaceId is the public (unauthenticated) caller:
 // it only sees ALL. A registration with no access row (availability
-// undefined) is NONE. An NPM registration additionally needs the operator to
+// undefined) is ALL when listed and NONE when not. An NPM registration additionally needs the operator to
 // have listed it, unless the workspace holds a grant for it.
 export const canWorkspaceAccessRegistration = ({
   registration,
-  availability = ApplicationRegistrationAvailability.NONE,
+  availability: accessRowAvailability,
   workspaceId,
   grantedWorkspaceIds = [],
   isInstalled = false,
@@ -20,6 +20,12 @@ export const canWorkspaceAccessRegistration = ({
   grantedWorkspaceIds?: string[];
   isInstalled?: boolean;
 }): boolean => {
+  const availability =
+    accessRowAvailability ??
+    (registration.isListed
+      ? ApplicationRegistrationAvailability.ALL
+      : ApplicationRegistrationAvailability.NONE);
+
   if (workspaceId !== undefined && isInstalled) {
     return true;
   }

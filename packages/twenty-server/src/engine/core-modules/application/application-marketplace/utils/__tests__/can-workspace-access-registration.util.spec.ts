@@ -81,24 +81,76 @@ describe('canWorkspaceAccessRegistration', () => {
     ).toBe(false);
   });
 
-  it('reads a registration with no access row as NONE', () => {
-    expect(canWorkspaceAccessRegistration({ registration: tarball })).toBe(
-      false,
-    );
-    expect(
-      canWorkspaceAccessRegistration({
-        registration: tarball,
-        workspaceId: WORKSPACE_A,
+  describe('with no access row', () => {
+    it('reads a listed registration as ALL', () => {
+      const registration = { ...tarball, isListed: true };
+
+      expect(canWorkspaceAccessRegistration({ registration })).toBe(true);
+      expect(
+        canWorkspaceAccessRegistration({
+          registration,
+          workspaceId: WORKSPACE_A,
+        }),
+      ).toBe(true);
+    });
+
+    it('reads an unlisted registration as NONE', () => {
+      expect(canWorkspaceAccessRegistration({ registration: tarball })).toBe(
+        false,
+      );
+      expect(
+        canWorkspaceAccessRegistration({
+          registration: tarball,
+          workspaceId: WORKSPACE_A,
+          grantedWorkspaceIds: [WORKSPACE_A],
+        }),
+      ).toBe(false);
+      expect(
+        canWorkspaceAccessRegistration({
+          registration: tarball,
+          workspaceId: WORKSPACE_A,
+          isInstalled: true,
+        }),
+      ).toBe(true);
+    });
+
+    it('hides an unlisted NPM registration', () => {
+      expect(
+        canWorkspaceAccessRegistration({
+          registration: npm(false),
+          workspaceId: WORKSPACE_A,
+        }),
+      ).toBe(false);
+    });
+  });
+
+  describe('a listed registration with an access row', () => {
+    const registration = { ...tarball, isListed: true };
+
+    it('is hidden by a NONE row', () => {
+      expect(
+        canWorkspaceAccessRegistration({
+          registration,
+          availability: ApplicationRegistrationAvailability.NONE,
+          workspaceId: WORKSPACE_A,
+        }),
+      ).toBe(false);
+    });
+
+    it('is shown only to granted workspaces by a GRANTED row', () => {
+      const args = {
+        registration,
+        availability: ApplicationRegistrationAvailability.GRANTED,
         grantedWorkspaceIds: [WORKSPACE_A],
-      }),
-    ).toBe(false);
-    expect(
-      canWorkspaceAccessRegistration({
-        registration: tarball,
-        workspaceId: WORKSPACE_A,
-        isInstalled: true,
-      }),
-    ).toBe(true);
+      };
+
+      expect(
+        canWorkspaceAccessRegistration({ ...args, workspaceId: WORKSPACE_A }),
+      ).toBe(true);
+      expect(
+        canWorkspaceAccessRegistration({ ...args, workspaceId: WORKSPACE_B }),
+      ).toBe(false);
+    });
   });
 
   it('ignores a grant on a registration that is not GRANTED', () => {

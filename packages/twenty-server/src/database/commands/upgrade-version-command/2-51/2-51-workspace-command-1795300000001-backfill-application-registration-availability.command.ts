@@ -32,15 +32,14 @@ USING "core"."keyValuePair" AS kv,
 WHERE kv."key" = '${BACKFILL_AVAILABILITY_MARKER_KEY}'
   AND a."applicationRegistrationId" = written."id"::uuid`;
 
-// Listed registrations and the Finanzas tarball get an ALL row; every other
-// one, the NPM ones the registry sync left unlisted included, gets no row,
-// which the access rule reads as NONE.
+// Only the Finanzas tarball (unlisted) needs an explicit ALL row. Listed
+// registrations are ALL by default and every other unlisted one is NONE, both
+// without a row, as the access rule reads them.
 export const resolveBackfillAvailability = (
   row: AvailabilityBackfillRow,
 ): BackfilledAvailability | null =>
-  row.isListed ||
-  (row.sourceType === 'tarball' &&
-    row.universalIdentifier === FINANZAS_APPLICATION_UNIVERSAL_IDENTIFIER)
+  row.sourceType === 'tarball' &&
+  row.universalIdentifier === FINANZAS_APPLICATION_UNIVERSAL_IDENTIFIER
     ? 'ALL'
     : null;
 
@@ -78,6 +77,10 @@ export class BackfillApplicationRegistrationAvailabilityCommand extends Provisio
 
     await this.dataSource.transaction(async (manager) => {
       await addApplicationRegistrationAvailabilitySchema(manager);
+
+      await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
+        BACKFILL_AVAILABILITY_MARKER_KEY,
+      ]);
 
       const markers = await manager.query(
         `SELECT 1 FROM "core"."keyValuePair"

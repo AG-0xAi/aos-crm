@@ -54,7 +54,17 @@ export class ApplicationRegistrationGrantService {
   async findAvailability(
     applicationRegistrationId: string,
   ): Promise<ApplicationRegistrationAccessDTO> {
-    await this.assertRegistrationExists(applicationRegistrationId);
+    const registration = await this.applicationRegistrationRepository.findOne({
+      select: ['id', 'isListed'],
+      where: { id: applicationRegistrationId },
+    });
+
+    if (registration === null) {
+      throw new ApplicationRegistrationException(
+        `Application registration with id ${applicationRegistrationId} not found`,
+        ApplicationRegistrationExceptionCode.APPLICATION_REGISTRATION_NOT_FOUND,
+      );
+    }
 
     const access = await this.accessRepository.findOneBy({
       applicationRegistrationId,
@@ -63,7 +73,10 @@ export class ApplicationRegistrationGrantService {
     return {
       applicationRegistrationId,
       availability:
-        access?.availability ?? ApplicationRegistrationAvailability.NONE,
+        access?.availability ??
+        (registration.isListed
+          ? ApplicationRegistrationAvailability.ALL
+          : ApplicationRegistrationAvailability.NONE),
       updatedByUserId: access?.updatedByUserId ?? null,
     };
   }
