@@ -49,7 +49,7 @@ describe('UnlistRegistrySyncedRegistrationsCommand', () => {
 
     expect(update).toContain(`"sourceType" = 'npm'`);
     expect(update).toContain(`"isListed" = true`);
-    expect(update).toContain(`"ownerWorkspaceId" IS NULL`);
+    expect(update).toContain(`"workspaceId" IS NULL`);
     expect(update).not.toMatch(/tarball/i);
 
     const insert = query.mock.calls.find(([sql]) =>

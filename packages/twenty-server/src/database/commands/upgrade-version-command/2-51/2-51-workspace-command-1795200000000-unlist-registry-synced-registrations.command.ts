@@ -61,7 +61,7 @@ export class UnlistRegistrySyncedRegistrationsCommand extends ProvisionedWorkspa
          SET "isListed" = false
          WHERE "sourceType" = 'npm'
            AND "isListed" = true
-           AND "ownerWorkspaceId" IS NULL
+           AND "workspaceId" IS NULL
          RETURNING "id"`,
       );
 
