@@ -18,6 +18,8 @@ export class ApplicationRegistrationGrantService {
   constructor(
     @InjectRepository(ApplicationRegistrationEntity)
     private readonly applicationRegistrationRepository: Repository<ApplicationRegistrationEntity>,
+    // Grants are instance-wide and read by registration, not owned by a workspace
+    // eslint-disable-next-line twenty/prefer-workspace-scoped-repository
     @InjectRepository(ApplicationRegistrationGrantEntity)
     private readonly grantRepository: Repository<ApplicationRegistrationGrantEntity>,
     @InjectRepository(WorkspaceEntity)
