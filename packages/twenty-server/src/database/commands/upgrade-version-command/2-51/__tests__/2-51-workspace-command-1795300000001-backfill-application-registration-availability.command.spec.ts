@@ -80,7 +80,7 @@ const sqlOf = (query: jest.Mock) =>
   query.mock.calls.map(([sql]) => sql as string);
 
 const updatesOf = (query: jest.Mock) =>
-  (query.mock.calls as [string, unknown[]][])
+  (query.mock.calls as unknown as [string, unknown[]][])
     .filter(([sql]) => sql.startsWith('UPDATE'))
     .map(([, params]) => params as [string, string[]]);
 
@@ -141,8 +141,8 @@ describe('BackfillApplicationRegistrationAvailabilityCommand', () => {
 
     await run(command);
 
-    const insert = (query.mock.calls as [string, string[]][]).find(([sql]) =>
-      sql.startsWith('INSERT'),
+    const insert = (query.mock.calls as unknown as [string, string[]][]).find(
+      ([sql]) => sql.startsWith('INSERT'),
     ) as [string, string[]];
 
     expect(insert[1][0]).toBe(BACKFILL_AVAILABILITY_MARKER_KEY);

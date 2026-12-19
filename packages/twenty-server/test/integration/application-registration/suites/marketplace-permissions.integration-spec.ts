@@ -365,8 +365,9 @@ describe('marketplace permissions per workspace (CRM-065)', () => {
       let originalRoleId: string;
 
       beforeAll(async () => {
-        originalRoleId = (await findOneRoleByLabel({ label: 'Impersonate-only' }))
-          .id;
+        originalRoleId = (
+          await findOneRoleByLabel({ label: 'Impersonate-only' })
+        ).id;
 
         const adminRole = await findOneRoleByLabel({ label: 'Admin' });
 
