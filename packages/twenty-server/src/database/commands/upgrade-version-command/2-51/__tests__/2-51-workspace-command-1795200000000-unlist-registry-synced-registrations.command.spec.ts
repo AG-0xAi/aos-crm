@@ -54,7 +54,7 @@ describe('UnlistRegistrySyncedRegistrationsCommand', () => {
 
     const insert = query.mock.calls.find(([sql]) =>
       sql.includes('INSERT'),
-    ) as [string, string[]];
+    ) as unknown as [string, string[]];
 
     expect(JSON.parse(insert[1][1])).toEqual(['reg-1', 'reg-2']);
   });
