@@ -67,7 +67,8 @@ let sandbox = null;
 function requireEnv(name) {
   const value = process.env[name];
 
-  if (!value) throw new Error(`${name} is not set in the container environment`);
+  if (!value)
+    throw new Error(`${name} is not set in the container environment`);
 
   return value;
 }
@@ -121,13 +122,19 @@ async function signIn(page) {
 
   await email.waitFor({ timeout: LOCATOR_TIMEOUT_MS });
   await email.fill(EMAIL);
-  await page.getByRole('button', { name: /^continue$/i }).first().click();
+  await page
+    .getByRole('button', { name: /^continue$/i })
+    .first()
+    .click();
 
   const password = page.locator('input[type="password"]').first();
 
   await password.waitFor({ timeout: LOCATOR_TIMEOUT_MS });
   await password.fill(PASSWORD);
-  await page.getByRole('button', { name: /^sign in$/i }).first().click();
+  await page
+    .getByRole('button', { name: /^sign in$/i })
+    .first()
+    .click();
   await page.waitForURL(/\/objects\//, { timeout: NAVIGATION_TIMEOUT_MS });
 }
 
@@ -141,7 +148,10 @@ async function runPublicPhase(page) {
   const emailInput = page.locator('input[placeholder="Email"]').first();
   const withEmail = page.getByRole('button', { name: /continue with email/i });
 
-  await emailInput.or(withEmail).first().waitFor({ timeout: LOCATOR_TIMEOUT_MS });
+  await emailInput
+    .or(withEmail)
+    .first()
+    .waitFor({ timeout: LOCATOR_TIMEOUT_MS });
 
   const title = await page.title();
 
@@ -202,9 +212,11 @@ async function runPublicPhase(page) {
   );
   recordNoTwenty('no "Twenty" anywhere a visitor can read', text);
 
-  const hrefs = await page.locator('a[href]').evaluateAll((anchors) =>
-    anchors.map((anchor) => anchor.getAttribute('href')),
-  );
+  const hrefs = await page
+    .locator('a[href]')
+    .evaluateAll((anchors) =>
+      anchors.map((anchor) => anchor.getAttribute('href')),
+    );
 
   record(
     'the Terms link points at betty.management/terminos',
@@ -218,7 +230,9 @@ async function runPublicPhase(page) {
   );
   record(
     'no link leaves for a Twenty-owned host',
-    !hrefs.some((href) => /\btwenty(hq|-[a-z]+)?\b[a-z0-9.-]*\.[a-z]{2,}/i.test(href ?? '')),
+    !hrefs.some((href) =>
+      /\btwenty(hq|-[a-z]+)?\b[a-z0-9.-]*\.[a-z]{2,}/i.test(href ?? ''),
+    ),
     hrefs.filter((href) => /twenty/i.test(href ?? '')).join(' | '),
   );
 }
@@ -252,14 +266,17 @@ async function runSettingsPhase(page) {
   );
   record(
     "the workspace's own MCP URL is shown, or its absence is stated",
-    /\/mcp\b/.test(text) || /no MCP URL|not available|did not report a server address/i.test(text),
+    /\/mcp\b/.test(text) ||
+      /no MCP URL|not available|did not report a server address/i.test(text),
     text.slice(0, 400),
   );
   recordNoTwenty('no "Twenty" on Settings > AI > MCP', text);
 
-  const hrefs = await page.locator('a[href]').evaluateAll((anchors) =>
-    anchors.map((anchor) => anchor.getAttribute('href')),
-  );
+  const hrefs = await page
+    .locator('a[href]')
+    .evaluateAll((anchors) =>
+      anchors.map((anchor) => anchor.getAttribute('href')),
+    );
 
   record(
     "the card for Twenty's hosted ChatGPT app is gone",
@@ -322,7 +339,11 @@ async function runNavigationPhase(page) {
     ' ',
   );
 
-  record('the settings navigation has no Community entry', !/Community/i.test(drawer), drawer.slice(0, 400));
+  record(
+    'the settings navigation has no Community entry',
+    !/Community/i.test(drawer),
+    drawer.slice(0, 400),
+  );
   record(
     'Documentation is hidden while no help centre is configured',
     !/Documentation/i.test(drawer),
@@ -405,15 +426,78 @@ async function runAuthorizePhase(page) {
   // a screen reader must not hear them twice.
   const decorativeAlts = await page
     .locator('img')
-    .evaluateAll((images) =>
-      images.map((image) => image.getAttribute('alt')),
-    );
+    .evaluateAll((images) => images.map((image) => image.getAttribute('alt')));
 
   record(
     'the connector tiles are decorative (alt="")',
     decorativeAlts.length > 0 && decorativeAlts.every((alt) => alt === ''),
     JSON.stringify(decorativeAlts),
   );
+}
+
+// CRM-064: Settings > Applications as a workspace administrator. The upstream
+// catalog and the cover screenshot both reached the founder there, so this
+// reads the marketplace and installed tabs as they render, and judges what each page SHOWS: text, link targets and painted images.
+const UPSTREAM_HOST = /\btwenty(hq)?\b[a-z0-9.-]*\.[a-z]{2,}/i;
+const UPSTREAM_IMAGE =
+  /twenty|cover-(?:light|dark)|standard-illustrations|custom-illustrations/i;
+
+async function recordApplicationsSurface(page, label) {
+  recordNoTwenty(`no "Twenty" text on ${label}`, await visibleText(page));
+
+  const hrefs = await page
+    .locator('a[href]')
+    .evaluateAll((anchors) => anchors.map((a) => a.getAttribute('href') ?? ''));
+  const upstreamLinks = hrefs.filter((href) => UPSTREAM_HOST.test(href));
+
+  record(
+    `no link on ${label} points to an upstream host`,
+    upstreamLinks.length === 0,
+    upstreamLinks.join(' | ').slice(0, 300),
+  );
+
+  const painted = await paintedImageUrls(page);
+  const upstreamImages = painted.filter((value) => UPSTREAM_IMAGE.test(value));
+
+  record(
+    `no image on ${label} is an upstream asset`,
+    upstreamImages.length === 0,
+    upstreamImages.join(' | ').slice(0, 300),
+  );
+}
+
+async function runApplicationsPhase(page) {
+  await signIn(page);
+  await page.goto(`${BASE_URL}/settings/applications`, {
+    waitUntil: 'domcontentloaded',
+  });
+  await page
+    .getByRole('tab', { name: /marketplace/i })
+    .first()
+    .waitFor({ timeout: LOCATOR_TIMEOUT_MS });
+  await page.waitForTimeout(1500);
+
+  const marketplaceText = await visibleText(page);
+
+  record(
+    'the marketplace has no upstream app card',
+    !/last contact|by twenty/i.test(marketplaceText),
+    marketplaceText.slice(0, 300),
+  );
+  record(
+    'the marketplace has no cover image of the upstream product',
+    (await paintedImageUrls(page)).every(
+      (value) => !/cover-(?:light|dark)/i.test(value),
+    ),
+  );
+  await recordApplicationsSurface(page, 'the marketplace');
+
+  await page
+    .getByRole('tab', { name: /installed/i })
+    .first()
+    .click();
+  await page.waitForTimeout(1500);
+  await recordApplicationsSurface(page, 'the installed tab');
 }
 
 async function main() {
@@ -452,6 +536,7 @@ async function main() {
     else if (PHASE === 'settings') await runSettingsPhase(page);
     else if (PHASE === 'navigation') await runNavigationPhase(page);
     else if (PHASE === 'authorize') await runAuthorizePhase(page);
+    else if (PHASE === 'applications') await runApplicationsPhase(page);
     else throw new Error(`unknown phase '${PHASE}'`);
   } finally {
     await context.close();
@@ -464,7 +549,13 @@ async function main() {
 function print() {
   console.log('AOS_BROWSER_RESULT_BEGIN');
   console.log(
-    JSON.stringify({ phase: PHASE, marker: MARKER, sandbox, checks, externalRequests }),
+    JSON.stringify({
+      phase: PHASE,
+      marker: MARKER,
+      sandbox,
+      checks,
+      externalRequests,
+    }),
   );
   console.log('AOS_BROWSER_RESULT_END');
 }

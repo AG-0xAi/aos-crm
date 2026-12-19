@@ -1,8 +1,5 @@
-import GoogleCover from '@/settings/app-preferences/assets/built-in-account-apps/google-cover.webp';
 import GoogleLogo from '@/settings/app-preferences/assets/built-in-account-apps/google.svg';
-import ImapCover from '@/settings/app-preferences/assets/built-in-account-apps/imap-cover.webp';
 import ImapLogo from '@/settings/app-preferences/assets/built-in-account-apps/imap.svg';
-import OutlookCover from '@/settings/app-preferences/assets/built-in-account-apps/outlook-cover.webp';
 import OutlookLogo from '@/settings/app-preferences/assets/built-in-account-apps/outlook.svg';
 import { type BuiltInAccountApp } from '@/settings/app-preferences/types/BuiltInAccountApp';
 import { msg } from '@lingui/core/macro';
@@ -15,7 +12,6 @@ export const BUILT_IN_ACCOUNT_APPS: BuiltInAccountApp[] = [
     name: msg`Gmail and Calendar`,
     description: msg`Sync emails and calendar events from your Google accounts.`,
     logo: GoogleLogo,
-    coverImage: GoogleCover,
     Icon: IconGoogle,
     provider: ConnectedAccountProvider.GOOGLE,
     hasEmails: true,
@@ -43,7 +39,6 @@ export const BUILT_IN_ACCOUNT_APPS: BuiltInAccountApp[] = [
     name: msg`Outlook`,
     description: msg`Sync emails and calendar events from your Microsoft accounts.`,
     logo: OutlookLogo,
-    coverImage: OutlookCover,
     Icon: IconMicrosoftOutlook,
     provider: ConnectedAccountProvider.MICROSOFT,
     hasEmails: true,
@@ -59,7 +54,6 @@ export const BUILT_IN_ACCOUNT_APPS: BuiltInAccountApp[] = [
     name: msg`IMAP`,
     description: msg`Sync emails and calendar events from any IMAP, SMTP and CalDAV server.`,
     logo: ImapLogo,
-    coverImage: ImapCover,
     Icon: IconAt,
     provider: ConnectedAccountProvider.IMAP_SMTP_CALDAV,
     hasEmails: true,

@@ -16,6 +16,7 @@ import { FileFolder } from 'twenty-shared/types';
 import { isDefined, isNonEmptyArray, isValidUuid } from 'twenty-shared/utils';
 import { WorkspaceActivationStatus } from 'twenty-shared/workspace';
 import {
+  In,
   IsNull,
   type DeepPartial,
   type FindOptionsWhere,
@@ -57,6 +58,7 @@ import {
   type UpdateApplicationRegistrationInput,
   type UpdateApplicationRegistrationPayload,
 } from 'src/engine/core-modules/application/application-registration/dtos/update-application-registration.input';
+import { MARKETPLACE_CATALOG_SOURCE_TYPES } from 'src/engine/core-modules/application/application-marketplace/constants/marketplace-catalog-source-types.constant';
 import { ApplicationRegistrationSourceType } from 'src/engine/core-modules/application/application-registration/enums/application-registration-source-type.enum';
 import { type ApplicationInstallation } from 'src/engine/core-modules/application/application-registration/types/application-installation.type';
 import { buildRegistrationManifestUpdateFields } from 'src/engine/core-modules/application/application-registration/utils/build-registration-manifest-update-fields.util';
@@ -105,6 +107,7 @@ export type UpsertApplicationRegistrationFromCatalogParams = {
   sourcePackage: string;
   latestAvailableVersion: string | null;
   manifest: Manifest;
+  isListed?: boolean;
 };
 
 export type ApplicationRegistrationCatalogCard = {
@@ -1034,7 +1037,7 @@ export class ApplicationRegistrationService {
       sourceType: params.sourceType,
       sourcePackage: params.sourcePackage,
       latestAvailableVersion: params.latestAvailableVersion,
-      isListed: true,
+      isListed: params.isListed ?? true,
       isVetted,
       manifest: params.manifest,
       ...fromManifestApplicationToDisplayFields(params.manifest.application),
@@ -1132,7 +1135,7 @@ export class ApplicationRegistrationService {
       ],
       where: {
         isListed: true,
-        sourceType: ApplicationRegistrationSourceType.NPM,
+        sourceType: In(MARKETPLACE_CATALOG_SOURCE_TYPES),
       },
     });
 

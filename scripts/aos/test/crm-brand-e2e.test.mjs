@@ -15,6 +15,8 @@
 // consent screen read for Betty's app icon and ornament, with every image the
 // page PAINTED (img sources plus computed background-image) asserted to name no
 // Twenty asset
+// -> (CRM-064) Settings > Applications as that administrator: the marketplace
+// and installed tabs carry no upstream text, link, image or app card
 // -> every request the page made to a host other than loopback reported as
 // metadata and asserted to name no Twenty-owned host.
 // @e2e-falla-si: put "Twenty" back in any of those screens, point the legal
@@ -147,7 +149,8 @@ function hostOf(metadata) {
 // Every Twenty-owned host family CRM-019 removed a caller for: the icon
 // provider, the placeholder images, the documentation, the hosted app and the
 // telemetry endpoint.
-const FORBIDDEN_HOST_PATTERN = /\btwenty(hq|-[a-z]+)?\b[a-z0-9.-]*\.[a-z]{2,}$/i;
+const FORBIDDEN_HOST_PATTERN =
+  /\btwenty(hq|-[a-z]+)?\b[a-z0-9.-]*\.[a-z]{2,}$/i;
 
 function assertNoTwentyHost(result, phase) {
   const hosts = [...new Set(result.externalRequests.map(hostOf))];
@@ -308,13 +311,19 @@ test("the OAuth consent screen shows Betty's icon and ornament, not Twenty's log
   assertNoTwentyHost(results.authorize, 'authorize');
 });
 
+test('Settings > Applications shows no upstream text, link, image or app card', () => {
+  results.applications = runBrowserPhase('applications');
+  assertPhasePassed(results.applications, 'applications');
+  assertNoTwentyHost(results.applications, 'applications');
+});
+
 test('no phase reached a Twenty-owned host at all', () => {
   const phases = Object.entries(results);
 
   assert.equal(
     phases.length,
-    4,
-    `expected four measured phases, got ${phases.map(([name]) => name).join(', ') || 'none'}`,
+    5,
+    `expected five measured phases, got ${phases.map(([name]) => name).join(', ') || 'none'}`,
   );
 
   for (const [phase, result] of phases) assertNoTwentyHost(result, phase);

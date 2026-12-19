@@ -37,8 +37,6 @@ import { GetEmailingDomainsDocument } from '~/generated-metadata/graphql';
 import { useCopyToClipboard } from '~/hooks/useCopyToClipboard';
 import { useNavigateSettings } from '~/hooks/useNavigateSettings';
 import { NotFound } from '~/pages/not-found/NotFound';
-import channelSetupCoverDark from '~/pages/settings/communications/assets/channel-setup-cover-dark.png';
-import channelSetupCoverLight from '~/pages/settings/communications/assets/channel-setup-cover-light.png';
 import { openUrlInNewTab } from '~/utils/openUrlInNewTab';
 
 const DELETE_EMAIL_GROUP_MODAL_ID = 'delete-email-group-channel-modal';
@@ -179,8 +177,6 @@ export const SettingsWorkspaceCommunicationGroupChannelDetail = () => {
       <SettingsPageContainer>
         <Section.Root>
           <SettingsDiscoveryHeroCard
-            lightSrc={channelSetupCoverLight}
-            darkSrc={channelSetupCoverDark}
             footer={
               <SettingsDiscoveryHeroCardFooter
                 Icon={IconMail}

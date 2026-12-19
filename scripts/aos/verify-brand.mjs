@@ -145,7 +145,8 @@ export const ALLOWLIST = [
   {
     file: 'packages/twenty-server/src/engine/core-modules/dpa/constants/dpa-template-version.constant.ts',
     match: 'Twenty Data Processing Agreement (DPA)',
-    reason: "The title of Twenty Inc.'s own DPA template. Same reason as the template itself.",
+    reason:
+      "The title of Twenty Inc.'s own DPA template. Same reason as the template itself.",
   },
   {
     file: 'packages/twenty-server/src/engine/core-modules/dpa/config/dpa-region-config.constant.ts',
@@ -197,17 +198,20 @@ export const ALLOWLIST = [
   {
     file: 'packages/twenty-server/src/engine/workspace-manager/dev-seeder/core/constants/agent-chat-seeds.constant.ts',
     match: 'Twenty field',
-    reason: 'Development seed chat transcript, never installed by a real workspace.',
+    reason:
+      'Development seed chat transcript, never installed by a real workspace.',
   },
   {
     file: 'packages/twenty-server/src/engine/workspace-manager/dev-seeder/core/utils/get-page-layout-widget-data-seeds.util.ts',
     match: 'Twenty Star History',
-    reason: 'Development seed dashboard widget, never installed by a real workspace.',
+    reason:
+      'Development seed dashboard widget, never installed by a real workspace.',
   },
   {
     file: 'packages/twenty-server/src/engine/workspace-manager/dev-seeder/core/utils/seed-agents.util.ts',
     match: 'Twenty',
-    reason: 'Development seed agent transcript, never installed by a real workspace.',
+    reason:
+      'Development seed agent transcript, never installed by a real workspace.',
   },
   {
     file: 'packages/twenty-server/src/engine/workspace-manager/dev-seeder/data/services/dev-seeder-agent-chat-pending-input.workspace-service.ts',
@@ -218,12 +222,14 @@ export const ALLOWLIST = [
   {
     file: 'packages/twenty-server/src/engine/workspace-manager/dev-seeder/data/services/dev-seeder-workflow-pending-input.workspace-service.ts',
     match: 'Twenty subscription renews',
-    reason: 'Development seed workflow draft, never installed by a real workspace.',
+    reason:
+      'Development seed workflow draft, never installed by a real workspace.',
   },
   {
     file: 'packages/twenty-server/src/engine/workspace-manager/dev-seeder/data/services/dev-seeder-workflow-pending-input.workspace-service.ts',
     match: 'Your Twenty renewal on October 31',
-    reason: 'Development seed workflow draft, never installed by a real workspace.',
+    reason:
+      'Development seed workflow draft, never installed by a real workspace.',
   },
   {
     file: 'packages/twenty-server/src/database/commands/upgrade-version-command/2-51/2-51-workspace-command-1792741864752-backfill-standard-application-default-role.command.ts',
@@ -247,7 +253,7 @@ export const ALLOWLIST = [
     file: 'packages/twenty-ui/src/icon/constants/TwentyIconDictionary.ts',
     match: 'figma.com/design/xt8O9mFeLl46C5InWwoMrN/Twenty',
     reason:
-      "The upstream Figma file this icon dictionary is generated from, kept as provenance. Figma-hosted, not Twenty-hosted, and it is not rendered anywhere.",
+      'The upstream Figma file this icon dictionary is generated from, kept as provenance. Figma-hosted, not Twenty-hosted, and it is not rendered anywhere.',
   },
   {
     file: 'packages/twenty-server/src/engine/core-modules/telemetry/telemetry.service.ts',
@@ -265,7 +271,7 @@ export const ALLOWLIST = [
     file: 'packages/twenty-server/src/engine/api/mcp/constants/mcp-excluded-tool-names.constant.ts',
     match: 'https://docs.twenty.com/mcp',
     reason:
-      "A comment recording WHY search_help_center is excluded from MCP. CRM-019 also removed the request itself from the tool, so this names a destination the code no longer has.",
+      'A comment recording WHY search_help_center is excluded from MCP. CRM-019 also removed the request itself from the tool, so this names a destination the code no longer has.',
   },
   {
     file: 'packages/twenty-shared/src/utils/image/getLogoUrlFromDomainName.ts',
@@ -371,9 +377,12 @@ export function extractUserFacingStrings(source, { isHtml = false } = {}) {
     // from '...' on its own line (multi-line import tails)
     if (/^}?\s*from\s+['"]/.test(line)) continue;
 
-    for (const match of line.matchAll(/'((?:[^'\\]|\\.)*)'/g)) strings.push(match[1]);
-    for (const match of line.matchAll(/"((?:[^"\\]|\\.)*)"/g)) strings.push(match[1]);
-    for (const match of line.matchAll(/`((?:[^`\\]|\\.)*)`/g)) strings.push(match[1]);
+    for (const match of line.matchAll(/'((?:[^'\\]|\\.)*)'/g))
+      strings.push(match[1]);
+    for (const match of line.matchAll(/"((?:[^"\\]|\\.)*)"/g))
+      strings.push(match[1]);
+    for (const match of line.matchAll(/`((?:[^`\\]|\\.)*)`/g))
+      strings.push(match[1]);
 
     // JSX text between tags on the same line, e.g. <Trans>By using X</Trans>
     for (const match of line.matchAll(/>([^<>{}]*[A-Za-z]{3}[^<>{}]*)</g)) {
@@ -410,7 +419,11 @@ export function findViolations({ relativePath, source }) {
       const asset = pattern.exec(value);
 
       if (asset !== null) {
-        violations.push({ kind: 'twenty-asset', text: asset[0], inside: value });
+        violations.push({
+          kind: 'twenty-asset',
+          text: asset[0],
+          inside: value,
+        });
       }
     }
   }
@@ -427,7 +440,10 @@ export function isAllowed(violation, allowlist = ALLOWLIST) {
   );
 }
 
-export function scanRepository({ root = REPO_ROOT, allowlist = ALLOWLIST } = {}) {
+export function scanRepository({
+  root = REPO_ROOT,
+  allowlist = ALLOWLIST,
+} = {}) {
   const files = SCANNED_GLOBS.flatMap((pattern) =>
     globSync(pattern, { cwd: root }),
   )
@@ -741,12 +757,319 @@ export function checkSocialPreviewMetadata(root = REPO_ROOT) {
   return failures;
 }
 
+// CRM-064: the three surfaces the text scan cannot see. A server message that
+// says the upstream name in a case or shape the word pattern misses, a
+// marketplace constant that would hand an upstream app to users, and a bundled
+// image whose pixels (not its name) can show the upstream product.
+
+const MESSAGE_UPSTREAM_PATTERN = /\btwenty(?:hq)?\b/i;
+
+// `msg`...`` and `userFriendlyMessage: '...'`, over several lines, any case.
+// Code identifiers (TwentyORM, isTwentyStandardApplication) are one token with
+// no word boundary, so they do not trip it.
+export function findUserFriendlyMessageViolations({ relativePath, source }) {
+  if (!relativePath.startsWith('packages/twenty-server/src/')) return [];
+
+  const found = [];
+  const bodies = [
+    ...[...source.matchAll(/\bmsg`([^`]*)`/g)].map((m) => m[1]),
+    ...[
+      ...source.matchAll(
+        /\buserFriendlyMessage\s*[:=]\s*(['"`])((?:\\.|(?!\1)[^\\])*)\1/g,
+      ),
+    ].map((m) => m[2]),
+  ];
+
+  for (const body of bodies) {
+    if (MESSAGE_UPSTREAM_PATTERN.test(body)) {
+      found.push(
+        `${relativePath}: a user-friendly message names the upstream project: ${JSON.stringify(body.slice(0, 100))}`,
+      );
+    }
+  }
+
+  return found;
+}
+
+export function checkUserFriendlyMessages(root = REPO_ROOT) {
+  return globSync('packages/twenty-server/src/**/*.ts', { cwd: root })
+    .map((p) => p.split(sep).join(posix.sep))
+    .filter(isScannedPath)
+    .sort()
+    .flatMap((relativePath) =>
+      findUserFriendlyMessageViolations({
+        relativePath,
+        source: readFileSync(resolve(root, relativePath), 'utf8'),
+      }),
+    );
+}
+
+export const MARKETPLACE_SOURCE_GLOB =
+  'packages/twenty-server/src/engine/core-modules/application/application-marketplace/**/*.ts';
+
+// The upstream first-party apps: their package scope and their identifiers
+// (read from the constant, so a new upstream app is covered when it is added).
+export const UPSTREAM_APP_PACKAGE_PATTERN = /@twentyhq\//;
+export const UPSTREAM_APP_IDENTIFIER_CONSTANT =
+  'packages/twenty-server/src/engine/core-modules/application/application-marketplace/constants/twenty-public-app-universal-identifiers.constant.ts';
+
+// Marketplace files allowed to name an upstream app, each with the reason it
+// cannot list one to a user.
+export const MARKETPLACE_UPSTREAM_ALLOWLIST = [
+  {
+    file: UPSTREAM_APP_IDENTIFIER_CONSTANT,
+    reason:
+      'Declares upstream identifiers only. It lists nothing: a registration reaches users through isListed, which the registry sync no longer sets (see the sync-service check) and the 2.51 upgrade command cleared.',
+  },
+  {
+    file: 'packages/twenty-server/src/engine/core-modules/application/application-marketplace/constants/marketplace-vetted-applications.constant.ts',
+    reason:
+      'Orders and marks as vetted the upstream registrations IF an operator lists them; it never creates or lists one.',
+  },
+  {
+    file: 'packages/twenty-server/src/engine/core-modules/application/application-marketplace/constants/marketplace-billing-exempt-applications.constant.ts',
+    reason:
+      'Billing exemption by identifier for upstream apps an operator may install on purpose; no listing effect.',
+  },
+];
+
+export function findMarketplaceUpstreamListings({
+  relativePath,
+  source,
+  upstreamIdentifiers,
+  allowlist = MARKETPLACE_UPSTREAM_ALLOWLIST,
+}) {
+  if (allowlist.some((entry) => entry.file === relativePath)) return [];
+
+  const failures = [];
+
+  if (UPSTREAM_APP_PACKAGE_PATTERN.test(source)) {
+    failures.push(
+      `${relativePath} names an upstream app package (@twentyhq/...) in marketplace code; a marketplace constant or seed must not list an upstream app`,
+    );
+  }
+  if (/TWENTY_PUBLIC_APP_UNIVERSAL_IDENTIFIERS/.test(source)) {
+    failures.push(
+      `${relativePath} uses TWENTY_PUBLIC_APP_UNIVERSAL_IDENTIFIERS in marketplace code; a marketplace constant or seed must not list an upstream app`,
+    );
+  }
+  for (const identifier of upstreamIdentifiers) {
+    if (source.includes(identifier)) {
+      failures.push(
+        `${relativePath} carries the upstream app identifier ${identifier}; a marketplace constant or seed must not list an upstream app`,
+      );
+    }
+  }
+
+  return failures;
+}
+
+export const MARKETPLACE_SYNC_SERVICE =
+  'packages/twenty-server/src/engine/core-modules/application/application-marketplace/marketplace-catalog-sync.service.ts';
+
+export function checkMarketplaceListsNoUpstreamApp(root = REPO_ROOT) {
+  const identifierSource = readFileSync(
+    resolve(root, UPSTREAM_APP_IDENTIFIER_CONSTANT),
+    'utf8',
+  );
+  const upstreamIdentifiers = [
+    ...identifierSource.matchAll(/'([0-9a-f]{8}-[0-9a-f-]{27})'/g),
+  ].map((m) => m[1]);
+  const failures = [];
+
+  if (upstreamIdentifiers.length === 0) {
+    failures.push(
+      `${UPSTREAM_APP_IDENTIFIER_CONSTANT} declares no identifiers, so the marketplace guard measured nothing`,
+    );
+  }
+
+  const files = [
+    ...globSync(MARKETPLACE_SOURCE_GLOB, { cwd: root }),
+    ...globSync(
+      'packages/twenty-server/src/engine/workspace-manager/**/*seed*.ts',
+      { cwd: root },
+    ),
+  ]
+    .map((p) => p.split(sep).join(posix.sep))
+    .filter(isScannedPath)
+    .sort();
+
+  for (const relativePath of files) {
+    failures.push(
+      ...findMarketplaceUpstreamListings({
+        relativePath,
+        source: readFileSync(resolve(root, relativePath), 'utf8'),
+        upstreamIdentifiers,
+      }),
+    );
+  }
+
+  const syncSource = readFileSync(
+    resolve(root, MARKETPLACE_SYNC_SERVICE),
+    'utf8',
+  );
+
+  if (!/upsertFromCatalog\(\{[\s\S]*?isListed:/.test(syncSource)) {
+    failures.push(
+      `${MARKETPLACE_SYNC_SERVICE} must pass isListed to upsertFromCatalog, so a registry sync never lists upstream apps on its own`,
+    );
+  }
+
+  return failures;
+}
+
+// Bundled images that a user-facing page can show. The pixels decide whether
+// one is the upstream product, not the file name, so each asset is reviewed by
+// opening it and carries the verdict here. A new image fails until it is added
+// with a reason. `/brand/` is Betty's own artwork and is not listed.
+export const FRONT_SRC_ROOT = 'packages/twenty-front/src';
+export const FRONT_PUBLIC_ROOT = 'packages/twenty-front/public';
+export const IMAGE_EXTENSION_PATTERN = '(?:png|jpe?g|webp|gif|avif|svg)';
+
+export const IMAGE_ALLOWLIST = [
+  {
+    prefix: 'packages/twenty-front/public/images/placeholders/',
+    reason:
+      'Empty-state and error illustrations (404, 500, no record, no widgets, ...): generic isometric objects with no text, logo or product UI. Inspected: 404, 500, no_call_recording, no_record (light, dark and background variants), error_index, no_widgets.',
+  },
+  {
+    prefix:
+      'packages/twenty-front/src/modules/settings/mcp/assets/mcp-clients/',
+    reason:
+      'Third-party client logos (Claude, Cursor, VS Code, ...) shown next to the MCP setup steps; none is the upstream product.',
+  },
+  {
+    prefix:
+      'packages/twenty-front/src/modules/settings/app-preferences/assets/built-in-account-apps/',
+    reason:
+      'Google, Outlook and IMAP provider logos for the account connectors. The product-screenshot covers that lived here were deleted by CRM-064.',
+  },
+  {
+    file: 'packages/twenty-front/src/modules/applications/assets/standard-logo.webp',
+    reason:
+      'Inspected: a blue tile with four rounded squares, no letters or wordmark. A generic glyph for the built-in application.',
+  },
+  {
+    file: 'packages/twenty-front/src/modules/applications/assets/custom-logo.webp',
+    reason:
+      'Inspected: an orange tile with rounded squares and a plus, no letters or wordmark. A generic glyph for custom applications.',
+  },
+  {
+    file: 'packages/twenty-front/src/modules/settings/data-model/assets/ArrowRight.svg',
+    reason: 'Inspected: a relation diagram arrow.',
+  },
+  {
+    file: 'packages/twenty-front/src/modules/settings/data-model/assets/OneToMany.svg',
+    reason: 'Inspected: a relation diagram glyph.',
+  },
+  {
+    file: 'packages/twenty-front/src/modules/settings/data-model/assets/OneToOne.svg',
+    reason: 'Inspected: a relation diagram glyph.',
+  },
+  {
+    file: 'packages/twenty-front/src/modules/settings/mcp/assets/model-context-protocol-logo.svg',
+    reason:
+      'The Model Context Protocol mark, a public standard, not the upstream product.',
+  },
+  {
+    file: 'packages/twenty-front/public/images/onboarding/import-preview/star.svg',
+    reason: 'Inspected: a plain star used as a CSS mask in the import preview.',
+  },
+  {
+    prefix: 'packages/twenty-front/public/images/onboarding/trust-badges',
+    reason:
+      'Inspected soc2.png (an AICPA SOC mark) and gdpr.png: neither is an upstream mark. Whether Betty may claim these certifications is a founder decision, tracked in MARCA_BARRIDO.md.',
+  },
+];
+
+function isImageAllowed(assetPath, allowlist) {
+  return allowlist.some((entry) =>
+    entry.file ? entry.file === assetPath : assetPath.startsWith(entry.prefix),
+  );
+}
+
+function resolveImageSpecifier(specifier, relativePath) {
+  if (specifier.startsWith('/')) return `${FRONT_PUBLIC_ROOT}${specifier}`;
+  if (specifier.startsWith('@/')) {
+    return `${FRONT_SRC_ROOT}/modules/${specifier.slice(2)}`;
+  }
+  if (specifier.startsWith('~/')) {
+    return `${FRONT_SRC_ROOT}/${specifier.slice(2)}`;
+  }
+  if (specifier.startsWith('.')) {
+    return posix.normalize(posix.join(posix.dirname(relativePath), specifier));
+  }
+
+  return null;
+}
+
+export function findUnreviewedImages({
+  relativePath,
+  source,
+  allowlist = IMAGE_ALLOWLIST,
+}) {
+  if (!relativePath.startsWith(`${FRONT_SRC_ROOT}/`)) return [];
+
+  const specifiers = new Set();
+  const importPattern = new RegExp(
+    `(?:from\\s+|import\\s*\\(\\s*|import\\s+)['"]([^'"]+\\.${IMAGE_EXTENSION_PATTERN})['"]`,
+    'g',
+  );
+  const publicPattern = new RegExp(`['"\`(](\\/images\\/[^'"\`)\\s]+)`, 'g');
+
+  for (const match of source.matchAll(importPattern)) specifiers.add(match[1]);
+  for (const match of source.matchAll(publicPattern)) specifiers.add(match[1]);
+
+  const failures = [];
+
+  for (const specifier of specifiers) {
+    const assetPath = resolveImageSpecifier(specifier, relativePath);
+
+    if (assetPath === null) continue;
+    if (!isImageAllowed(assetPath, allowlist)) {
+      failures.push(
+        `${relativePath} uses the bundled image ${assetPath}, which is not in the reviewed IMAGE_ALLOWLIST. Open the file, confirm it shows no upstream name, logo or product UI, then add it with a reason`,
+      );
+    }
+  }
+
+  return failures;
+}
+
+export function checkBundledImagesReviewed(root = REPO_ROOT) {
+  const failures = globSync(`${FRONT_SRC_ROOT}/**/*.{ts,tsx}`, { cwd: root })
+    .map((p) => p.split(sep).join(posix.sep))
+    .filter(isScannedPath)
+    .sort()
+    .flatMap((relativePath) =>
+      findUnreviewedImages({
+        relativePath,
+        source: readFileSync(resolve(root, relativePath), 'utf8'),
+      }),
+    );
+
+  for (const entry of IMAGE_ALLOWLIST) {
+    const target = entry.file ?? entry.prefix;
+
+    if (!existsSync(resolve(root, target))) {
+      failures.push(
+        `IMAGE_ALLOWLIST entry ${target} points at nothing; remove it`,
+      );
+    }
+  }
+
+  return failures;
+}
+
 function run() {
   const markupFailures = [
     ...checkBrandAssetsExist(),
     ...checkEmailMarkup(),
     ...checkSocialPreviewMetadata(),
     ...checkNoVimeoReferences(),
+    ...checkUserFriendlyMessages(),
+    ...checkMarketplaceListsNoUpstreamApp(),
+    ...checkBundledImagesReviewed(),
   ];
 
   if (markupFailures.length > 0) {
@@ -792,6 +1115,9 @@ function run() {
     `[PASS] no user-visible reference to Twenty, and no reference to a Twenty-branded asset file, in ${filesScanned} shipped source files (${ALLOWLIST.length} allowlisted exceptions, each with a reason).`,
   );
   console.log(
+    '[PASS] no user-friendly server message names the upstream project, no marketplace constant lists an upstream app, and every bundled image a page imports is in the reviewed IMAGE_ALLOWLIST.',
+  );
+  console.log(
     `[PASS] every brand asset path this repo names exists on disk, every <Row> in the e-mail package wraps its children in <Column>, and index.html names an absolute https image for both social preview cards.`,
   );
   console.log(
@@ -813,16 +1139,24 @@ function selfTest() {
   const assert = (condition, message) => {
     if (!condition) throw new Error(message);
   };
-  const scan = (source, relativePath = 'packages/twenty-front/src/fixture.tsx') =>
-    findViolations({ relativePath, source });
+  const scan = (
+    source,
+    relativePath = 'packages/twenty-front/src/fixture.tsx',
+  ) => findViolations({ relativePath, source });
 
-  record('a seeded visible "Twenty" in a Lingui message FAILS the guard', () => {
-    const found = scan('const title = t`Welcome to Twenty`;');
-    assert(found.length === 1, `expected 1 violation, got ${found.length}`);
-    assert(found[0].kind === 'twenty-name', found[0].kind);
-  });
+  record(
+    'a seeded visible "Twenty" in a Lingui message FAILS the guard',
+    () => {
+      const found = scan('const title = t`Welcome to Twenty`;');
+      assert(found.length === 1, `expected 1 violation, got ${found.length}`);
+      assert(found[0].kind === 'twenty-name', found[0].kind);
+    },
+  );
   record('the same message saying Betty passes', () => {
-    assert(scan('const title = t`Welcome to Betty`;').length === 0, 'Betty was flagged');
+    assert(
+      scan('const title = t`Welcome to Betty`;').length === 0,
+      'Betty was flagged',
+    );
   });
   record('a seeded "Twenty" in JSX text FAILS', () => {
     const found = scan('<Trans>By using Twenty, you agree to the</Trans>');
@@ -838,21 +1172,24 @@ function selfTest() {
       assert(scan(source).length >= 1, `not flagged: ${source}`);
     }
   });
-  record('a seeded Twenty-hosted URL FAILS, for every host family that leaked', () => {
-    for (const url of [
-      'https://docs.twenty.com/getting-started',
-      'https://twenty-icons.com/acme.com',
-      'https://twenty-telemetry.com/api/v2',
-      'https://twentyhq.github.io/placeholder-images/x.png',
-      'https://app.twenty.com/images/icons/x.png',
-    ]) {
-      const found = scan(`const url = '${url}';`);
-      assert(
-        found.some((violation) => violation.kind === 'twenty-host'),
-        `not flagged as a host: ${url}`,
-      );
-    }
-  });
+  record(
+    'a seeded Twenty-hosted URL FAILS, for every host family that leaked',
+    () => {
+      for (const url of [
+        'https://docs.twenty.com/getting-started',
+        'https://twenty-icons.com/acme.com',
+        'https://twenty-telemetry.com/api/v2',
+        'https://twentyhq.github.io/placeholder-images/x.png',
+        'https://app.twenty.com/images/icons/x.png',
+      ]) {
+        const found = scan(`const url = '${url}';`);
+        assert(
+          found.some((violation) => violation.kind === 'twenty-host'),
+          `not flagged as a host: ${url}`,
+        );
+      }
+    },
+  );
   record(
     'a bare Twenty domain with no "https://" FAILS, the exact shape example data took',
     () => {
@@ -869,26 +1206,33 @@ function selfTest() {
       }
     },
   );
-  record('code identifiers, package names and import paths are NOT flagged', () => {
-    for (const source of [
-      "import { BRAND_NAME } from 'twenty-shared/constants';",
-      "import { isTwentyStandardApplication } from '@/applications/utils/isTwentyStandardApplication';",
-      'const x = isTwentyStandardApplication(app);',
-      'type WhatIsTwentyProps = { i18n: I18n };',
-      'export class TwentyConfigService {}',
-      "} from 'twenty-ui/theme';",
-      '// the upstream Twenty footer linked three sites',
-    ]) {
-      assert(scan(source).length === 0, `false positive: ${source}`);
-    }
-  });
+  record(
+    'code identifiers, package names and import paths are NOT flagged',
+    () => {
+      for (const source of [
+        "import { BRAND_NAME } from 'twenty-shared/constants';",
+        "import { isTwentyStandardApplication } from '@/applications/utils/isTwentyStandardApplication';",
+        'const x = isTwentyStandardApplication(app);',
+        'type WhatIsTwentyProps = { i18n: I18n };',
+        'export class TwentyConfigService {}',
+        "} from 'twenty-ui/theme';",
+        '// the upstream Twenty footer linked three sites',
+      ]) {
+        assert(scan(source).length === 0, `false positive: ${source}`);
+      }
+    },
+  );
   record('index.html text, title, meta and hrefs are read', () => {
-    const html = '<title>Twenty</title><meta property="og:title" content="Twenty" />';
+    const html =
+      '<title>Twenty</title><meta property="og:title" content="Twenty" />';
     const found = findViolations({
       relativePath: 'packages/twenty-front/index.html',
       source: html,
     });
-    assert(found.length >= 2, `expected the title and the meta, got ${found.length}`);
+    assert(
+      found.length >= 2,
+      `expected the title and the meta, got ${found.length}`,
+    );
   });
   record("this repo's own index.html says Betty and nothing else", () => {
     const found = findViolations({
@@ -898,28 +1242,40 @@ function selfTest() {
         'utf8',
       ),
     });
-    assert(found.length === 0, `index.html still names Twenty: ${JSON.stringify(found)}`);
+    assert(
+      found.length === 0,
+      `index.html still names Twenty: ${JSON.stringify(found)}`,
+    );
   });
   record('the allowlist is explicit: no wildcards, no bare directories', () => {
     for (const entry of ALLOWLIST) {
-      assert(!/[*?]/.test(entry.file), `wildcard in allowlist file: ${entry.file}`);
-      assert(entry.match.length >= 6, `allowlist match too broad: ${entry.match}`);
+      assert(
+        !/[*?]/.test(entry.file),
+        `wildcard in allowlist file: ${entry.file}`,
+      );
+      assert(
+        entry.match.length >= 6,
+        `allowlist match too broad: ${entry.match}`,
+      );
       assert(
         typeof entry.reason === 'string' && entry.reason.length > 30,
         `allowlist entry without a real reason: ${entry.file}`,
       );
     }
   });
-  record('every allowlist entry still names a file that exists and text it still excuses', () => {
-    for (const entry of ALLOWLIST) {
-      statSync(resolve(REPO_ROOT, entry.file));
-      const source = readFileSync(resolve(REPO_ROOT, entry.file), 'utf8');
-      assert(
-        source.includes(entry.match),
-        `stale allowlist entry: ${entry.file} no longer contains ${JSON.stringify(entry.match)}`,
-      );
-    }
-  });
+  record(
+    'every allowlist entry still names a file that exists and text it still excuses',
+    () => {
+      for (const entry of ALLOWLIST) {
+        statSync(resolve(REPO_ROOT, entry.file));
+        const source = readFileSync(resolve(REPO_ROOT, entry.file), 'utf8');
+        assert(
+          source.includes(entry.match),
+          `stale allowlist entry: ${entry.file} no longer contains ${JSON.stringify(entry.match)}`,
+        );
+      }
+    },
+  );
   record('an allowlist entry excuses only its own file', () => {
     const entry = ALLOWLIST[0];
     const violation = {
@@ -929,30 +1285,36 @@ function selfTest() {
     };
     assert(!isAllowed(violation, [entry]), 'the allowlist leaked across files');
   });
-  record('generated catalogues, tests, mocks and stories are out of scope', () => {
-    for (const path of [
-      'packages/twenty-front/src/locales/es-ES.po',
-      'packages/twenty-front/src/locales/generated/en.ts',
-      'packages/twenty-front/src/modules/x/__tests__/y.test.tsx',
-      'packages/twenty-front/src/modules/x/__mocks__/y.ts',
-      'packages/twenty-front/src/modules/x/__stories__/y.stories.tsx',
-      'packages/twenty-front/src/testing/mock-data/users.ts',
-      'packages/twenty-server/src/x/y.spec.ts',
-    ]) {
-      assert(!isScannedPath(path), `should be skipped: ${path}`);
-    }
-    for (const path of [
-      'packages/twenty-front/src/pages/auth/SignInUp.tsx',
-      'packages/twenty-emails/src/components/Footer.tsx',
-      'packages/twenty-server/src/engine/core-modules/auth/services/sign-in-up.service.ts',
-    ]) {
-      assert(isScannedPath(path), `should be scanned: ${path}`);
-    }
-  });
-  record("the generated theme carries the brand's palette and typography, in both schemes", () => {
-    const failures = checkThemeIdentity();
-    assert(failures.length === 0, failures.join('; '));
-  });
+  record(
+    'generated catalogues, tests, mocks and stories are out of scope',
+    () => {
+      for (const path of [
+        'packages/twenty-front/src/locales/es-ES.po',
+        'packages/twenty-front/src/locales/generated/en.ts',
+        'packages/twenty-front/src/modules/x/__tests__/y.test.tsx',
+        'packages/twenty-front/src/modules/x/__mocks__/y.ts',
+        'packages/twenty-front/src/modules/x/__stories__/y.stories.tsx',
+        'packages/twenty-front/src/testing/mock-data/users.ts',
+        'packages/twenty-server/src/x/y.spec.ts',
+      ]) {
+        assert(!isScannedPath(path), `should be skipped: ${path}`);
+      }
+      for (const path of [
+        'packages/twenty-front/src/pages/auth/SignInUp.tsx',
+        'packages/twenty-emails/src/components/Footer.tsx',
+        'packages/twenty-server/src/engine/core-modules/auth/services/sign-in-up.service.ts',
+      ]) {
+        assert(isScannedPath(path), `should be scanned: ${path}`);
+      }
+    },
+  );
+  record(
+    "the generated theme carries the brand's palette and typography, in both schemes",
+    () => {
+      const failures = checkThemeIdentity();
+      assert(failures.length === 0, failures.join('; '));
+    },
+  );
   record('a theme that still names Inter, or a blue accent, FAILS', () => {
     const sandbox = mkdtempSync(resolve(tmpdir(), 'aos-brand-theme-'));
 
@@ -987,24 +1349,27 @@ function selfTest() {
       rmSync(sandbox, { recursive: true, force: true });
     }
   });
-  record('a reference to a Twenty-branded ASSET FILE fails, even with no host and no word', () => {
-    for (const source of [
-      "const logo = '/images/integrations/twenty-logo.svg';",
-      "background-image: url('/images/integrations/twenty-logo.svg');",
-      "const url = `${window.location.origin}/images/icons/android/android-launchericon-192-192.png`;",
-      "background-image: url('/images/integrations/oauth-modal-header.png');",
-      "const art = '/images/onboarding/welcome-halftone.svg';",
-      "const tile = '/images/icons/windows11/Square150x150Logo.scale-100.png';",
-      "const splash = '/images/icons/windows11/SplashScreen.scale-200.png';",
-    ]) {
-      const found = scan(source);
+  record(
+    'a reference to a Twenty-branded ASSET FILE fails, even with no host and no word',
+    () => {
+      for (const source of [
+        "const logo = '/images/integrations/twenty-logo.svg';",
+        "background-image: url('/images/integrations/twenty-logo.svg');",
+        'const url = `${window.location.origin}/images/icons/android/android-launchericon-192-192.png`;',
+        "background-image: url('/images/integrations/oauth-modal-header.png');",
+        "const art = '/images/onboarding/welcome-halftone.svg';",
+        "const tile = '/images/icons/windows11/Square150x150Logo.scale-100.png';",
+        "const splash = '/images/icons/windows11/SplashScreen.scale-200.png';",
+      ]) {
+        const found = scan(source);
 
-      assert(
-        found.some((violation) => violation.kind === 'twenty-asset'),
-        `not flagged as a Twenty asset: ${source}`,
-      );
-    }
-  });
+        assert(
+          found.some((violation) => violation.kind === 'twenty-asset'),
+          `not flagged as a Twenty asset: ${source}`,
+        );
+      }
+    },
+  );
   record("the brand's own assets and third-party logos are NOT flagged", () => {
     for (const source of [
       "const logo = '/brand/logo/betty-app-icon.svg';",
@@ -1016,14 +1381,17 @@ function selfTest() {
       assert(scan(source).length === 0, `false positive: ${source}`);
     }
   });
-  record('this repo names no Twenty-branded asset file anywhere in scope', () => {
-    const { violations } = scanRepository();
-    const assets = violations.filter(
-      (violation) => violation.kind === 'twenty-asset',
-    );
+  record(
+    'this repo names no Twenty-branded asset file anywhere in scope',
+    () => {
+      const { violations } = scanRepository();
+      const assets = violations.filter(
+        (violation) => violation.kind === 'twenty-asset',
+      );
 
-    assert(assets.length === 0, JSON.stringify(assets.slice(0, 5)));
-  });
+      assert(assets.length === 0, JSON.stringify(assets.slice(0, 5)));
+    },
+  );
   record('a vimeoId prop left in shipped front code FAILS', () => {
     const sandbox = mkdtempSync(resolve(tmpdir(), 'aos-brand-vimeo-'));
 
@@ -1046,28 +1414,31 @@ function selfTest() {
       rmSync(sandbox, { recursive: true, force: true });
     }
   });
-  record('a player.vimeo.com embed URL left in shipped front code FAILS', () => {
-    const sandbox = mkdtempSync(resolve(tmpdir(), 'aos-brand-vimeo-'));
+  record(
+    'a player.vimeo.com embed URL left in shipped front code FAILS',
+    () => {
+      const sandbox = mkdtempSync(resolve(tmpdir(), 'aos-brand-vimeo-'));
 
-    try {
-      const file = resolve(sandbox, 'packages/twenty-front/src/fixture.tsx');
+      try {
+        const file = resolve(sandbox, 'packages/twenty-front/src/fixture.tsx');
 
-      mkdirSync(dirname(file), { recursive: true });
-      writeFileSync(
-        file,
-        'const src = `https://player.vimeo.com/video/${id}`;\n',
-      );
+        mkdirSync(dirname(file), { recursive: true });
+        writeFileSync(
+          file,
+          'const src = `https://player.vimeo.com/video/${id}`;\n',
+        );
 
-      const failures = checkNoVimeoReferences(sandbox);
+        const failures = checkNoVimeoReferences(sandbox);
 
-      assert(
-        failures.some((failure) => /player\.vimeo\.com/.test(failure)),
-        `player.vimeo.com was not reported: ${failures.join('; ')}`,
-      );
-    } finally {
-      rmSync(sandbox, { recursive: true, force: true });
-    }
-  });
+        assert(
+          failures.some((failure) => /player\.vimeo\.com/.test(failure)),
+          `player.vimeo.com was not reported: ${failures.join('; ')}`,
+        );
+      } finally {
+        rmSync(sandbox, { recursive: true, force: true });
+      }
+    },
+  );
   record('this repo embeds no Vimeo video anywhere in scope', () => {
     const failures = checkNoVimeoReferences();
 
@@ -1127,31 +1498,40 @@ function selfTest() {
     assert(failures.length === 1, `expected 1 failure, got ${failures.length}`);
     assert(/<ShadowText>/.test(failures[0]), failures[0]);
   });
-  record('the same markup wrapped in <Column> passes, and nesting is not miscounted', () => {
-    const wrapped = `<Row>\n  <Column>\n    <ShadowText>\n      <Link href="x" value="y" />\n    </ShadowText>\n  </Column>\n</Row>`;
+  record(
+    'the same markup wrapped in <Column> passes, and nesting is not miscounted',
+    () => {
+      const wrapped = `<Row>\n  <Column>\n    <ShadowText>\n      <Link href="x" value="y" />\n    </ShadowText>\n  </Column>\n</Row>`;
 
-    assert(
-      findEmailRowFailures({ relativePath: 'f.tsx', source: wrapped }).length === 0,
-      'a wrapped Row was flagged',
-    );
-    assert(
-      directChildTagNames('<Column><Link /></Column><Column>x</Column>').join() ===
-        'Column,Column',
-      directChildTagNames('<Column><Link /></Column><Column>x</Column>').join(),
-    );
-  });
+      assert(
+        findEmailRowFailures({ relativePath: 'f.tsx', source: wrapped })
+          .length === 0,
+        'a wrapped Row was flagged',
+      );
+      assert(
+        directChildTagNames(
+          '<Column><Link /></Column><Column>x</Column>',
+        ).join() === 'Column,Column',
+        directChildTagNames(
+          '<Column><Link /></Column><Column>x</Column>',
+        ).join(),
+      );
+    },
+  );
   record('a Column inside a Fragment still counts as the <td>', () => {
     const fragment = `<Row>\n  <Fragment key={i}>\n    <Column>x</Column>\n  </Fragment>\n</Row>`;
 
     assert(
-      findEmailRowFailures({ relativePath: 'f.tsx', source: fragment }).length === 0,
+      findEmailRowFailures({ relativePath: 'f.tsx', source: fragment })
+        .length === 0,
       'a Column wrapped in a Fragment was flagged',
     );
     // ... and a Fragment is not a hole the real offender can hide in.
     const hidden = `<Row>\n  <Fragment>\n    <ShadowText>x</ShadowText>\n  </Fragment>\n</Row>`;
 
     assert(
-      findEmailRowFailures({ relativePath: 'f.tsx', source: hidden }).length === 1,
+      findEmailRowFailures({ relativePath: 'f.tsx', source: hidden }).length ===
+        1,
       'a non-Column inside a Fragment was not flagged',
     );
   });
@@ -1160,71 +1540,249 @@ function selfTest() {
 
     assert(failures.length === 0, failures.join('; '));
   });
-  record('a RELATIVE social preview image FAILS, a missing tag too, and so does drift', () => {
-    const sandbox = mkdtempSync(resolve(tmpdir(), 'aos-brand-social-'));
+  record(
+    'a RELATIVE social preview image FAILS, a missing tag too, and so does drift',
+    () => {
+      const sandbox = mkdtempSync(resolve(tmpdir(), 'aos-brand-social-'));
+
+      try {
+        const htmlPath = resolve(sandbox, 'packages/twenty-front/index.html');
+        const brandPath = resolve(
+          sandbox,
+          'packages/twenty-shared/src/constants/BrandSocialPreviewImageUrl.ts',
+        );
+
+        mkdirSync(dirname(htmlPath), { recursive: true });
+        mkdirSync(dirname(brandPath), { recursive: true });
+        writeFileSync(
+          brandPath,
+          "export const BRAND_SOCIAL_PREVIEW_IMAGE_URL = 'https://brand.test/icon.png';\n",
+        );
+        // What the review found: both cards pointing at a path no crawler can
+        // resolve.
+        writeFileSync(
+          htmlPath,
+          '<meta property="og:image" content="/brand/logo/icon-512.png" />\n<meta name="twitter:image" content="/brand/logo/icon-512.png" />\n',
+        );
+
+        const relative = checkSocialPreviewMetadata(sandbox);
+
+        assert(relative.length === 2, JSON.stringify(relative));
+        assert(
+          relative.every((failure) =>
+            /not an absolute https URL/.test(failure),
+          ),
+          JSON.stringify(relative),
+        );
+
+        writeFileSync(htmlPath, '<title>Betty</title>\n');
+        const missing = checkSocialPreviewMetadata(sandbox);
+
+        assert(missing.length === 2, JSON.stringify(missing));
+        assert(
+          missing.every((failure) => /declares no <meta/.test(failure)),
+          JSON.stringify(missing),
+        );
+
+        writeFileSync(
+          htmlPath,
+          '<meta property="og:image" content="https://brand.test/icon.png" />\n<meta name="twitter:image" content="https://elsewhere.test/other.png" />\n',
+        );
+        const drifted = checkSocialPreviewMetadata(sandbox);
+
+        assert(drifted.length === 1, JSON.stringify(drifted));
+        assert(/twitter:image/.test(drifted[0]), drifted[0]);
+
+        rmSync(brandPath);
+        assert(
+          checkSocialPreviewMetadata(sandbox).some((failure) =>
+            /declares no BRAND_SOCIAL_PREVIEW_IMAGE_URL/.test(failure),
+          ),
+          'a missing brand constant was not reported',
+        );
+      } finally {
+        rmSync(sandbox, { recursive: true, force: true });
+      }
+    },
+  );
+  record(
+    "this repo's index.html names an absolute https image for both cards",
+    () => {
+      const failures = checkSocialPreviewMetadata();
+
+      assert(failures.length === 0, failures.join('; '));
+    },
+  );
+  record(
+    'CRM-064: a user-friendly server message naming the upstream project FAILS, in any case and over several lines',
+    () => {
+      const serverFile =
+        'packages/twenty-server/src/engine/fixture.exception.ts';
+
+      for (const source of [
+        'const m = msg`Ask the Twenty team`;',
+        'const m = msg`Ask the\n  TWENTY support`;',
+        "throw new Error('x', { userFriendlyMessage: 'twenty is down' });",
+        'const e = { userFriendlyMessage: `Contact twentyhq` };',
+      ]) {
+        assert(
+          findUserFriendlyMessageViolations({
+            relativePath: serverFile,
+            source,
+          }).length === 1,
+          `not flagged: ${source}`,
+        );
+      }
+      for (const source of [
+        'const m = msg`Ask the Betty team`;',
+        'const m = msg`Database configuration is disabled.`;',
+        'const s = TwentyORMService; const m = msg`Done`;',
+      ]) {
+        assert(
+          findUserFriendlyMessageViolations({
+            relativePath: serverFile,
+            source,
+          }).length === 0,
+          `flagged by mistake: ${source}`,
+        );
+      }
+    },
+  );
+  record(
+    'CRM-064: a marketplace constant that lists an upstream app FAILS; the reviewed constants pass',
+    () => {
+      const file =
+        'packages/twenty-server/src/engine/core-modules/application/application-marketplace/constants/new-seed.constant.ts';
+      const upstreamIdentifiers = ['66a504cc-0a75-410e-a43f-cdeae1db1522'];
+
+      for (const source of [
+        "export const SEED = [{ sourcePackage: '@twentyhq/last-contact' }];",
+        'export const SEED = [TWENTY_PUBLIC_APP_UNIVERSAL_IDENTIFIERS.SLACK];',
+        "export const SEED = ['66a504cc-0a75-410e-a43f-cdeae1db1522'];",
+      ]) {
+        assert(
+          findMarketplaceUpstreamListings({
+            relativePath: file,
+            source,
+            upstreamIdentifiers,
+          }).length >= 1,
+          `not flagged: ${source}`,
+        );
+      }
+      assert(
+        findMarketplaceUpstreamListings({
+          relativePath: file,
+          source: "export const SEED = [{ sourcePackage: 'betty-finanzas' }];",
+          upstreamIdentifiers,
+        }).length === 0,
+        'a Betty entry was flagged',
+      );
+      assert(
+        findMarketplaceUpstreamListings({
+          relativePath: MARKETPLACE_UPSTREAM_ALLOWLIST[1].file,
+          source: "'@twentyhq/exa'",
+          upstreamIdentifiers,
+        }).length === 0,
+        'an allowlisted constant was flagged',
+      );
+    },
+  );
+  record('CRM-064: a sync service that does not pass isListed FAILS', () => {
+    const sandbox = mkdtempSync(resolve(tmpdir(), 'brand-sync-'));
 
     try {
-      const htmlPath = resolve(sandbox, 'packages/twenty-front/index.html');
-      const brandPath = resolve(
-        sandbox,
-        'packages/twenty-shared/src/constants/BrandSocialPreviewImageUrl.ts',
-      );
+      const identifierPath = resolve(sandbox, UPSTREAM_APP_IDENTIFIER_CONSTANT);
+      const syncPath = resolve(sandbox, MARKETPLACE_SYNC_SERVICE);
 
-      mkdirSync(dirname(htmlPath), { recursive: true });
-      mkdirSync(dirname(brandPath), { recursive: true });
+      mkdirSync(dirname(identifierPath), { recursive: true });
       writeFileSync(
-        brandPath,
-        "export const BRAND_SOCIAL_PREVIEW_IMAGE_URL = 'https://brand.test/icon.png';\n",
+        identifierPath,
+        "export const X = { A: '66a504cc-0a75-410e-a43f-cdeae1db1522' };",
       );
-      // What the review found: both cards pointing at a path no crawler can
-      // resolve.
-      writeFileSync(
-        htmlPath,
-        '<meta property="og:image" content="/brand/logo/icon-512.png" />\n<meta name="twitter:image" content="/brand/logo/icon-512.png" />\n',
-      );
-
-      const relative = checkSocialPreviewMetadata(sandbox);
-
-      assert(relative.length === 2, JSON.stringify(relative));
+      writeFileSync(syncPath, 'await svc.upsertFromCatalog({ name });');
       assert(
-        relative.every((failure) => /not an absolute https URL/.test(failure)),
-        JSON.stringify(relative),
-      );
-
-      writeFileSync(htmlPath, '<title>Betty</title>\n');
-      const missing = checkSocialPreviewMetadata(sandbox);
-
-      assert(missing.length === 2, JSON.stringify(missing));
-      assert(
-        missing.every((failure) => /declares no <meta/.test(failure)),
-        JSON.stringify(missing),
-      );
-
-      writeFileSync(
-        htmlPath,
-        '<meta property="og:image" content="https://brand.test/icon.png" />\n<meta name="twitter:image" content="https://elsewhere.test/other.png" />\n',
-      );
-      const drifted = checkSocialPreviewMetadata(sandbox);
-
-      assert(drifted.length === 1, JSON.stringify(drifted));
-      assert(/twitter:image/.test(drifted[0]), drifted[0]);
-
-      rmSync(brandPath);
-      assert(
-        checkSocialPreviewMetadata(sandbox).some((failure) =>
-          /declares no BRAND_SOCIAL_PREVIEW_IMAGE_URL/.test(failure),
+        checkMarketplaceListsNoUpstreamApp(sandbox).some((f) =>
+          /must pass isListed/.test(f),
         ),
-        'a missing brand constant was not reported',
+        'a sync without isListed passed',
+      );
+      writeFileSync(
+        syncPath,
+        'await svc.upsertFromCatalog({ name, isListed: flag });',
+      );
+      assert(
+        !checkMarketplaceListsNoUpstreamApp(sandbox).some((f) =>
+          /must pass isListed/.test(f),
+        ),
+        'a sync with isListed failed',
       );
     } finally {
       rmSync(sandbox, { recursive: true, force: true });
     }
   });
-  record("this repo's index.html names an absolute https image for both cards", () => {
-    const failures = checkSocialPreviewMetadata();
+  record(
+    'CRM-064: an unreviewed image imported by a settings page FAILS; reviewed and Betty images pass',
+    () => {
+      const page =
+        'packages/twenty-front/src/pages/settings/members/Fixture.tsx';
 
-    assert(failures.length === 0, failures.join('; '));
-  });
+      for (const source of [
+        "import cover from '~/pages/settings/members/assets/cover-light.png';",
+        "import cover from './assets/cover.webp';",
+        "const hero = '/images/ai/ai-skills-cover-light.png';",
+        "const Hero = styled.div`background: url('/images/marketing/shot.png');`;",
+      ]) {
+        assert(
+          findUnreviewedImages({ relativePath: page, source }).length === 1,
+          `not flagged: ${source}`,
+        );
+      }
+      for (const source of [
+        "const w = '/brand/logo/betty-wordmark-primary.svg';",
+        "const p = '/images/placeholders/moving-image/404.png';",
+        "import logo from '@/applications/assets/standard-logo.webp';",
+      ]) {
+        assert(
+          findUnreviewedImages({ relativePath: page, source }).length === 0,
+          `flagged by mistake: ${source}`,
+        );
+      }
+      assert(
+        findUnreviewedImages({
+          relativePath: page,
+          source: "import cover from './assets/cover.webp';",
+          allowlist: [
+            {
+              file: 'packages/twenty-front/src/pages/settings/members/assets/cover.webp',
+              reason: 'fixture',
+            },
+          ],
+        }).length === 0,
+        'an allowlisted image was flagged',
+      );
+    },
+  );
+  record(
+    'CRM-064: every IMAGE_ALLOWLIST and marketplace entry has a reason, and this tree passes the new checks',
+    () => {
+      for (const entry of [
+        ...IMAGE_ALLOWLIST,
+        ...MARKETPLACE_UPSTREAM_ALLOWLIST,
+      ]) {
+        assert(
+          typeof entry.reason === 'string' && entry.reason.length > 20,
+          `entry without a reason: ${entry.file ?? entry.prefix}`,
+        );
+      }
+      const failures = [
+        ...checkUserFriendlyMessages(),
+        ...checkMarketplaceListsNoUpstreamApp(),
+        ...checkBundledImagesReviewed(),
+      ];
+
+      assert(failures.length === 0, failures.join('; '));
+    },
+  );
   record('the guard is declared in the gate with its self-test', () => {
     const verify = JSON.parse(readFileSync(resolveGateFile(), 'utf8'));
     assert(
@@ -1247,9 +1805,7 @@ function selfTest() {
 // than by the name it was invoked under (CRM-004 fix5's lesson). Other
 // verifiers import resolveGateFile from here, and an import must not run a
 // scan.
-const invokedPath = process.argv[1]
-  ? resolve(process.argv[1])
-  : null;
+const invokedPath = process.argv[1] ? resolve(process.argv[1]) : null;
 
 if (invokedPath === fileURLToPath(import.meta.url)) {
   if (process.argv.includes('--self-test')) selfTest();

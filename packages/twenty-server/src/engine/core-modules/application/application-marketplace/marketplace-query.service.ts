@@ -23,6 +23,7 @@ import {
 } from 'src/engine/core-modules/application/application-registration/application-registration.exception';
 import { ApplicationRegistrationLookupService } from 'src/engine/core-modules/application/application-registration/application-registration-lookup/application-registration-lookup.service';
 import { getApplicationAuthorDisplayName } from 'src/engine/core-modules/application/application-registration/utils/get-application-author-display-name.util';
+import { isRegistrationVisibleToUsers } from 'src/engine/core-modules/application/application-marketplace/utils/is-registration-visible-to-users.util';
 import { ApplicationService } from 'src/engine/core-modules/application/application.service';
 
 @Injectable()
@@ -65,11 +66,38 @@ export class MarketplaceQueryService {
 
   async findMarketplaceAppDetail(
     universalIdentifier: string,
+    workspaceId?: string,
   ): Promise<MarketplaceAppDetailDTO> {
     const registration =
       await this.findRegistrationByUniversalIdentifier(universalIdentifier);
 
+    if (
+      !isRegistrationVisibleToUsers(registration) &&
+      !(await this.isInstalledInWorkspace(registration, workspaceId))
+    ) {
+      throw new ApplicationRegistrationException(
+        `No application registration found for identifier "${universalIdentifier}"`,
+        ApplicationRegistrationExceptionCode.APPLICATION_REGISTRATION_NOT_FOUND,
+      );
+    }
+
     return this.toMarketplaceAppDetailDTO(registration);
+  }
+
+  private async isInstalledInWorkspace(
+    registration: ApplicationRegistrationEntity,
+    workspaceId?: string,
+  ): Promise<boolean> {
+    if (!isDefined(workspaceId)) {
+      return false;
+    }
+
+    return isDefined(
+      await this.applicationService.findOneApplication({
+        universalIdentifier: registration.universalIdentifier,
+        workspaceId,
+      }),
+    );
   }
 
   async findRegistrationByUniversalIdentifier(
@@ -82,6 +110,22 @@ export class MarketplaceQueryService {
       : null;
 
     if (!isDefined(registration)) {
+      throw new ApplicationRegistrationException(
+        `No application registration found for identifier "${universalIdentifier}"`,
+        ApplicationRegistrationExceptionCode.APPLICATION_REGISTRATION_NOT_FOUND,
+      );
+    }
+
+    return registration;
+  }
+
+  async findInstallableRegistrationByUniversalIdentifier(
+    universalIdentifier: string,
+  ): Promise<ApplicationRegistrationEntity> {
+    const registration =
+      await this.findRegistrationByUniversalIdentifier(universalIdentifier);
+
+    if (!isRegistrationVisibleToUsers(registration)) {
       throw new ApplicationRegistrationException(
         `No application registration found for identifier "${universalIdentifier}"`,
         ApplicationRegistrationExceptionCode.APPLICATION_REGISTRATION_NOT_FOUND,

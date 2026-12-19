@@ -1,7 +1,5 @@
 import { SettingsDiscoveryHeroCard } from '@/settings/components/SettingsDiscoveryHeroCard';
 import { SettingsDiscoveryHeroCardFooter } from '@/settings/components/SettingsDiscoveryHeroCardFooter';
-import recordPageLayoutCoverDark from '@/settings/data-model/object-details/assets/record-page-layout-cover-dark.png';
-import recordPageLayoutCoverLight from '@/settings/data-model/object-details/assets/record-page-layout-cover-light.png';
 import { styled } from '@linaria/react';
 import { type Meta, type StoryObj } from '@storybook/react-vite';
 import { expect, within } from 'storybook/test';
@@ -28,9 +26,6 @@ const renderCard = (colorScheme: 'light' | 'dark') => (
   <ThemeProvider colorScheme={colorScheme} applyToRoot={false}>
     <StyledCanvas>
       <SettingsDiscoveryHeroCard
-        lightSrc={recordPageLayoutCoverLight}
-        darkSrc={recordPageLayoutCoverDark}
-        coverHeight={153}
         footer={
           <SettingsDiscoveryHeroCardFooter
             Icon={IconAddressBook}

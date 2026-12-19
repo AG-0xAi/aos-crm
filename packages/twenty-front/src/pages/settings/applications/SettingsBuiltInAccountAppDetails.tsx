@@ -61,7 +61,6 @@ export const SettingsBuiltInAccountAppDetails = ({
             logoUrl={logoUrl}
             displayName={appName}
             description={t(builtInAccountApp.description)}
-            coverImageUrl={builtInAccountApp.coverImage}
           />
         </Section.Root>
       </SettingsPageContainer>

@@ -30,6 +30,7 @@ describe('ApplicationRegistrationService - upsertFromCatalog', () => {
   let service: ApplicationRegistrationService;
   let applicationRegistrationRepository: {
     findOne: jest.Mock;
+    find: jest.Mock;
     save: jest.Mock;
     create: jest.Mock;
   };
@@ -61,6 +62,7 @@ describe('ApplicationRegistrationService - upsertFromCatalog', () => {
   beforeEach(async () => {
     applicationRegistrationRepository = {
       findOne: jest.fn(),
+      find: jest.fn().mockResolvedValue([]),
       save: jest.fn(async (entity) => entity),
       create: jest.fn((entity) => entity),
     };
@@ -265,6 +267,28 @@ describe('ApplicationRegistrationService - upsertFromCatalog', () => {
     expect(applicationRegistrationRepository.save).toHaveBeenCalledWith(
       expect.objectContaining({ isListed: true }),
     );
+  });
+
+  it('should create catalog registrations unlisted when the caller asks for it', async () => {
+    applicationRegistrationRepository.findOne.mockResolvedValue(null);
+
+    await service.upsertFromCatalog({ ...catalogParams, isListed: false });
+
+    expect(applicationRegistrationRepository.save).toHaveBeenCalledWith(
+      expect.objectContaining({ isListed: false }),
+    );
+  });
+
+  it('should read the user catalog from listed NPM and TARBALL registrations only', async () => {
+    await service.findManyListedCatalogCards();
+
+    const { where } = applicationRegistrationRepository.find.mock.calls[0][0];
+
+    expect(where.isListed).toBe(true);
+    expect(where.sourceType.value).toEqual([
+      ApplicationRegistrationSourceType.NPM,
+      ApplicationRegistrationSourceType.TARBALL,
+    ]);
   });
 
   it('should refuse a catalog entry claiming the standard application identifier', async () => {

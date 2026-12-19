@@ -362,7 +362,7 @@ export class ApplicationInstallResolver {
     workspaceId: string;
   }): Promise<void> {
     const registration =
-      await this.marketplaceQueryService.findRegistrationByUniversalIdentifier(
+      await this.marketplaceQueryService.findInstallableRegistrationByUniversalIdentifier(
         params.universalIdentifier,
       );
 

@@ -6,10 +6,7 @@ import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomState
 import { SettingsPageLayout } from '@/settings/components/layout/SettingsPageLayout';
 import { SettingsTabBar } from '@/settings/components/layout/SettingsTabBar';
 import { useSettingsActiveTabId } from '@/settings/components/layout/useSettingsActiveTabId';
-import { SettingsDiscoveryHeroCard } from '@/settings/components/SettingsDiscoveryHeroCard';
 import { SettingsPageContainer } from '@/settings/components/SettingsPageContainer';
-import PlaygroundCoverDark from '@/settings/developers/assets/cover-dark.png';
-import PlaygroundCoverLight from '@/settings/developers/assets/cover-light.png';
 import { PlaygroundSetupForm } from '@/settings/developers/components/PlaygroundSetupForm';
 import { SettingsApiKeysTable } from '@/settings/developers/components/SettingsApiKeysTable';
 import { SettingsWebhooksTable } from '@/settings/developers/components/SettingsWebhooksTable';
@@ -28,8 +25,6 @@ import {
 } from 'twenty-ui/icon';
 import { MOBILE_VIEWPORT, themeCssVariables } from 'twenty-ui/theme';
 import { useIsMobile } from 'twenty-ui/utilities';
-import AppsCoverDark from '~/pages/settings/applications/assets/cover-dark.png';
-import AppsCoverLight from '~/pages/settings/applications/assets/cover-light.png';
 import { SettingsDevelopersClaimErrorTabEffect } from '~/pages/settings/developers/components/SettingsDevelopersClaimErrorTabEffect';
 import { SettingsDevelopersAppsTab } from '~/pages/settings/developers/tabs/SettingsDevelopersAppsTab';
 import { SettingsDevelopersCliTab } from '~/pages/settings/developers/tabs/SettingsDevelopersCliTab';
@@ -136,13 +131,6 @@ export const SettingsDevelopers = () => {
         appsTabId={SETTINGS_DEVELOPERS_TABS.TABS_IDS.APPS}
       />
       <SettingsPageContainer>
-        <Section.Root>
-          <SettingsDiscoveryHeroCard
-            lightSrc={isAppsTab ? AppsCoverLight : PlaygroundCoverLight}
-            darkSrc={isAppsTab ? AppsCoverDark : PlaygroundCoverDark}
-          />
-        </Section.Root>
-
         {activeTab === SETTINGS_DEVELOPERS_TABS.TABS_IDS.API && (
           <StyledTabContent>
             <Section.Root>
