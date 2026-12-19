@@ -12,7 +12,6 @@ const row = (
   overrides: Partial<AvailabilityBackfillRow> = {},
 ): AvailabilityBackfillRow => ({
   id,
-  availability: 'NONE',
   isListed: false,
   sourceType: 'npm',
   universalIdentifier: `uid-${id}`,
@@ -41,13 +40,19 @@ const setup = ({
   markerExists: boolean;
   rows?: AvailabilityBackfillRow[];
 }) => {
-  const query = jest.fn(async (sql: string) => {
+  const query = jest.fn(async (sql: string, params?: unknown[]) => {
     if (sql.startsWith('SELECT 1')) {
       return markerExists ? [{ '?column?': 1 }] : [];
     }
 
     if (sql.startsWith('SELECT "id"')) {
       return rows;
+    }
+
+    if (sql.includes('INTO "core"."applicationRegistrationAccess"')) {
+      return (params?.[0] as string[]).map((id) => ({
+        applicationRegistrationId: id,
+      }));
     }
 
     return [];
@@ -79,20 +84,27 @@ const run = (
 const sqlOf = (query: jest.Mock) =>
   query.mock.calls.map(([sql]) => sql as string);
 
-const updatesOf = (query: jest.Mock) =>
-  (query.mock.calls as unknown as [string, unknown[]][])
-    .filter(([sql]) => sql.startsWith('UPDATE'))
-    .map(([, params]) => params as [string, string[]]);
+const callsOf = (query: jest.Mock, fragment: string) =>
+  (query.mock.calls as unknown as [string, unknown[]][]).filter(([sql]) =>
+    sql.includes(fragment),
+  );
+
+const accessInsertsOf = (query: jest.Mock) =>
+  callsOf(query, 'INTO "core"."applicationRegistrationAccess"');
 
 describe('BackfillApplicationRegistrationAvailabilityCommand', () => {
-  it('creates the schema before it reads or changes any registration', async () => {
+  it('creates the tables before it reads or changes any registration, and adds no column', async () => {
     const { command, query } = setup({ markerExists: false });
 
     await run(command);
 
     const statements = sqlOf(query);
 
-    expect(statements[0]).toContain('ADD COLUMN IF NOT EXISTS "availability"');
+    expect(
+      statements[0].startsWith(
+        'CREATE TABLE IF NOT EXISTS "core"."applicationRegistrationAccess"',
+      ),
+    ).toBe(true);
     expect(
       statements.some((sql) =>
         sql.includes(
@@ -100,77 +112,83 @@ describe('BackfillApplicationRegistrationAvailabilityCommand', () => {
         ),
       ),
     ).toBe(true);
+    expect(statements.some((sql) => sql.includes('ALTER TABLE'))).toBe(false);
+    expect(
+      statements.some((sql) => sql.startsWith('UPDATE')),
+    ).toBe(false);
   });
 
-  it('sets ALL on listed registrations and the Finanzas tarball only, and leaves the rest NONE', async () => {
+  it('writes an ALL row for listed registrations and the Finanzas tarball only; the rest get no row', async () => {
     const { command, query } = setup({ markerExists: false });
 
     await run(command);
 
-    expect(updatesOf(query)).toEqual([
-      ['ALL', ['listed-npm', 'listed-oauth', 'finanzas']],
-    ]);
+    const inserts = accessInsertsOf(query);
+
+    expect(inserts).toHaveLength(1);
+    expect(inserts[0][1]).toEqual([['listed-npm', 'listed-oauth', 'finanzas']]);
+    expect(inserts[0][0]).toContain(`'ALL'`);
+    expect(inserts[0][0]).toContain('ON CONFLICT');
   });
 
-  it('sets NONE on a row that was not NONE and is neither listed nor Finanzas', async () => {
+  it('writes nothing for a registration set by an operator (it already has a row)', async () => {
     const { command, query } = setup({
       markerExists: false,
-      rows: [
-        row('operator-set', { availability: 'GRANTED' }),
-        row('listed-npm', { isListed: true }),
-      ],
+      rows: [row('listed-npm', { isListed: true }), row('operator-set')],
     });
 
     await run(command);
 
-    expect(updatesOf(query)).toEqual([
-      ['ALL', ['listed-npm']],
-      ['NONE', ['operator-set']],
-    ]);
+    expect(accessInsertsOf(query)[0][1]).toEqual([['listed-npm']]);
   });
 
-  it('keeps the id and previous value of every row it changed in the marker', async () => {
+  it('keeps the ids it wrote in the marker', async () => {
     const { command, query } = setup({
       markerExists: false,
       rows: [
-        row('operator-set', { availability: 'GRANTED' }),
         row('listed-npm', { isListed: true }),
         row('untouched'),
+        row('finanzas', {
+          sourceType: 'tarball',
+          universalIdentifier: FINANZAS_APPLICATION_UNIVERSAL_IDENTIFIER,
+        }),
       ],
     });
 
     await run(command);
 
-    const insert = (query.mock.calls as unknown as [string, string[]][]).find(
-      ([sql]) => sql.startsWith('INSERT'),
-    ) as [string, string[]];
+    const [marker] = callsOf(query, 'INTO "core"."keyValuePair"');
 
-    expect(insert[1][0]).toBe(BACKFILL_AVAILABILITY_MARKER_KEY);
-    expect(JSON.parse(insert[1][1])).toEqual([
-      { id: 'operator-set', availability: 'GRANTED' },
-      { id: 'listed-npm', availability: 'NONE' },
+    expect(marker[1][0]).toBe(BACKFILL_AVAILABILITY_MARKER_KEY);
+    expect(JSON.parse(marker[1][1] as string)).toEqual([
+      'listed-npm',
+      'finanzas',
     ]);
   });
 
-  it('documents a revert that reads the marker id and previous value back', () => {
+  it('documents a revert that deletes the access rows listed in the marker', () => {
     expect(REVERT_BACKFILL_AVAILABILITY_SQL).toContain(
       `kv."key" = '${BACKFILL_AVAILABILITY_MARKER_KEY}'`,
     );
     expect(REVERT_BACKFILL_AVAILABILITY_SQL).toContain(
-      'jsonb_to_recordset(kv."value") AS p("id" uuid, "availability" text)',
+      'DELETE FROM "core"."applicationRegistrationAccess"',
     );
     expect(REVERT_BACKFILL_AVAILABILITY_SQL).toContain(
-      'SET "availability" = p."availability"',
+      'jsonb_array_elements_text(kv."value")',
+    );
+    expect(REVERT_BACKFILL_AVAILABILITY_SQL).toContain(
+      'a."applicationRegistrationId" = written."id"::uuid',
     );
   });
 
-  it('does not touch availability again once the marker exists, but keeps the schema idempotent', async () => {
+  it('writes nothing again once the marker exists, but keeps the schema idempotent', async () => {
     const { command, query } = setup({ markerExists: true });
 
     await run(command);
 
-    expect(sqlOf(query).some((sql) => sql.startsWith('UPDATE'))).toBe(false);
-    expect(sqlOf(query).some((sql) => sql.startsWith('INSERT'))).toBe(false);
+    expect(accessInsertsOf(query)).toHaveLength(0);
+    expect(callsOf(query, 'INTO "core"."keyValuePair"')).toHaveLength(0);
+    expect(sqlOf(query)[0]).toContain('CREATE TABLE IF NOT EXISTS');
   });
 
   it('touches nothing on dry run', async () => {

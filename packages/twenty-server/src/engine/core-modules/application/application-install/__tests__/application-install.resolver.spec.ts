@@ -42,6 +42,17 @@ const setup = () => {
         async (universalIdentifier: string) =>
           registrations[universalIdentifier] ?? null,
       ),
+      findAvailabilityByRegistrationIds: jest.fn(
+        async (ids: string[]) =>
+          new Map(
+            Object.values(registrations)
+              .filter((registration) => ids.includes(registration.id as string))
+              .map((registration) => [
+                registration.id as string,
+                registration.availability,
+              ]),
+          ),
+      ),
       findGrantedRegistrationIds: jest.fn(
         async ({
           workspaceId,

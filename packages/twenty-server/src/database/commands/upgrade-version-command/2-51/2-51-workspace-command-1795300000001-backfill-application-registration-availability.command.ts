@@ -15,46 +15,40 @@ export const BACKFILL_AVAILABILITY_MARKER_KEY =
 export const FINANZAS_APPLICATION_UNIVERSAL_IDENTIFIER =
   'e591c455-b58d-471b-9b56-99d444b33c0c';
 
-type AvailabilityValue = 'ALL' | 'GRANTED' | 'NONE';
+type BackfilledAvailability = 'ALL';
 
 export type AvailabilityBackfillRow = {
   id: string;
-  availability: AvailabilityValue;
   isListed: boolean;
   sourceType: string;
   universalIdentifier: string;
 };
 
-export type AvailabilityBackfillMarkerEntry = {
-  id: string;
-  availability: AvailabilityValue;
-};
-
-// Restores what the step overwrote, from the ids and previous values kept in
-// its marker row. Run it by hand, then delete the marker row to allow a rerun.
-export const REVERT_BACKFILL_AVAILABILITY_SQL = `UPDATE "core"."applicationRegistration" AS r
-SET "availability" = p."availability"
-FROM "core"."keyValuePair" AS kv,
-  jsonb_to_recordset(kv."value") AS p("id" uuid, "availability" text)
+// Deletes the access rows the step wrote, from the ids kept in its marker
+// row. Run it by hand, then delete the marker row to allow a rerun.
+export const REVERT_BACKFILL_AVAILABILITY_SQL = `DELETE FROM "core"."applicationRegistrationAccess" AS a
+USING "core"."keyValuePair" AS kv,
+  jsonb_array_elements_text(kv."value") AS written("id")
 WHERE kv."key" = '${BACKFILL_AVAILABILITY_MARKER_KEY}'
-  AND r."id" = p."id"`;
+  AND a."applicationRegistrationId" = written."id"::uuid`;
 
-// Listed registrations and the Finanzas tarball are ALL; every other one,
-// the NPM ones the registry sync left unlisted included, is NONE.
+// Listed registrations and the Finanzas tarball get an ALL row; every other
+// one, the NPM ones the registry sync left unlisted included, gets no row,
+// which the access rule reads as NONE.
 export const resolveBackfillAvailability = (
   row: AvailabilityBackfillRow,
-): AvailabilityValue =>
+): BackfilledAvailability | null =>
   row.isListed ||
   (row.sourceType === 'tarball' &&
     row.universalIdentifier === FINANZAS_APPLICATION_UNIVERSAL_IDENTIFIER)
     ? 'ALL'
-    : 'NONE';
+    : null;
 
 // A workspace command on purpose: an instance whose cursor is already past
 // the 2.51 instance block never runs the instance command that creates the
 // schema, so this once-per-instance step creates it too (idempotent) and
-// then sets the defaults. The marker row keeps the id and previous value of
-// every row it changed, so the change runs once and can be reverted with
+// then writes the default access rows. The marker row keeps the id of every
+// row it wrote, so the change runs once and can be reverted with
 // REVERT_BACKFILL_AVAILABILITY_SQL.
 @RegisteredWorkspaceCommand('2.51.0', 1795300000001)
 @Command({
@@ -76,7 +70,7 @@ export class BackfillApplicationRegistrationAvailabilityCommand extends Provisio
   }: RunOnWorkspaceArgs): Promise<void> {
     if (options.dryRun) {
       this.logger.log(
-        `[DRY RUN] Workspace ${workspaceId}: would create the availability schema and set default availability once`,
+        `[DRY RUN] Workspace ${workspaceId}: would create the availability tables and write default access rows once`,
       );
 
       return;
@@ -97,41 +91,36 @@ export class BackfillApplicationRegistrationAvailabilityCommand extends Provisio
       }
 
       const rows: AvailabilityBackfillRow[] = await manager.query(
-        `SELECT "id", "availability", "isListed", "sourceType", "universalIdentifier"
+        `SELECT "id", "isListed", "sourceType", "universalIdentifier"
          FROM "core"."applicationRegistration"`,
       );
 
-      const changed = rows
-        .map((row) => ({ row, target: resolveBackfillAvailability(row) }))
-        .filter(({ row, target }) => row.availability !== target);
+      const idsToOpen = rows
+        .filter((row) => resolveBackfillAvailability(row) === 'ALL')
+        .map((row) => row.id);
 
-      for (const target of ['ALL', 'NONE'] as const) {
-        const ids = changed
-          .filter((entry) => entry.target === target)
-          .map(({ row }) => row.id);
-
-        if (ids.length > 0) {
-          await manager.query(
-            `UPDATE "core"."applicationRegistration"
-             SET "availability" = $1
-             WHERE "id" = ANY($2::uuid[])`,
-            [target, ids],
-          );
-        }
-      }
-
-      const previous: AvailabilityBackfillMarkerEntry[] = changed.map(
-        ({ row }) => ({ id: row.id, availability: row.availability }),
-      );
+      const written: { applicationRegistrationId: string }[] =
+        idsToOpen.length === 0
+          ? []
+          : await manager.query(
+              `INSERT INTO "core"."applicationRegistrationAccess" ("applicationRegistrationId", "availability")
+               SELECT unnest($1::uuid[]), 'ALL'
+               ON CONFLICT ("applicationRegistrationId") DO NOTHING
+               RETURNING "applicationRegistrationId"`,
+              [idsToOpen],
+            );
 
       await manager.query(
         `INSERT INTO "core"."keyValuePair" ("key", "value", "type")
          VALUES ($1, $2::jsonb, 'CONFIG_VARIABLE')`,
-        [BACKFILL_AVAILABILITY_MARKER_KEY, JSON.stringify(previous)],
+        [
+          BACKFILL_AVAILABILITY_MARKER_KEY,
+          JSON.stringify(written.map((row) => row.applicationRegistrationId)),
+        ],
       );
 
       this.logger.log(
-        `Backfilled availability on ${changed.length} of ${rows.length} registration(s)`,
+        `Wrote ALL access on ${written.length} of ${rows.length} registration(s)`,
       );
     });
   }

@@ -38,23 +38,25 @@ antes; la habilitación de un espacio sí le basta a ese espacio.
 - Las apps que ya estaban listadas pasan a `ALL`.
 - Finanzas (el TARBALL `e591c455-b58d-471b-9b56-99d444b33c0c`) pasa a `ALL`: sigue alcanzable desde
   cualquier espacio, como hoy.
-- Todo lo demás pasa a `NONE`.
+- Todo lo demás queda sin fila de acceso, que se lee como `NONE`. Una app nueva del registro público tampoco
+  tiene fila: el operador la abre con `setApplicationRegistrationAvailability`.
 - **Toda app nueva subida como TARBALL empieza en `NONE`.** Nadie la ve hasta que el operador decide.
 
 El paso que lo hace en una instancia existente es un comando de espacio de la versión 2.51
 (`upgrade:2-51:backfill-application-registration-availability`) y corre **una sola vez por instancia**.
-Crea las tablas si faltan y guarda en `core."keyValuePair"` una fila con la clave
-`betty.backfill-application-registration-availability`. Esa fila guarda, por cada app cuya
-disponibilidad cambió, su id y el valor que tenía antes. Para deshacerlo (y después borrar esa fila si
-quieres permitir una nueva ejecución):
+Crea las tablas si faltan (`applicationRegistrationAccess`, una fila por app con su disponibilidad, y
+`applicationRegistrationGrant`; ninguna columna nueva en una tabla que ya existía) y guarda en
+`core."keyValuePair"` una fila con la clave `betty.backfill-application-registration-availability`.
+Esa fila guarda los ids de las apps a las que el paso escribió una fila de acceso `ALL`. **Una app sin fila
+de acceso es `NONE`**: solo el paso o un administrador escriben `ALL` o `GRANTED`. Para deshacerlo (y
+después borrar esa fila si quieres permitir una nueva ejecución):
 
 ```sql
-UPDATE "core"."applicationRegistration" AS r
-SET "availability" = p."availability"
-FROM "core"."keyValuePair" AS kv,
-  jsonb_to_recordset(kv."value") AS p("id" uuid, "availability" text)
+DELETE FROM "core"."applicationRegistrationAccess" AS a
+USING "core"."keyValuePair" AS kv,
+  jsonb_array_elements_text(kv."value") AS written("id")
 WHERE kv."key" = 'betty.backfill-application-registration-availability'
-  AND r."id" = p."id";
+  AND a."applicationRegistrationId" = written."id"::uuid;
 ```
 
 Se usa un comando de espacio y no solo uno de instancia porque la beta ya pasó el bloque de comandos de
@@ -64,8 +66,9 @@ también, para instalaciones nuevas, y hace lo mismo con `IF NOT EXISTS`.
 ### Despliegue
 
 La actualización (`upgrade`) corre **antes** de que el servidor nuevo reciba tráfico. Así, cuando la
-primera petición llega, el paso de arriba ya creó la columna de disponibilidad y la tabla de
-habilitaciones y puso los valores iniciales. No cambies disponibilidades ni habilitaciones mientras la
+primera petición llega, el paso de arriba ya creó las tablas de disponibilidad y de
+habilitaciones y escribió los valores iniciales. Nada lee esas tablas al arrancar: solo la regla de
+acceso y las operaciones de administrador. No cambies disponibilidades ni habilitaciones mientras la
 actualización no haya terminado: el paso las reescribe una vez.
 
 ## 3. Quién cambia qué
@@ -77,6 +80,7 @@ nada. Las operaciones están en el endpoint `/admin-panel`:
 | Operación | Qué hace |
 | --- | --- |
 | `setApplicationRegistrationAvailability(applicationRegistrationId, availability)` | Cambia la disponibilidad a `ALL`, `GRANTED` o `NONE`. |
+| `findApplicationRegistrationAvailability(applicationRegistrationId)` | Lee la disponibilidad (`NONE` si no hay fila). |
 | `grantApplicationRegistrationToWorkspace(applicationRegistrationId, workspaceId)` | Habilita un espacio. Idempotente. Devuelve nombre y subdominio del espacio. |
 | `revokeApplicationRegistrationFromWorkspace(applicationRegistrationId, workspaceId)` | Quita la habilitación. Idempotente. |
 | `findApplicationRegistrationGrants(applicationRegistrationId)` | Lista las habilitaciones de la app con nombre y subdominio de cada espacio. |

@@ -48,9 +48,11 @@ const buildServices = (world: World) => {
               id: 'registration-1',
               sourceType: ApplicationRegistrationSourceType.TARBALL,
               isListed: false,
-              availability: world.availability,
             }
           : null,
+      ),
+      findAvailabilityByRegistrationIds: jest.fn(
+        async () => new Map([['registration-1', world.availability]]),
       ),
       findGrantedRegistrationIds: jest.fn(
         async ({ workspaceId }: { workspaceId: string }) =>

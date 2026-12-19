@@ -155,7 +155,7 @@ export class MarketplaceQueryService {
   private async filterAccessibleRegistrations<
     T extends Pick<
       ApplicationRegistrationEntity,
-      'id' | 'universalIdentifier' | 'sourceType' | 'isListed' | 'availability'
+      'id' | 'universalIdentifier' | 'sourceType' | 'isListed'
     >,
   >({
     registrations,
@@ -164,9 +164,17 @@ export class MarketplaceQueryService {
     registrations: T[];
     workspaceId?: string;
   }): Promise<T[]> {
+    const availabilityByRegistrationId =
+      await this.applicationRegistrationLookupService.findAvailabilityByRegistrationIds(
+        registrations.map(({ id }) => id),
+      );
+
     if (!isDefined(workspaceId)) {
       return registrations.filter((registration) =>
-        canWorkspaceAccessRegistration({ registration }),
+        canWorkspaceAccessRegistration({
+          registration,
+          availability: availabilityByRegistrationId.get(registration.id),
+        }),
       );
     }
 
@@ -186,6 +194,7 @@ export class MarketplaceQueryService {
     return registrations.filter((registration) =>
       canWorkspaceAccessRegistration({
         registration,
+        availability: availabilityByRegistrationId.get(registration.id),
         workspaceId,
         grantedWorkspaceIds: grantedRegistrationIds.has(registration.id)
           ? [workspaceId]

@@ -59,7 +59,6 @@ import {
   type UpdateApplicationRegistrationPayload,
 } from 'src/engine/core-modules/application/application-registration/dtos/update-application-registration.input';
 import { MARKETPLACE_CATALOG_SOURCE_TYPES } from 'src/engine/core-modules/application/application-marketplace/constants/marketplace-catalog-source-types.constant';
-import { ApplicationRegistrationAvailability } from 'src/engine/core-modules/application/application-registration/enums/application-registration-availability.enum';
 import { ApplicationRegistrationSourceType } from 'src/engine/core-modules/application/application-registration/enums/application-registration-source-type.enum';
 import { type ApplicationInstallation } from 'src/engine/core-modules/application/application-registration/types/application-installation.type';
 import { buildRegistrationManifestUpdateFields } from 'src/engine/core-modules/application/application-registration/utils/build-registration-manifest-update-fields.util';
@@ -1039,10 +1038,6 @@ export class ApplicationRegistrationService {
       sourcePackage: params.sourcePackage,
       latestAvailableVersion: params.latestAvailableVersion,
       isListed: params.isListed ?? true,
-      availability:
-        (params.isListed ?? true)
-          ? ApplicationRegistrationAvailability.ALL
-          : ApplicationRegistrationAvailability.NONE,
       isVetted,
       manifest: params.manifest,
       ...fromManifestApplicationToDisplayFields(params.manifest.application),

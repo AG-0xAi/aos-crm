@@ -34,19 +34,24 @@ export const getBettyTemplateState = async ({
     return { registrationId: null, isRegistered: false, isInstalled: false };
   }
 
-  const [application, grantedRegistrationIds] = await Promise.all([
-    applicationLookupService.findByUniversalIdentifier({
-      universalIdentifier: template.applicationUniversalIdentifier,
-      workspaceId,
-    }),
-    applicationRegistrationLookupService.findGrantedRegistrationIds({
-      workspaceId,
-      applicationRegistrationIds: [registration.id],
-    }),
-  ]);
+  const [application, grantedRegistrationIds, availabilityByRegistrationId] =
+    await Promise.all([
+      applicationLookupService.findByUniversalIdentifier({
+        universalIdentifier: template.applicationUniversalIdentifier,
+        workspaceId,
+      }),
+      applicationRegistrationLookupService.findGrantedRegistrationIds({
+        workspaceId,
+        applicationRegistrationIds: [registration.id],
+      }),
+      applicationRegistrationLookupService.findAvailabilityByRegistrationIds([
+        registration.id,
+      ]),
+    ]);
 
   const isAccessible = canWorkspaceAccessRegistration({
     registration,
+    availability: availabilityByRegistrationId.get(registration.id),
     workspaceId,
     grantedWorkspaceIds: grantedRegistrationIds.has(registration.id)
       ? [workspaceId]

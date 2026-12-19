@@ -1,13 +1,23 @@
 type SqlRunner = { query: (sql: string) => Promise<unknown> };
 
-// Every statement is idempotent: the schema is created by the 2.51 instance
-// command on instances that still run it, and by the once-only workspace
-// command on instances whose cursor is already past the 2.51 instance block.
+// Two new tables and no column on an existing one, so every applicationRegistration
+// SELECT stays identical before and after this step. Every statement is
+// idempotent: the 2.51 instance command creates them on instances that still
+// run it, and the once-only workspace command on instances whose cursor is
+// already past the 2.51 instance block.
 export const addApplicationRegistrationAvailabilitySchema = async (
   runner: SqlRunner,
 ): Promise<void> => {
   await runner.query(
-    `ALTER TABLE "core"."applicationRegistration" ADD COLUMN IF NOT EXISTS "availability" text NOT NULL DEFAULT 'NONE'`,
+    `CREATE TABLE IF NOT EXISTS "core"."applicationRegistrationAccess" (
+      "applicationRegistrationId" uuid NOT NULL,
+      "availability" text NOT NULL,
+      "updatedAt" TIMESTAMP WITH TIME ZONE NOT NULL DEFAULT now(),
+      "updatedByUserId" uuid,
+      CONSTRAINT "PK_7edee51b11d770bc2486d07c9ee" PRIMARY KEY ("applicationRegistrationId"),
+      CONSTRAINT "FK_7edee51b11d770bc2486d07c9ee" FOREIGN KEY ("applicationRegistrationId") REFERENCES "core"."applicationRegistration"("id") ON DELETE CASCADE ON UPDATE NO ACTION,
+      CONSTRAINT "FK_0cc9266384059a19f475c6d7c46" FOREIGN KEY ("updatedByUserId") REFERENCES "core"."user"("id") ON DELETE SET NULL ON UPDATE NO ACTION
+    )`,
   );
   await runner.query(
     `CREATE TABLE IF NOT EXISTS "core"."applicationRegistrationGrant" (

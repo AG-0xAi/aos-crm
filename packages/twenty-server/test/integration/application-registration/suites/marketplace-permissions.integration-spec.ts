@@ -44,7 +44,17 @@ const setAvailabilityMutation = gql`
       applicationRegistrationId: $applicationRegistrationId
       availability: $availability
     ) {
-      id
+      applicationRegistrationId
+      availability
+    }
+  }
+`;
+
+const findAvailabilityQuery = gql`
+  query FindAvailability($applicationRegistrationId: UUID!) {
+    findApplicationRegistrationAvailability(
+      applicationRegistrationId: $applicationRegistrationId
+    ) {
       availability
     }
   }
@@ -447,6 +457,15 @@ describe('marketplace permissions per workspace (CRM-065)', () => {
   describe('R3.1 a new TARBALL upload reaches nobody until it is granted', () => {
     it('starts hidden, stays hidden when GRANTED without grants, and appears only for the granted workspace', async () => {
       const { id, universalIdentifier } = await registerCustomApp();
+
+      const initial = await admin({
+        query: findAvailabilityQuery,
+        variables: { applicationRegistrationId: id },
+      });
+
+      expect(initial.body.data.findApplicationRegistrationAvailability).toEqual(
+        { availability: ApplicationRegistrationAvailability.NONE },
+      );
 
       for (const token of [tokenA, tokenB]) {
         expect(await catalogIds(token)).not.toContain(universalIdentifier);

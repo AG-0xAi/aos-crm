@@ -32,9 +32,11 @@ const buildTool = ({
           id: 'registration-1',
           sourceType: ApplicationRegistrationSourceType.TARBALL,
           isListed: false,
-          availability,
         }
       : null,
+  );
+  const findAvailabilityByRegistrationIds = jest.fn(
+    async () => new Map([['registration-1', availability]]),
   );
   const findGrantedRegistrationIds = jest.fn(
     async ({ workspaceId: grantedFor }: { workspaceId: string }) =>
@@ -51,6 +53,7 @@ const buildTool = ({
       applicationRegistrationLookupService: {
         findOneByUniversalIdentifierGlobal,
         findGrantedRegistrationIds,
+        findAvailabilityByRegistrationIds,
       } as never,
       applicationLookupService: { findByUniversalIdentifier } as never,
     }),

@@ -4,8 +4,8 @@ import { Args, Mutation, Query } from '@nestjs/graphql';
 import { AdminResolver } from 'src/engine/api/graphql/graphql-config/decorators/admin-resolver.decorator';
 import { UUIDScalarType } from 'src/engine/api/graphql/workspace-schema-builder/graphql-types/scalars';
 import { ApplicationRegistrationGrantService } from 'src/engine/core-modules/application/application-registration/application-registration-grant.service';
-import { ApplicationRegistrationEntity } from 'src/engine/core-modules/application/application-registration/application-registration.entity';
 import { ApplicationRegistrationExceptionFilter } from 'src/engine/core-modules/application/application-registration/application-registration-exception-filter';
+import { ApplicationRegistrationAccessDTO } from 'src/engine/core-modules/application/application-registration/dtos/application-registration-access.dto';
 import { ApplicationRegistrationGrantDTO } from 'src/engine/core-modules/application/application-registration/dtos/application-registration-grant.dto';
 import { ApplicationRegistrationAvailability } from 'src/engine/core-modules/application/application-registration/enums/application-registration-availability.enum';
 import { AuthGraphqlApiExceptionFilter } from 'src/engine/core-modules/auth/filters/auth-graphql-api-exception.filter';
@@ -44,17 +44,29 @@ export class ApplicationRegistrationGrantResolver {
     private readonly applicationRegistrationGrantService: ApplicationRegistrationGrantService,
   ) {}
 
-  @Mutation(() => ApplicationRegistrationEntity)
+  @Mutation(() => ApplicationRegistrationAccessDTO)
   async setApplicationRegistrationAvailability(
     @Args('applicationRegistrationId', { type: () => UUIDScalarType })
     applicationRegistrationId: string,
     @Args('availability', { type: () => ApplicationRegistrationAvailability })
     availability: ApplicationRegistrationAvailability,
-  ): Promise<ApplicationRegistrationEntity> {
+    @AuthUser() actor: AuthContextUser,
+  ): Promise<ApplicationRegistrationAccessDTO> {
     return this.applicationRegistrationGrantService.setAvailability({
       applicationRegistrationId,
       availability,
+      updatedByUserId: actor.id,
     });
+  }
+
+  @Query(() => ApplicationRegistrationAccessDTO)
+  async findApplicationRegistrationAvailability(
+    @Args('applicationRegistrationId', { type: () => UUIDScalarType })
+    applicationRegistrationId: string,
+  ): Promise<ApplicationRegistrationAccessDTO> {
+    return this.applicationRegistrationGrantService.findAvailability(
+      applicationRegistrationId,
+    );
   }
 
   @Mutation(() => ApplicationRegistrationGrantDTO)

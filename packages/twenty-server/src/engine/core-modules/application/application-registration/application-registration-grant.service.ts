@@ -3,14 +3,16 @@ import { InjectRepository } from '@nestjs/typeorm';
 
 import { Repository } from 'typeorm';
 
+import { ApplicationRegistrationAccessEntity } from 'src/engine/core-modules/application/application-registration/application-registration-access.entity';
 import { ApplicationRegistrationGrantEntity } from 'src/engine/core-modules/application/application-registration/application-registration-grant.entity';
 import { ApplicationRegistrationEntity } from 'src/engine/core-modules/application/application-registration/application-registration.entity';
 import {
   ApplicationRegistrationException,
   ApplicationRegistrationExceptionCode,
 } from 'src/engine/core-modules/application/application-registration/application-registration.exception';
+import { type ApplicationRegistrationAccessDTO } from 'src/engine/core-modules/application/application-registration/dtos/application-registration-access.dto';
 import { type ApplicationRegistrationGrantDTO } from 'src/engine/core-modules/application/application-registration/dtos/application-registration-grant.dto';
-import { type ApplicationRegistrationAvailability } from 'src/engine/core-modules/application/application-registration/enums/application-registration-availability.enum';
+import { ApplicationRegistrationAvailability } from 'src/engine/core-modules/application/application-registration/enums/application-registration-availability.enum';
 import { WorkspaceEntity } from 'src/engine/core-modules/workspace/workspace.entity';
 
 @Injectable()
@@ -22,6 +24,10 @@ export class ApplicationRegistrationGrantService {
     // eslint-disable-next-line twenty/prefer-workspace-scoped-repository
     @InjectRepository(ApplicationRegistrationGrantEntity)
     private readonly grantRepository: Repository<ApplicationRegistrationGrantEntity>,
+    // Access rows are instance-wide and read by registration, not owned by a workspace
+    // eslint-disable-next-line twenty/prefer-workspace-scoped-repository
+    @InjectRepository(ApplicationRegistrationAccessEntity)
+    private readonly accessRepository: Repository<ApplicationRegistrationAccessEntity>,
     @InjectRepository(WorkspaceEntity)
     private readonly workspaceRepository: Repository<WorkspaceEntity>,
   ) {}
@@ -29,20 +35,37 @@ export class ApplicationRegistrationGrantService {
   async setAvailability({
     applicationRegistrationId,
     availability,
+    updatedByUserId,
   }: {
     applicationRegistrationId: string;
     availability: ApplicationRegistrationAvailability;
-  }): Promise<ApplicationRegistrationEntity> {
+    updatedByUserId: string | null;
+  }): Promise<ApplicationRegistrationAccessDTO> {
     await this.assertRegistrationExists(applicationRegistrationId);
 
-    await this.applicationRegistrationRepository.update(
-      applicationRegistrationId,
-      { availability },
+    await this.accessRepository.upsert(
+      { applicationRegistrationId, availability, updatedByUserId },
+      ['applicationRegistrationId'],
     );
 
-    return this.applicationRegistrationRepository.findOneOrFail({
-      where: { id: applicationRegistrationId },
+    return { applicationRegistrationId, availability, updatedByUserId };
+  }
+
+  async findAvailability(
+    applicationRegistrationId: string,
+  ): Promise<ApplicationRegistrationAccessDTO> {
+    await this.assertRegistrationExists(applicationRegistrationId);
+
+    const access = await this.accessRepository.findOneBy({
+      applicationRegistrationId,
     });
+
+    return {
+      applicationRegistrationId,
+      availability:
+        access?.availability ?? ApplicationRegistrationAvailability.NONE,
+      updatedByUserId: access?.updatedByUserId ?? null,
+    };
   }
 
   async grant({

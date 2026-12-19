@@ -39,6 +39,21 @@ const buildService = (world: World) => {
           ),
         ),
     ),
+    findAvailabilityByRegistrationIds: jest.fn(
+      async (ids: string[]) =>
+        new Map(
+          world.registrations
+            .filter(
+              (candidate) =>
+                ids.includes(candidate.id as string) &&
+                candidate.availability !== undefined,
+            )
+            .map((candidate) => [
+              candidate.id as string,
+              candidate.availability,
+            ]),
+        ),
+    ),
     findGrantedRegistrationIds: jest.fn(
       async ({ workspaceId }: { workspaceId: string }) =>
         new Set(
@@ -143,6 +158,33 @@ describe('MarketplaceQueryService', () => {
       await expect(
         service.findManyMarketplaceApps({ workspaceId: WORKSPACE_B }),
       ).resolves.toEqual([]);
+    });
+  });
+
+  describe('registration without an access row', () => {
+    const noRowApp = registration({
+      universalIdentifier: GRANTED_UNIVERSAL_IDENTIFIER,
+      availability: undefined,
+    });
+    const world: World = {
+      registrations: [noRowApp],
+      grants: [{ registrationId: noRowApp.id, workspaceId: WORKSPACE_A }],
+      installed: [],
+    };
+
+    it('is NONE: absent from the catalog and refused by id, grant or not', async () => {
+      const service = buildService(world);
+
+      await expect(service.findManyMarketplaceApps()).resolves.toEqual([]);
+      await expect(
+        service.findManyMarketplaceApps({ workspaceId: WORKSPACE_A }),
+      ).resolves.toEqual([]);
+      await expect(
+        service.findInstallableRegistrationByUniversalIdentifier({
+          universalIdentifier: GRANTED_UNIVERSAL_IDENTIFIER,
+          workspaceId: WORKSPACE_A,
+        }),
+      ).rejects.toThrow('No application registration found');
     });
   });
 

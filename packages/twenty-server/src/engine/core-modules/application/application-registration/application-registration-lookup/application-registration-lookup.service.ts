@@ -4,12 +4,14 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { isDefined } from 'twenty-shared/utils';
 import { In, type Repository } from 'typeorm';
 
+import { ApplicationRegistrationAccessEntity } from 'src/engine/core-modules/application/application-registration/application-registration-access.entity';
 import { ApplicationRegistrationGrantEntity } from 'src/engine/core-modules/application/application-registration/application-registration-grant.entity';
 import { ApplicationRegistrationEntity } from 'src/engine/core-modules/application/application-registration/application-registration.entity';
 import {
   ApplicationRegistrationException,
   ApplicationRegistrationExceptionCode,
 } from 'src/engine/core-modules/application/application-registration/application-registration.exception';
+import { type ApplicationRegistrationAvailability } from 'src/engine/core-modules/application/application-registration/enums/application-registration-availability.enum';
 import { APPLICATION_REGISTRATION_WITHOUT_MANIFEST_SELECT } from 'src/engine/core-modules/application/application-registration/constants/application-registration-without-manifest-select.constant';
 import {
   ApplicationException,
@@ -21,11 +23,34 @@ export class ApplicationRegistrationLookupService {
   constructor(
     @InjectRepository(ApplicationRegistrationEntity)
     private readonly applicationRegistrationRepository: Repository<ApplicationRegistrationEntity>,
+    // Access rows are instance-wide and read by registration, not owned by a workspace
+    // eslint-disable-next-line twenty/prefer-workspace-scoped-repository
+    @InjectRepository(ApplicationRegistrationAccessEntity)
+    private readonly applicationRegistrationAccessRepository: Repository<ApplicationRegistrationAccessEntity>,
     // Grants are instance-wide and read by registration, not owned by a workspace
     // eslint-disable-next-line twenty/prefer-workspace-scoped-repository
     @InjectRepository(ApplicationRegistrationGrantEntity)
     private readonly applicationRegistrationGrantRepository: Repository<ApplicationRegistrationGrantEntity>,
   ) {}
+
+  // Only registrations with an access row appear; the access rule reads a
+  // missing one as NONE.
+  async findAvailabilityByRegistrationIds(
+    applicationRegistrationIds: string[],
+  ): Promise<Map<string, ApplicationRegistrationAvailability>> {
+    if (applicationRegistrationIds.length === 0) {
+      return new Map();
+    }
+
+    const rows = await this.applicationRegistrationAccessRepository.find({
+      select: ['applicationRegistrationId', 'availability'],
+      where: { applicationRegistrationId: In(applicationRegistrationIds) },
+    });
+
+    return new Map(
+      rows.map((row) => [row.applicationRegistrationId, row.availability]),
+    );
+  }
 
   async findGrantedRegistrationIds({
     workspaceId,
@@ -52,7 +77,7 @@ export class ApplicationRegistrationLookupService {
   ): Promise<
     Pick<
       ApplicationRegistrationEntity,
-      'id' | 'universalIdentifier' | 'sourceType' | 'isListed' | 'availability'
+      'id' | 'universalIdentifier' | 'sourceType' | 'isListed'
     >[]
   > {
     if (universalIdentifiers.length === 0) {
@@ -60,13 +85,7 @@ export class ApplicationRegistrationLookupService {
     }
 
     return this.applicationRegistrationRepository.find({
-      select: [
-        'id',
-        'universalIdentifier',
-        'sourceType',
-        'isListed',
-        'availability',
-      ],
+      select: ['id', 'universalIdentifier', 'sourceType', 'isListed'],
       where: { universalIdentifier: In(universalIdentifiers) },
     });
   }

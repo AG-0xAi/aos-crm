@@ -7,6 +7,7 @@ import {
 } from 'twenty-shared/application';
 
 import { ApplicationRegistrationAssetUrlService } from 'src/engine/core-modules/application/application-registration/application-registration-asset-url.service';
+import { ApplicationRegistrationAccessEntity } from 'src/engine/core-modules/application/application-registration/application-registration-access.entity';
 import { ApplicationRegistrationGrantEntity } from 'src/engine/core-modules/application/application-registration/application-registration-grant.entity';
 import { ApplicationRegistrationEntity } from 'src/engine/core-modules/application/application-registration/application-registration.entity';
 import { ApplicationRegistrationExceptionCode } from 'src/engine/core-modules/application/application-registration/application-registration.exception';
@@ -14,7 +15,6 @@ import { ApplicationRegistrationLookupService } from 'src/engine/core-modules/ap
 import { ApplicationRegistrationService } from 'src/engine/core-modules/application/application-registration/application-registration.service';
 import { ApplicationRegistrationVersionService } from 'src/engine/core-modules/application/application-registration-version/application-registration-version.service';
 import { ApplicationRegistrationVariableService } from 'src/engine/core-modules/application/application-registration-variable/application-registration-variable.service';
-import { ApplicationRegistrationAvailability } from 'src/engine/core-modules/application/application-registration/enums/application-registration-availability.enum';
 import { ApplicationRegistrationSourceType } from 'src/engine/core-modules/application/application-registration/enums/application-registration-source-type.enum';
 import { ApplicationEntity } from 'src/engine/core-modules/application/application.entity';
 import { CacheLockService } from 'src/engine/core-modules/cache-lock/cache-lock.service';
@@ -83,6 +83,10 @@ describe('ApplicationRegistrationService - upsertFromCatalog', () => {
         {
           provide: getRepositoryToken(ApplicationRegistrationEntity),
           useValue: applicationRegistrationRepository,
+        },
+        {
+          provide: getRepositoryToken(ApplicationRegistrationAccessEntity),
+          useValue: {},
         },
         {
           provide: getRepositoryToken(ApplicationRegistrationGrantEntity),
@@ -285,19 +289,15 @@ describe('ApplicationRegistrationService - upsertFromCatalog', () => {
     );
   });
 
-  it('should create listed catalog registrations available to every workspace and unlisted ones as NONE', async () => {
+  it('should create catalog registrations without an availability: access lives in its own table', async () => {
     applicationRegistrationRepository.findOne.mockResolvedValue(null);
 
     await service.upsertFromCatalog(catalogParams);
     await service.upsertFromCatalog({ ...catalogParams, isListed: false });
 
-    const [listed, unlisted] =
-      applicationRegistrationRepository.save.mock.calls.map(
-        ([entity]: [Record<string, unknown>]) => entity.availability,
-      );
-
-    expect(listed).toBe(ApplicationRegistrationAvailability.ALL);
-    expect(unlisted).toBe(ApplicationRegistrationAvailability.NONE);
+    for (const [entity] of applicationRegistrationRepository.save.mock.calls) {
+      expect(entity).not.toHaveProperty('availability');
+    }
   });
 
   it('should read the catalog candidates from NPM and TARBALL registrations, whoever may see them', async () => {

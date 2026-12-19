@@ -15,7 +15,7 @@ export class AddApplicationRegistrationAvailabilityFastInstanceCommand implement
       `DROP TABLE IF EXISTS "core"."applicationRegistrationGrant"`,
     );
     await queryRunner.query(
-      `ALTER TABLE "core"."applicationRegistration" DROP COLUMN IF EXISTS "availability"`,
+      `DROP TABLE IF EXISTS "core"."applicationRegistrationAccess"`,
     );
   }
 }

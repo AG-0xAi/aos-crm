@@ -16,12 +16,10 @@ import {
 } from 'typeorm';
 
 import { UUIDScalarType } from 'src/engine/api/graphql/workspace-schema-builder/graphql-types/scalars';
-import { ADD_APPLICATION_REGISTRATION_AVAILABILITY_UPGRADE_COMMAND_NAME } from 'src/database/commands/upgrade-version-command/2-51/add-application-registration-availability-upgrade-command-name.constant';
 import { type Manifest } from 'twenty-shared/application';
 import { ApplicationRegistrationVariableEntity } from 'src/engine/core-modules/application/application-registration-variable/application-registration-variable.entity';
 import { ApplicationRegistrationVersionEntity } from 'src/engine/core-modules/application/application-registration-version/application-registration-version.entity';
 import { type ApplicationRegistrationGalleryImage } from 'src/engine/core-modules/application/application-registration/types/application-registration-gallery-image.type';
-import { ApplicationRegistrationAvailability } from 'src/engine/core-modules/application/application-registration/enums/application-registration-availability.enum';
 import { ApplicationRegistrationSourceType } from 'src/engine/core-modules/application/application-registration/enums/application-registration-source-type.enum';
 import { FileEntity } from 'src/engine/core-modules/file/entities/file.entity';
 import { WasIntroducedInUpgrade } from 'src/engine/core-modules/upgrade/decorators/was-introduced-in-upgrade.decorator';
@@ -133,17 +131,6 @@ export class ApplicationRegistrationEntity {
     },
   ])
   isVetted: boolean;
-
-  @Field(() => ApplicationRegistrationAvailability)
-  @Column({
-    type: 'text',
-    default: ApplicationRegistrationAvailability.NONE,
-  })
-  @WasIntroducedInUpgrade({
-    upgradeCommandName:
-      ADD_APPLICATION_REGISTRATION_AVAILABILITY_UPGRADE_COMMAND_NAME,
-  })
-  availability: ApplicationRegistrationAvailability;
 
   // Auto-installed on new workspaces; existing ones are backfilled by the `install-pre-installed-apps` command
   @Field(() => Boolean)
