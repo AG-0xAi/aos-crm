@@ -44,19 +44,29 @@ antes; la habilitación de un espacio sí le basta a ese espacio.
 El paso que lo hace en una instancia existente es un comando de espacio de la versión 2.51
 (`upgrade:2-51:backfill-application-registration-availability`) y corre **una sola vez por instancia**.
 Crea las tablas si faltan y guarda en `core."keyValuePair"` una fila con la clave
-`betty.backfill-application-registration-availability` que lista los ids que pasaron a `ALL`. Para
-deshacerlo:
+`betty.backfill-application-registration-availability`. Esa fila guarda, por cada app cuya
+disponibilidad cambió, su id y el valor que tenía antes. Para deshacerlo (y después borrar esa fila si
+quieres permitir una nueva ejecución):
 
 ```sql
-UPDATE "core"."applicationRegistration" SET "availability" = 'NONE'
-WHERE id IN (SELECT jsonb_array_elements_text(value)::uuid
-             FROM "core"."keyValuePair"
-             WHERE key = 'betty.backfill-application-registration-availability');
+UPDATE "core"."applicationRegistration" AS r
+SET "availability" = p."availability"
+FROM "core"."keyValuePair" AS kv,
+  jsonb_to_recordset(kv."value") AS p("id" uuid, "availability" text)
+WHERE kv."key" = 'betty.backfill-application-registration-availability'
+  AND r."id" = p."id";
 ```
 
 Se usa un comando de espacio y no solo uno de instancia porque la beta ya pasó el bloque de comandos de
 espacio de la 2.51: un comando de instancia nuevo de esa versión se saltaría. El de instancia existe
 también, para instalaciones nuevas, y hace lo mismo con `IF NOT EXISTS`.
+
+### Despliegue
+
+La actualización (`upgrade`) corre **antes** de que el servidor nuevo reciba tráfico. Así, cuando la
+primera petición llega, el paso de arriba ya creó la columna de disponibilidad y la tabla de
+habilitaciones y puso los valores iniciales. No cambies disponibilidades ni habilitaciones mientras la
+actualización no haya terminado: el paso las reescribe una vez.
 
 ## 3. Quién cambia qué
 
