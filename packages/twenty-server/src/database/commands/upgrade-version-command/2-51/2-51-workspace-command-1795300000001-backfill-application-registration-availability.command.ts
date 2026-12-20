@@ -76,11 +76,11 @@ export class BackfillApplicationRegistrationAvailabilityCommand extends Provisio
     }
 
     await this.dataSource.transaction(async (manager) => {
-      await addApplicationRegistrationAvailabilitySchema(manager);
-
       await manager.query('SELECT pg_advisory_xact_lock(hashtext($1))', [
         BACKFILL_AVAILABILITY_MARKER_KEY,
       ]);
+
+      await addApplicationRegistrationAvailabilitySchema(manager);
 
       const markers = await manager.query(
         `SELECT 1 FROM "core"."keyValuePair"

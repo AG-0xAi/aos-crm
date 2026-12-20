@@ -7,6 +7,7 @@ import { type ApplicationRegistrationVersionEntity } from 'src/engine/core-modul
 import { buildBaseManifest } from 'test/integration/metadata/suites/application/utils/build-base-manifest.util';
 import { cleanupApplicationAndAppRegistration } from 'test/integration/metadata/suites/application/utils/cleanup-application-and-app-registration.util';
 import { createAppTarball } from 'test/integration/metadata/suites/application/utils/create-app-tarball.util';
+import { grantWorkspaceAccessToRegistration } from 'test/integration/metadata/suites/application/utils/grant-workspace-access-to-registration.util';
 import { installApplication } from 'test/integration/metadata/suites/application/utils/install-application.util';
 import { uploadAppTarball } from 'test/integration/metadata/suites/application/utils/upload-app-tarball.util';
 import { type DataSource } from 'typeorm';
@@ -124,6 +125,8 @@ describe('Application registration versions', () => {
   });
 
   it('finds the published version through the installed registration and version', async () => {
+    await grantWorkspaceAccessToRegistration({ universalIdentifier });
+
     const { errors } = await installApplication({
       input: { universalIdentifier },
     });

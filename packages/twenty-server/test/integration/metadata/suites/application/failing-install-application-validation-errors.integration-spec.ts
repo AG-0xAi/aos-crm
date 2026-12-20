@@ -5,6 +5,7 @@ import { join } from 'path';
 
 import * as tar from 'tar';
 import { cleanupApplicationAndAppRegistration } from 'test/integration/metadata/suites/application/utils/cleanup-application-and-app-registration.util';
+import { grantWorkspaceAccessToRegistration } from 'test/integration/metadata/suites/application/utils/grant-workspace-access-to-registration.util';
 import { installApplication } from 'test/integration/metadata/suites/application/utils/install-application.util';
 import { uploadAppTarball } from 'test/integration/metadata/suites/application/utils/upload-app-tarball.util';
 import { STANDARD_OBJECTS } from 'twenty-shared/metadata';
@@ -143,6 +144,8 @@ describe('Install application should return structured validation errors', () =>
     expect(uploadResult.data?.uploadAppTarball.id).toBeDefined();
 
     createdApplicationUniversalIdentifiers.push(universalIdentifier);
+
+    await grantWorkspaceAccessToRegistration({ universalIdentifier });
 
     const { errors } = await installApplication({
       input: {

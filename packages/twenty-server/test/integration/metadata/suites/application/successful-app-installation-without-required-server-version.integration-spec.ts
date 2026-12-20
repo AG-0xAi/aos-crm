@@ -1,6 +1,7 @@
 import { buildBaseManifest } from 'test/integration/metadata/suites/application/utils/build-base-manifest.util';
 import { cleanupApplicationAndAppRegistration } from 'test/integration/metadata/suites/application/utils/cleanup-application-and-app-registration.util';
 import { createAppTarball } from 'test/integration/metadata/suites/application/utils/create-app-tarball.util';
+import { grantWorkspaceAccessToRegistration } from 'test/integration/metadata/suites/application/utils/grant-workspace-access-to-registration.util';
 import { installApplication } from 'test/integration/metadata/suites/application/utils/install-application.util';
 import { uploadAppTarball } from 'test/integration/metadata/suites/application/utils/upload-app-tarball.util';
 import {
@@ -78,6 +79,8 @@ describe('Install application without a required server version', () => {
       });
 
       expect(uploadResult.errors).toBeUndefined();
+
+      await grantWorkspaceAccessToRegistration({ universalIdentifier });
 
       await global.testDataSource.query(
         `INSERT INTO core."upgradeMigration"

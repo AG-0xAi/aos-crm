@@ -15,7 +15,8 @@ import { WasIntroducedInUpgrade } from 'src/engine/core-modules/upgrade/decorato
 import { UserEntity } from 'src/engine/core-modules/user/user.entity';
 
 // One row per registration, written only by the backfill and by a server
-// admin. A registration with no row is NONE. It lives in its own table so the
+// admin. With no row, a listed registration is ALL and an unlisted one is
+// NONE. It lives in its own table so the
 // applicationRegistration SELECTs never change shape.
 @Entity({ name: 'applicationRegistrationAccess', schema: 'core' })
 @WasIntroducedInUpgrade({

@@ -2,6 +2,7 @@ import { expectOneNotInternalServerErrorSnapshot } from 'test/integration/graphq
 import { buildBaseManifest } from 'test/integration/metadata/suites/application/utils/build-base-manifest.util';
 import { cleanupApplicationAndAppRegistration } from 'test/integration/metadata/suites/application/utils/cleanup-application-and-app-registration.util';
 import { createAppTarball } from 'test/integration/metadata/suites/application/utils/create-app-tarball.util';
+import { grantWorkspaceAccessToRegistration } from 'test/integration/metadata/suites/application/utils/grant-workspace-access-to-registration.util';
 import { installApplication } from 'test/integration/metadata/suites/application/utils/install-application.util';
 import { uploadAppTarball } from 'test/integration/metadata/suites/application/utils/upload-app-tarball.util';
 import { scrubSemverVersions } from 'test/utils/scrub-semver-versions.util';
@@ -138,6 +139,8 @@ describe('Install application is gated by the workspace completed upgrade versio
     // segment, so its last completed version is the previous one.
     await injectWorkspaceCursor(currentVersionCommandName, 'failed');
 
+    await grantWorkspaceAccessToRegistration({ universalIdentifier });
+
     const { errors } = await installApplication({
       input: { universalIdentifier },
       expectToFail: true,
@@ -167,6 +170,8 @@ describe('Install application is gated by the workspace completed upgrade versio
       '1.0.0_UnknownLegacyCommand_1700000000000',
       'completed',
     );
+
+    await grantWorkspaceAccessToRegistration({ universalIdentifier });
 
     const { errors } = await installApplication({
       input: { universalIdentifier },

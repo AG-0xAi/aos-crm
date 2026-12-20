@@ -2,6 +2,7 @@ import { expectOneNotInternalServerErrorSnapshot } from 'test/integration/graphq
 import { buildBaseManifest } from 'test/integration/metadata/suites/application/utils/build-base-manifest.util';
 import { cleanupApplicationAndAppRegistration } from 'test/integration/metadata/suites/application/utils/cleanup-application-and-app-registration.util';
 import { createAppTarball } from 'test/integration/metadata/suites/application/utils/create-app-tarball.util';
+import { grantWorkspaceAccessToRegistration } from 'test/integration/metadata/suites/application/utils/grant-workspace-access-to-registration.util';
 import { installApplication } from 'test/integration/metadata/suites/application/utils/install-application.util';
 import { uploadAppTarball } from 'test/integration/metadata/suites/application/utils/upload-app-tarball.util';
 import { scrubSemverVersions } from 'test/utils/scrub-semver-versions.util';
@@ -89,6 +90,10 @@ describe('Application version progression gate', () => {
   });
 
   it('rejects re-installing the already installed version', async () => {
+    await grantWorkspaceAccessToRegistration({
+      universalIdentifier: APP_UNIVERSAL_IDENTIFIER,
+    });
+
     await installApplication({
       input: { universalIdentifier: APP_UNIVERSAL_IDENTIFIER },
     });

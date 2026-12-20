@@ -93,15 +93,16 @@ const accessInsertsOf = (query: jest.Mock) =>
   callsOf(query, 'INTO "core"."applicationRegistrationAccess"');
 
 describe('BackfillApplicationRegistrationAvailabilityCommand', () => {
-  it('creates the tables before it reads or changes any registration, and adds no column', async () => {
+  it('takes the lock, then creates the tables before it reads or changes any registration, and adds no column', async () => {
     const { command, query } = setup({ markerExists: false });
 
     await run(command);
 
     const statements = sqlOf(query);
 
+    expect(statements[0]).toContain('pg_advisory_xact_lock');
     expect(
-      statements[0].startsWith(
+      statements[1].startsWith(
         'CREATE TABLE IF NOT EXISTS "core"."applicationRegistrationAccess"',
       ),
     ).toBe(true);
@@ -205,7 +206,8 @@ describe('BackfillApplicationRegistrationAvailabilityCommand', () => {
 
     expect(accessInsertsOf(query)).toHaveLength(0);
     expect(callsOf(query, 'INTO "core"."keyValuePair"')).toHaveLength(0);
-    expect(sqlOf(query)[0]).toContain('CREATE TABLE IF NOT EXISTS');
+    expect(sqlOf(query)[0]).toContain('pg_advisory_xact_lock');
+    expect(sqlOf(query)[1]).toContain('CREATE TABLE IF NOT EXISTS');
   });
 
   it('touches nothing on dry run', async () => {
