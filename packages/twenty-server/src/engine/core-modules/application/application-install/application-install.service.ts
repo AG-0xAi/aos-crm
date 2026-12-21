@@ -202,7 +202,7 @@ export class ApplicationInstallService {
       grantedWorkspaceIds: grantedRegistrationIds.has(appRegistration.id)
         ? [workspaceId]
         : [],
-      isInstalled: isDefined(installed),
+      isInstalled: isDefined(installed?.version),
     });
 
     if (!canAccess) {

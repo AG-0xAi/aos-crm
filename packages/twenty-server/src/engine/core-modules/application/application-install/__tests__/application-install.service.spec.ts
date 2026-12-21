@@ -260,6 +260,28 @@ describe('ApplicationInstallService', () => {
       ).toHaveBeenCalled();
     });
 
+    it('denies a workspace whose application row has no version', async () => {
+      denyWorkspace(ApplicationRegistrationAvailability.NONE);
+      applicationLookupService.findByUniversalIdentifier.mockResolvedValue({
+        id: APPLICATION_ID,
+        version: null,
+      });
+
+      await expect(install()).rejects.toMatchObject({
+        code: ApplicationExceptionCode.FORBIDDEN,
+      });
+    });
+
+    it('lets a workspace that has the application installed upgrade it', async () => {
+      denyWorkspace(ApplicationRegistrationAvailability.NONE);
+      applicationLookupService.findByUniversalIdentifier.mockResolvedValue({
+        id: APPLICATION_ID,
+        version: '1.0.0',
+      });
+
+      await expect(install()).resolves.not.toThrow();
+    });
+
     it('allows a non-granted workspace on the operator path', async () => {
       denyWorkspace(ApplicationRegistrationAvailability.NONE);
       applicationService.create.mockResolvedValue({ id: APPLICATION_ID });
