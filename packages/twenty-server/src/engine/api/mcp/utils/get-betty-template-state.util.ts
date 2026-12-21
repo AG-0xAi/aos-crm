@@ -56,7 +56,7 @@ export const getBettyTemplateState = async ({
     grantedWorkspaceIds: grantedRegistrationIds.has(registration.id)
       ? [workspaceId]
       : [],
-    isInstalled: isDefined(application),
+    isInstalled: isDefined(application?.version),
   });
 
   if (!isAccessible) {

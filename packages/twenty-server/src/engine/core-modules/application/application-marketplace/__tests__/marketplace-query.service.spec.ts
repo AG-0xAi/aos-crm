@@ -10,7 +10,11 @@ const WORKSPACE_B = 'workspace-b';
 type World = {
   registrations: Record<string, unknown>[];
   grants: { registrationId: string; workspaceId: string }[];
-  installed: { workspaceId: string; universalIdentifier: string }[];
+  installed: {
+    workspaceId: string;
+    universalIdentifier: string;
+    version?: string | null;
+  }[];
 };
 
 const registration = (overrides: Record<string, unknown>) => ({
@@ -88,7 +92,9 @@ const buildService = (world: World) => {
     {
       countInstalledWorkspacesForApplication: jest.fn().mockResolvedValue(0),
       findManyInstalledFlatApplications: jest.fn(async (workspaceId: string) =>
-        world.installed.filter((app) => app.workspaceId === workspaceId),
+        world.installed
+          .filter((app) => app.workspaceId === workspaceId)
+          .map((app) => ({ version: '1.0.0', ...app })),
       ),
     } as never,
   );
@@ -159,6 +165,26 @@ describe('MarketplaceQueryService', () => {
         service.findManyMarketplaceApps({ workspaceId: WORKSPACE_B }),
       ).resolves.toEqual([]);
     });
+  });
+
+  it('does not treat an application row without a version as installed', async () => {
+    const service = buildService({
+      registrations: [
+        registration({ universalIdentifier: GRANTED_UNIVERSAL_IDENTIFIER }),
+      ],
+      grants: [],
+      installed: [
+        {
+          workspaceId: WORKSPACE_A,
+          universalIdentifier: GRANTED_UNIVERSAL_IDENTIFIER,
+          version: null,
+        },
+      ],
+    });
+
+    await expect(
+      service.findManyMarketplaceApps({ workspaceId: WORKSPACE_A }),
+    ).resolves.toEqual([]);
   });
 
   describe('registration without an access row', () => {

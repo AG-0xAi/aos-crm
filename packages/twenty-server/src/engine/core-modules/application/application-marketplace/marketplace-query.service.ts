@@ -186,9 +186,9 @@ export class MarketplaceQueryService {
       this.applicationService.findManyInstalledFlatApplications(workspaceId),
     ]);
     const installedUniversalIdentifiers = new Set(
-      installedApplications.map(
-        ({ universalIdentifier }) => universalIdentifier,
-      ),
+      installedApplications
+        .filter(({ version }) => isDefined(version))
+        .map(({ universalIdentifier }) => universalIdentifier),
     );
 
     return registrations.filter((registration) =>
