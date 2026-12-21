@@ -33,6 +33,17 @@ quien no ha iniciado sesión, solo muestra apps `ALL`.
 Una app que viene del registro público (NPM) además necesita estar **listada** por el operador, igual que
 antes; la habilitación de un espacio sí le basta a ese espacio.
 
+La regla vive dentro del servicio de instalación (`ApplicationInstallService.installApplication`), así que
+**todo camino que actúa en nombre de un usuario pasa por ella**: instalar por id, `installMarketplaceApp`, la
+instalación en cola (se vuelve a comprobar cuando el trabajo corre, así que una revocación entre encolar y
+ejecutar la detiene), `install_template` y el intercambio de código OAuth. Un miembro de otro espacio que
+autoriza el `clientId` de una app que no tiene habilitada recibe `access_denied` y no queda nada instalado,
+ni siquiera una aplicación a medias. Solo los caminos del operador del servidor saltan la regla, con la
+bandera explícita `bypassAccessCheck`: el comando `application:install` y la preinstalación de apps
+(`isPreInstalled`, incluido el backfill). Las apps LOCAL (watcher de desarrollo) y los registros OAUTH_ONLY
+no instalan código y quedan como en el original. Una plantilla cuya fila de aplicación no tiene versión
+no cuenta como instalada.
+
 ## 2. Valores iniciales
 
 - Las apps listadas son `ALL` por defecto, sin escribir nada: una app listada que se crea después (instalación nueva, o una que el operador lista a propósito) se comporta como siempre.

@@ -17,6 +17,10 @@ import { ApplicationInstallService } from 'src/engine/core-modules/application/a
 import { ApplicationRegistrationEntity } from 'src/engine/core-modules/application/application-registration/application-registration.entity';
 import { ApplicationRegistrationService } from 'src/engine/core-modules/application/application-registration/application-registration.service';
 import { ApplicationEntity } from 'src/engine/core-modules/application/application.entity';
+import {
+  ApplicationException,
+  ApplicationExceptionCode,
+} from 'src/engine/core-modules/application/application.exception';
 import { ApplicationService } from 'src/engine/core-modules/application/application.service';
 import { OAuthErrorResponse } from 'src/engine/core-modules/application/application-oauth/types/oauth-error-response.type';
 import { OAuthTokenResponse } from 'src/engine/core-modules/application/application-oauth/types/oauth-token-response.type';
@@ -224,10 +228,26 @@ export class OAuthService {
       );
     }
 
-    const application = await this.findOrInstallApplication(
-      applicationRegistration,
-      authCodeToken.workspaceId,
-    );
+    let application: ApplicationEntity;
+
+    try {
+      application = await this.findOrInstallApplication(
+        applicationRegistration,
+        authCodeToken.workspaceId,
+      );
+    } catch (error) {
+      if (
+        error instanceof ApplicationException &&
+        error.code === ApplicationExceptionCode.FORBIDDEN
+      ) {
+        return this.errorResponse(
+          'access_denied',
+          'This application is not available to the workspace',
+        );
+      }
+
+      throw error;
+    }
 
     const userWorkspace = await this.userWorkspaceRepository.findOne({
       where: {
@@ -792,6 +812,13 @@ export class OAuthService {
         `Install succeeded but application not found in workspace, falling back to bare creation`,
       );
     } catch (error) {
+      if (
+        error instanceof ApplicationException &&
+        error.code === ApplicationExceptionCode.FORBIDDEN
+      ) {
+        throw error;
+      }
+
       this.logger.warn(
         `Auto-install failed for ${applicationRegistration.name}, falling back to bare creation`,
         error,

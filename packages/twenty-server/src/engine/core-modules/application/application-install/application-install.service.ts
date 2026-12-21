@@ -25,6 +25,8 @@ import {
   VERSION_PROGRESSION_REASON_TO_INSTALL_EXCEPTION_CODE,
   VERSION_REASON_TO_APPLICATION_EXCEPTION_CODE,
 } from 'src/engine/core-modules/application/application-package/constants/version-reason-to-exception-code.constant';
+import { ApplicationRegistrationLookupService } from 'src/engine/core-modules/application/application-registration/application-registration-lookup/application-registration-lookup.service';
+import { canWorkspaceAccessRegistration } from 'src/engine/core-modules/application/application-marketplace/utils/can-workspace-access-registration.util';
 import { ApplicationRegistrationVersionService } from 'src/engine/core-modules/application/application-registration-version/application-registration-version.service';
 import { ApplicationRegistrationEntity } from 'src/engine/core-modules/application/application-registration/application-registration.entity';
 import { ApplicationRegistrationSourceType } from 'src/engine/core-modules/application/application-registration/enums/application-registration-source-type.enum';
@@ -78,6 +80,7 @@ export class ApplicationInstallService {
     private readonly appRegistrationRepository: Repository<ApplicationRegistrationEntity>,
     private readonly applicationService: ApplicationService,
     private readonly applicationLookupService: ApplicationLookupService,
+    private readonly applicationRegistrationLookupService: ApplicationRegistrationLookupService,
     private readonly applicationPackageFetcherService: ApplicationPackageFetcherService,
     private readonly applicationVersionValidationService: ApplicationVersionValidationService,
     private readonly applicationRegistrationVersionService: ApplicationRegistrationVersionService,
@@ -101,6 +104,8 @@ export class ApplicationInstallService {
     workspaceId: string;
     skipWorkspaceCompatibilityCheck?: boolean;
     hasUserApprovedCapabilities?: boolean;
+    // Only for operator paths (instance commands, pre-installed apps)
+    bypassAccessCheck?: boolean;
     updateProgress?: MessageQueueJobProgressContext['updateProgress'];
   }): Promise<boolean> {
     const appRegistration = await this.appRegistrationRepository.findOne({
@@ -135,6 +140,13 @@ export class ApplicationInstallService {
       return true;
     }
 
+    if (params.bypassAccessCheck !== true) {
+      await this.assertWorkspaceCanAccessRegistration({
+        appRegistration,
+        workspaceId: params.workspaceId,
+      });
+    }
+
     const progressReporter = createApplicationLifecycleProgressReporter({
       steps: APPLICATION_INSTALL_STEPS,
       updateProgress: params.updateProgress,
@@ -159,6 +171,46 @@ export class ApplicationInstallService {
       }),
       APPLICATION_LIFECYCLE_LOCK_OPTIONS,
     );
+  }
+
+  private async assertWorkspaceCanAccessRegistration({
+    appRegistration,
+    workspaceId,
+  }: {
+    appRegistration: ApplicationRegistrationEntity;
+    workspaceId: string;
+  }): Promise<void> {
+    const [grantedRegistrationIds, availabilityByRegistrationId, installed] =
+      await Promise.all([
+        this.applicationRegistrationLookupService.findGrantedRegistrationIds({
+          workspaceId,
+          applicationRegistrationIds: [appRegistration.id],
+        }),
+        this.applicationRegistrationLookupService.findAvailabilityByRegistrationIds(
+          [appRegistration.id],
+        ),
+        this.applicationLookupService.findByUniversalIdentifier({
+          universalIdentifier: appRegistration.universalIdentifier,
+          workspaceId,
+        }),
+      ]);
+
+    const canAccess = canWorkspaceAccessRegistration({
+      registration: appRegistration,
+      availability: availabilityByRegistrationId.get(appRegistration.id),
+      workspaceId,
+      grantedWorkspaceIds: grantedRegistrationIds.has(appRegistration.id)
+        ? [workspaceId]
+        : [],
+      isInstalled: isDefined(installed),
+    });
+
+    if (!canAccess) {
+      throw new ApplicationException(
+        `Workspace ${workspaceId} cannot install application registration ${appRegistration.id}`,
+        ApplicationExceptionCode.FORBIDDEN,
+      );
+    }
   }
 
   private async doInstallApplication(
