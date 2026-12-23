@@ -62,9 +62,17 @@ const buildWorkflowTrigger = (
 
 const setUp = ({
   existingContract = null,
+  lockedContract = existingContract,
   tasks = [],
-}: { existingContract?: object | null; tasks?: object[] } = {}) => {
-  const executeRawQuery = jest.fn().mockResolvedValue([]);
+}: {
+  existingContract?: object | null;
+  lockedContract?: object | null;
+  tasks?: object[];
+} = {}) => {
+  const executeRawQuery = jest.fn(
+    async (sql: string, _parameters: unknown[]) =>
+      sql.includes('FOR UPDATE') && lockedContract ? [lockedContract] : [],
+  );
   const insert = jest.fn().mockResolvedValue(undefined);
   const update = jest.fn().mockResolvedValue(undefined);
   const find = jest.fn().mockResolvedValue(tasks);
@@ -345,7 +353,10 @@ describe('ViewContractService', () => {
           status,
           missingTriggers: isActive ? [] : [eventName],
         });
-        expect(executeRawQuery.mock.calls[0][1]).toContain(status);
+        expect(executeRawQuery).toHaveBeenLastCalledWith(
+          expect.stringContaining('INSERT INTO "core"."viewContract"'),
+          expect.arrayContaining([status]),
+        );
         expect(insert).toHaveBeenCalledTimes(isActive ? 0 : 1);
       },
     );
@@ -456,6 +467,20 @@ describe('ViewContractService', () => {
         await save(service, ['proposal sent', 'note.created']);
 
         expect(insert).not.toHaveBeenCalled();
+        expect(update).toHaveBeenCalledWith('task-id', {
+          assigneeId: OWNER_ID,
+        });
+      });
+
+      it('should compare with the owner an overlapping save has just written', async () => {
+        const { service, update } = setUp({
+          existingContract: { ownerWorkspaceMemberId: OWNER_ID },
+          lockedContract: { ownerWorkspaceMemberId: 'overlapping-owner' },
+          tasks: [await buildSavedTask({ assigneeId: 'overlapping-owner' })],
+        });
+
+        await save(service, ['proposal sent', 'note.created']);
+
         expect(update).toHaveBeenCalledWith('task-id', {
           assigneeId: OWNER_ID,
         });

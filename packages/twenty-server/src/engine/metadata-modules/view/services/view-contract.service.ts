@@ -40,6 +40,11 @@ type ContractResponsible = {
   reference: string;
 };
 
+// Waits for an overlapping save, so the owner it returns is the committed one
+const LOCK_VIEW_CONTRACT_SQL = `SELECT "ownerWorkspaceMemberId" FROM "core"."viewContract"
+WHERE "workspaceId" = $1 AND "viewId" = $2
+FOR UPDATE`;
+
 const UPSERT_VIEW_CONTRACT_SQL = `INSERT INTO "core"."viewContract"
   ("workspaceId", "viewId", "purpose", "universe", "fieldSources", "events", "responsible",
    "ownerWorkspaceMemberId", "expectedFreshnessDays", "expiresOn", "status", "lastReviewedAt")
@@ -191,12 +196,16 @@ export class ViewContractService {
       missingTriggers.length > 0
         ? ViewContractStatus.INCOMPLETE
         : ViewContractStatus.VALID;
-    const previousContract = await this.findByViewId(viewId, { workspaceId });
 
     await this.workspaceOrmManager.executeInWorkspaceContext(
       () =>
         this.workspaceOrmManager.runInWorkspaceTransaction(
           async (transactionScope) => {
+            const [previousContract] = await transactionScope.executeRawQuery(
+              LOCK_VIEW_CONTRACT_SQL,
+              [workspaceId, viewId],
+            );
+
             await transactionScope.executeRawQuery(UPSERT_VIEW_CONTRACT_SQL, [
               workspaceId,
               viewId,
@@ -218,7 +227,10 @@ export class ViewContractService {
                 missingTriggers,
                 ownerWorkspaceMemberId: completeContract.ownerWorkspaceMemberId,
                 previousOwnerWorkspaceMemberId:
-                  previousContract?.ownerWorkspaceMemberId,
+                  previousContract?.ownerWorkspaceMemberId as
+                    | string
+                    | null
+                    | undefined,
               });
             }
           },
@@ -229,8 +241,8 @@ export class ViewContractService {
     return { status, missingTriggers };
   }
 
-  // The upsert of the contract locks its row first, so two saves of the same
-  // view cannot both miss the open task.
+  // The contract row is locked by now, so two saves of the same view cannot
+  // both miss the open task.
   private async createOrReuseMissingTriggersTask({
     transactionScope,
     view,
