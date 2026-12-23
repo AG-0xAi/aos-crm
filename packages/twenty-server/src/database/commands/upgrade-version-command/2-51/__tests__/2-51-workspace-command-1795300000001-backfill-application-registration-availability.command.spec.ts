@@ -1,3 +1,4 @@
+import { AddApplicationRegistrationAvailabilityFastInstanceCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-instance-command-fast-1795300000000-add-application-registration-availability';
 import { type WorkspaceIteratorService } from 'src/database/commands/command-runners/workspace-iterator.service';
 import {
   BACKFILL_AVAILABILITY_MARKER_KEY,
@@ -41,6 +42,14 @@ const setup = ({
   rows?: AvailabilityBackfillRow[];
 }) => {
   const query = jest.fn(async (sql: string, params?: unknown[]) => {
+    if (sql.startsWith('DELETE FROM "core"."keyValuePair"')) {
+      markerExists = params?.[0] !== BACKFILL_AVAILABILITY_MARKER_KEY;
+    }
+
+    if (sql.startsWith('INSERT INTO "core"."keyValuePair"')) {
+      markerExists = true;
+    }
+
     if (sql.startsWith('SELECT 1')) {
       return markerExists ? [{ '?column?': 1 }] : [];
     }
@@ -216,5 +225,22 @@ describe('BackfillApplicationRegistrationAvailabilityCommand', () => {
     await run(command, { dryRun: true });
 
     expect(query).not.toHaveBeenCalled();
+  });
+
+  it('runs the backfill again after a down and an up', async () => {
+    const { command, query } = setup({ markerExists: false });
+    const instanceCommand =
+      new AddApplicationRegistrationAvailabilityFastInstanceCommand();
+
+    await run(command);
+    await run(command);
+
+    expect(accessInsertsOf(query)).toHaveLength(1);
+
+    await instanceCommand.down({ query } as never);
+    await instanceCommand.up({ query } as never);
+    await run(command);
+
+    expect(accessInsertsOf(query)).toHaveLength(2);
   });
 });

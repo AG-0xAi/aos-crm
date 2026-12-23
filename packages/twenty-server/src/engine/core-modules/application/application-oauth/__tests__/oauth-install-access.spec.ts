@@ -13,18 +13,37 @@ const CODE_VERIFIER = 'verifier';
 const CLIENT_ID = 'client-id';
 const REDIRECT_URI = 'http://127.0.0.1:8123/callback';
 
-const registration = {
+const baseRegistration = {
   id: REGISTRATION_ID,
   universalIdentifier: 'app-uid',
   name: 'Tarball app',
-  sourceType: ApplicationRegistrationSourceType.TARBALL,
+  latestAvailableVersion: '3.0.0',
   isListed: false,
   oAuthClientSecretHash: null,
   oAuthScopes: ['api'],
 };
 
-const buildExchange = (workspaceId: string) => {
-  const withLock = jest.fn().mockResolvedValue(true);
+const buildExchange = (
+  workspaceId: string,
+  {
+    sourceType = ApplicationRegistrationSourceType.TARBALL,
+    accessLookupError,
+    installError,
+  }: {
+    sourceType?: ApplicationRegistrationSourceType;
+    accessLookupError?: Error;
+    installError?: Error;
+  } = {},
+) => {
+  const registration = { ...baseRegistration, sourceType };
+  const withLock =
+    installError === undefined
+      ? jest.fn().mockResolvedValue(true)
+      : jest.fn().mockRejectedValue(installError);
+  const generateApplicationTokenPair = jest.fn().mockResolvedValue({
+    applicationAccessToken: { token: 'access' },
+    applicationRefreshToken: { token: 'refresh' },
+  });
   const applicationService = { create: jest.fn() };
   const applicationRepository = { findOne: jest.fn().mockResolvedValue(null) };
 
@@ -33,11 +52,14 @@ const buildExchange = (workspaceId: string) => {
     {} as never,
     { findByUniversalIdentifier: jest.fn().mockResolvedValue(null) } as never,
     {
-      findGrantedRegistrationIds: jest
-        .fn()
-        .mockResolvedValue(
-          new Set(workspaceId === WORKSPACE_A ? [REGISTRATION_ID] : []),
-        ),
+      findGrantedRegistrationIds:
+        accessLookupError === undefined
+          ? jest
+              .fn()
+              .mockResolvedValue(
+                new Set(workspaceId === WORKSPACE_A ? [REGISTRATION_ID] : []),
+              )
+          : jest.fn().mockRejectedValue(accessLookupError),
       findAvailabilityByRegistrationIds: jest
         .fn()
         .mockResolvedValue(
@@ -85,12 +107,7 @@ const buildExchange = (workspaceId: string) => {
     applicationRepository as never,
     {} as never,
     { findOne: jest.fn().mockResolvedValue({ id: 'uw-id' }) } as never,
-    {
-      generateApplicationTokenPair: jest.fn().mockResolvedValue({
-        applicationAccessToken: { token: 'access' },
-        applicationRefreshToken: { token: 'refresh' },
-      }),
-    } as never,
+    { generateApplicationTokenPair } as never,
     { recordAuthorization: jest.fn() } as never,
     { findOneByClientId: jest.fn().mockResolvedValue(registration) } as never,
     applicationService as never,
@@ -100,6 +117,7 @@ const buildExchange = (workspaceId: string) => {
 
   return {
     withLock,
+    generateApplicationTokenPair,
     applicationService,
     exchange: () =>
       oauth.exchangeAuthorizationCode({
@@ -133,5 +151,55 @@ describe('OAuth authorization-code exchange and the install access rule', () => 
 
     expect(withLock).toHaveBeenCalledTimes(1);
     expect(result).toMatchObject({ access_token: 'access' });
+  });
+
+  it.each([
+    ['the access lookup fails', { accessLookupError: new Error('db down') }],
+    ['the install fails', { installError: new Error('package not found') }],
+  ])(
+    'fails closed with no row and no token when %s',
+    async (_title, failure) => {
+      const { exchange, applicationService, generateApplicationTokenPair } =
+        buildExchange(WORKSPACE_A, failure);
+
+      const result = await exchange();
+
+      expect(result).toMatchObject({ error: 'access_denied' });
+      expect(applicationService.create).not.toHaveBeenCalled();
+      expect(generateApplicationTokenPair).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ApplicationRegistrationSourceType.LOCAL,
+    ApplicationRegistrationSourceType.TARBALL,
+    ApplicationRegistrationSourceType.NPM,
+  ])(
+    'creates the fallback row of a %s registration without a version',
+    async (sourceType) => {
+      const { exchange, applicationService } = buildExchange(WORKSPACE_A, {
+        sourceType,
+      });
+
+      applicationService.create.mockResolvedValue({ id: 'application-id' });
+
+      expect(await exchange()).toMatchObject({ access_token: 'access' });
+      expect(applicationService.create).toHaveBeenCalledWith(
+        expect.objectContaining({ sourceType, version: null }),
+      );
+    },
+  );
+
+  it('keeps the versioned fallback row of an OAUTH_ONLY registration', async () => {
+    const { exchange, applicationService } = buildExchange(WORKSPACE_B, {
+      sourceType: ApplicationRegistrationSourceType.OAUTH_ONLY,
+    });
+
+    applicationService.create.mockResolvedValue({ id: 'application-id' });
+
+    expect(await exchange()).toMatchObject({ access_token: 'access' });
+    expect(applicationService.create).toHaveBeenCalledWith(
+      expect.objectContaining({ version: '3.0.0' }),
+    );
   });
 });

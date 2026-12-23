@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 
+import { isDefined } from 'twenty-shared/utils';
 import { Repository } from 'typeorm';
 
 import { ApplicationRegistrationAccessEntity } from 'src/engine/core-modules/application/application-registration/application-registration-access.entity';
@@ -13,6 +14,7 @@ import {
 import { type ApplicationRegistrationAccessDTO } from 'src/engine/core-modules/application/application-registration/dtos/application-registration-access.dto';
 import { type ApplicationRegistrationGrantDTO } from 'src/engine/core-modules/application/application-registration/dtos/application-registration-grant.dto';
 import { ApplicationRegistrationAvailability } from 'src/engine/core-modules/application/application-registration/enums/application-registration-availability.enum';
+import { ApplicationRegistrationSourceType } from 'src/engine/core-modules/application/application-registration/enums/application-registration-source-type.enum';
 import { WorkspaceEntity } from 'src/engine/core-modules/workspace/workspace.entity';
 
 @Injectable()
@@ -41,7 +43,28 @@ export class ApplicationRegistrationGrantService {
     availability: ApplicationRegistrationAvailability;
     updatedByUserId: string | null;
   }): Promise<ApplicationRegistrationAccessDTO> {
-    await this.assertRegistrationExists(applicationRegistrationId);
+    const registration = await this.applicationRegistrationRepository.findOne({
+      select: ['id', 'sourceType'],
+      where: { id: applicationRegistrationId },
+    });
+
+    if (registration === null) {
+      throw new ApplicationRegistrationException(
+        `Application registration with id ${applicationRegistrationId} not found`,
+        ApplicationRegistrationExceptionCode.APPLICATION_REGISTRATION_NOT_FOUND,
+      );
+    }
+
+    if (
+      registration.sourceType ===
+        ApplicationRegistrationSourceType.OAUTH_ONLY &&
+      availability !== ApplicationRegistrationAvailability.ALL
+    ) {
+      throw new ApplicationRegistrationException(
+        `Availability ${availability} has no effect on an OAuth-only registration: it installs no code and any user can authorize it`,
+        ApplicationRegistrationExceptionCode.INVALID_INPUT,
+      );
+    }
 
     await this.accessRepository.upsert(
       { applicationRegistrationId, availability, updatedByUserId },
@@ -149,15 +172,18 @@ export class ApplicationRegistrationGrantService {
       order: { createdAt: 'ASC' },
     });
 
-    return grants.map((grant) => ({
-      id: grant.id,
-      applicationRegistrationId: grant.applicationRegistrationId,
-      workspaceId: grant.workspaceId,
-      workspaceName: grant.workspace.displayName ?? null,
-      workspaceSubdomain: grant.workspace.subdomain,
-      grantedByUserId: grant.grantedByUserId,
-      createdAt: grant.createdAt,
-    }));
+    // The relation is null for a soft-deleted workspace: its grant row outlives it
+    return grants
+      .filter((grant) => isDefined(grant.workspace))
+      .map((grant) => ({
+        id: grant.id,
+        applicationRegistrationId: grant.applicationRegistrationId,
+        workspaceId: grant.workspaceId,
+        workspaceName: grant.workspace.displayName ?? null,
+        workspaceSubdomain: grant.workspace.subdomain,
+        grantedByUserId: grant.grantedByUserId,
+        createdAt: grant.createdAt,
+      }));
   }
 
   private async assertRegistrationExists(

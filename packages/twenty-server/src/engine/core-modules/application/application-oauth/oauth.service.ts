@@ -16,6 +16,7 @@ import { ApplicationAuthorizationService } from 'src/engine/core-modules/applica
 import { ApplicationInstallService } from 'src/engine/core-modules/application/application-install/application-install.service';
 import { ApplicationRegistrationEntity } from 'src/engine/core-modules/application/application-registration/application-registration.entity';
 import { ApplicationRegistrationService } from 'src/engine/core-modules/application/application-registration/application-registration.service';
+import { ApplicationRegistrationSourceType } from 'src/engine/core-modules/application/application-registration/enums/application-registration-source-type.enum';
 import { ApplicationEntity } from 'src/engine/core-modules/application/application.entity';
 import {
   ApplicationException,
@@ -789,6 +790,10 @@ export class OAuthService {
       return existingApplication;
     }
 
+    const isOAuthOnly =
+      applicationRegistration.sourceType ===
+      ApplicationRegistrationSourceType.OAUTH_ONLY;
+
     try {
       await this.applicationInstallService.installApplication({
         appRegistrationId: applicationRegistration.id,
@@ -812,11 +817,16 @@ export class OAuthService {
         `Install succeeded but application not found in workspace, falling back to bare creation`,
       );
     } catch (error) {
-      if (
-        error instanceof ApplicationException &&
-        error.code === ApplicationExceptionCode.FORBIDDEN
-      ) {
-        throw error;
+      if (!isOAuthOnly) {
+        this.logger.warn(
+          `Auto-install failed for ${applicationRegistration.name}, refusing the code exchange`,
+          error,
+        );
+
+        throw new ApplicationException(
+          `Application registration ${applicationRegistration.id} could not be installed in workspace ${workspaceId}`,
+          ApplicationExceptionCode.FORBIDDEN,
+        );
       }
 
       this.logger.warn(
@@ -829,7 +839,10 @@ export class OAuthService {
       universalIdentifier: applicationRegistration.universalIdentifier,
       name: applicationRegistration.name,
       description: `OAuth application registered as "${applicationRegistration.name}"`,
-      version: applicationRegistration.latestAvailableVersion ?? '1.0.0',
+      // A version means "installed" to the access rule, and only OAUTH_ONLY has nothing to install
+      version: isOAuthOnly
+        ? (applicationRegistration.latestAvailableVersion ?? '1.0.0')
+        : null,
       sourcePath: 'oauth-install',
       sourceType: applicationRegistration.sourceType,
       applicationRegistrationId: applicationRegistration.id,

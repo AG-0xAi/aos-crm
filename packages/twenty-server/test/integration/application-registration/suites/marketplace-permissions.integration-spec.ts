@@ -1,8 +1,9 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 import gql from 'graphql-tag';
 import request from 'supertest';
 import { getNonServerAdminAccessToken } from 'test/integration/graphql/suites/admin-panel/utils/make-admin-panel-api-request-as-non-server-admin.util';
+import { authorizeApp } from 'test/integration/graphql/suites/user-session/utils/authorize-app.util';
 import { registerTarballApp } from 'test/integration/application-registration/utils/register-tarball-app.util';
 import { uninstallApplication } from 'test/integration/metadata/suites/application/utils/uninstall-application.util';
 import { deleteApplicationRegistration } from 'test/integration/metadata/suites/application-registration/utils/delete-application-registration.util';
@@ -10,8 +11,10 @@ import { findOneRoleByLabel } from 'test/integration/metadata/suites/role/utils/
 import { updateWorkspaceMemberRole } from 'test/integration/metadata/suites/role/utils/update-workspace-member-role.util';
 import { makeMetadataApiRequest } from 'test/integration/metadata/suites/utils/make-metadata-api-request.util';
 import { makeAdminPanelApiRequest } from 'test/integration/twenty-config/utils/make-admin-panel-api-request.util';
+import { getAppProviderByClassName } from 'test/integration/utils/get-app-provider-by-class-name.util';
 import { generateYCombinatorAdminAccessToken } from 'test/integration/utils/generate-ycombinator-admin-access-token.util';
 
+import { type ApplicationRegistrationLookupService } from 'src/engine/core-modules/application/application-registration/application-registration-lookup/application-registration-lookup.service';
 import { ApplicationRegistrationAvailability } from 'src/engine/core-modules/application/application-registration/enums/application-registration-availability.enum';
 import {
   SEED_APPLE_WORKSPACE_ID,
@@ -25,7 +28,8 @@ import { WORKSPACE_MEMBER_DATA_SEED_IDS } from 'src/engine/workspace-manager/dev
 // A is Apple and workspace B is YCombinator. The suite enters only through
 // public endpoints: the admin and metadata GraphQL APIs, the tarball upload
 // flow that registers an app, and the MCP endpoint. It never touches the
-// database and never mocks the visibility rule.
+// database and never mocks the visibility rule. One OAuth test makes the
+// access lookup itself fail, which no public endpoint can cause.
 const FINANZAS_UNIVERSAL_IDENTIFIER = 'e591c455-b58d-471b-9b56-99d444b33c0c';
 const NOT_FOUND_PATTERN = /not found/i;
 
@@ -126,6 +130,77 @@ const publicDetailQuery = gql`
     }
   }
 `;
+
+const createRegistrationMutation = gql`
+  mutation CreateRegistration($input: CreateApplicationRegistrationInput!) {
+    createApplicationRegistration(input: $input) {
+      clientSecret
+      applicationRegistration {
+        id
+        oAuthClientId
+      }
+    }
+  }
+`;
+
+const registrationByClientIdQuery = gql`
+  query RegistrationByClientId($clientId: String!) {
+    findApplicationRegistrationByClientId(clientId: $clientId) {
+      id
+    }
+  }
+`;
+
+const applicationsQuery = gql`
+  query Applications {
+    findManyApplications {
+      universalIdentifier
+      version
+    }
+  }
+`;
+
+const OAUTH_REDIRECT_URI = 'http://127.0.0.1:8123/callback';
+
+const exchangeOAuthCode = async ({
+  clientId,
+  clientSecret,
+  token,
+}: {
+  clientId: string;
+  clientSecret?: string;
+  token: string;
+}): Promise<{ status: number; body: Record<string, unknown> }> => {
+  const codeVerifier = randomBytes(32).toString('base64url');
+
+  const { data, errors } = await authorizeApp({
+    input: {
+      clientId,
+      redirectUrl: OAUTH_REDIRECT_URI,
+      codeChallenge: createHash('sha256')
+        .update(codeVerifier)
+        .digest('base64url'),
+    },
+    token,
+  });
+
+  expect(errors).toBeUndefined();
+
+  const code = new URL(data.authorizeApp.redirectUrl).searchParams.get('code');
+
+  const response = await request(`http://localhost:${APP_PORT}`)
+    .post('/oauth/token')
+    .send({
+      grant_type: 'authorization_code',
+      code,
+      client_id: clientId,
+      client_secret: clientSecret,
+      code_verifier: codeVerifier,
+      redirect_uri: OAUTH_REDIRECT_URI,
+    });
+
+  return { status: response.status, body: response.body };
+};
 
 const installMutations = {
   installApplication: gql`
@@ -230,6 +305,67 @@ describe('marketplace permissions per workspace (CRM-065)', () => {
     registered.push(app);
 
     return app;
+  };
+
+  // Starts as LOCAL and owned by A, like an app under development
+  const registerDevelopmentApp = async () => {
+    const universalIdentifier = randomUUID();
+    const response = await makeMetadataApiRequest(
+      {
+        query: createRegistrationMutation,
+        variables: {
+          input: { name: 'CRM-065 dev app', universalIdentifier },
+        },
+      },
+      tokenA,
+    );
+
+    expect(response.body.errors).toBeUndefined();
+
+    const { clientSecret, applicationRegistration } =
+      response.body.data.createApplicationRegistration;
+
+    registered.push({ id: applicationRegistration.id, universalIdentifier });
+
+    return {
+      id: applicationRegistration.id as string,
+      universalIdentifier,
+      clientId: applicationRegistration.oAuthClientId as string,
+      clientSecret: clientSecret as string,
+    };
+  };
+
+  const applicationRowsOf = async (
+    universalIdentifier: string,
+    token: string,
+  ): Promise<{ version: string | null }[]> => {
+    const response = await makeMetadataApiRequest(
+      { query: applicationsQuery },
+      token,
+    );
+
+    expect(response.body.errors).toBeUndefined();
+
+    return response.body.data.findManyApplications
+      .filter(
+        (row: { universalIdentifier: string }) =>
+          row.universalIdentifier === universalIdentifier,
+      )
+      .map(({ version }: { version: string | null }) => ({ version }));
+  };
+
+  const expectEveryInstallPathRefused = async (
+    universalIdentifier: string,
+    token: string,
+  ) => {
+    for (const mutation of Object.values(installMutations)) {
+      const response = await makeMetadataApiRequest(
+        { query: mutation, variables: { universalIdentifier } },
+        token,
+      );
+
+      expectRefusedAsNotFound(response.body.errors);
+    }
   };
 
   let finanzas: { id: string; universalIdentifier: string } | undefined;
@@ -604,6 +740,126 @@ describe('marketplace permissions per workspace (CRM-065)', () => {
         success: false,
         status: 'unknown_template',
       });
+    });
+  });
+
+  describe('R2.2 the OAuth code exchange never opens an app to a workspace', () => {
+    it('does not count a dev app authorized from B as installed once it becomes a NONE tarball', async () => {
+      const { universalIdentifier, clientId, clientSecret } =
+        await registerDevelopmentApp();
+
+      for (const token of [tokenA, tokenB]) {
+        const exchange = await exchangeOAuthCode({
+          clientId,
+          clientSecret,
+          token,
+        });
+
+        expect(exchange.body.access_token).toEqual(expect.any(String));
+        expect(await applicationRowsOf(universalIdentifier, token)).toEqual([
+          { version: null },
+        ]);
+      }
+
+      await registerTarballApp({ universalIdentifier });
+
+      expect(await catalogIds(tokenB)).not.toContain(universalIdentifier);
+      await expectEveryInstallPathRefused(universalIdentifier, tokenB);
+    });
+
+    it('issues no token and creates no row when the access lookup fails, then follows the rule again', async () => {
+      const { id, universalIdentifier, clientId, clientSecret } =
+        await registerDevelopmentApp();
+
+      await registerTarballApp({ universalIdentifier });
+      await setAvailability(id, ApplicationRegistrationAvailability.GRANTED);
+      await grant(id, SEED_APPLE_WORKSPACE_ID);
+
+      const lookupFailure = jest
+        .spyOn(
+          getAppProviderByClassName<ApplicationRegistrationLookupService>(
+            'ApplicationRegistrationLookupService',
+          ),
+          'findGrantedRegistrationIds',
+        )
+        .mockRejectedValue(new Error('access lookup down'));
+
+      try {
+        for (const token of [tokenA, tokenB]) {
+          const refused = await exchangeOAuthCode({
+            clientId,
+            clientSecret,
+            token,
+          });
+
+          expect(refused.status).toBe(400);
+          expect(refused.body.error).toBe('access_denied');
+          expect(refused.body.access_token).toBeUndefined();
+        }
+
+        expect(lookupFailure).toHaveBeenCalledTimes(2);
+      } finally {
+        lookupFailure.mockRestore();
+      }
+
+      for (const token of [tokenA, tokenB]) {
+        expect(await applicationRowsOf(universalIdentifier, token)).toEqual([]);
+      }
+
+      await expectEveryInstallPathRefused(universalIdentifier, tokenB);
+
+      const fromB = await exchangeOAuthCode({
+        clientId,
+        clientSecret,
+        token: tokenB,
+      });
+
+      expect(fromB.body.error).toBe('access_denied');
+      expect(await applicationRowsOf(universalIdentifier, tokenB)).toEqual([]);
+
+      const fromA = await exchangeOAuthCode({
+        clientId,
+        clientSecret,
+        token: tokenA,
+      });
+
+      expect(fromA.body.access_token).toEqual(expect.any(String));
+      expect(await applicationRowsOf(universalIdentifier, tokenA)).toEqual([
+        { version: '1.0.0' },
+      ]);
+    });
+
+    it('rejects NONE and GRANTED on an OAUTH_ONLY registration, whose exchange keeps working', async () => {
+      const registration = await request(`http://localhost:${APP_PORT}`)
+        .post('/oauth/register')
+        .send({
+          client_name: 'CRM-065 OAuth-only client',
+          redirect_uris: [OAUTH_REDIRECT_URI],
+        })
+        .expect(201);
+      const clientId = registration.body.client_id;
+
+      const exchange = await exchangeOAuthCode({ clientId, token: tokenB });
+
+      expect(exchange.body.access_token).toEqual(expect.any(String));
+
+      const found = await makeMetadataApiRequest(
+        { query: registrationByClientIdQuery, variables: { clientId } },
+        tokenB,
+      );
+      const { id } = found.body.data.findApplicationRegistrationByClientId;
+
+      for (const availability of [
+        ApplicationRegistrationAvailability.NONE,
+        ApplicationRegistrationAvailability.GRANTED,
+      ]) {
+        const response = await admin({
+          query: setAvailabilityMutation,
+          variables: { applicationRegistrationId: id, availability },
+        });
+
+        expect(JSON.stringify(response.body.errors)).toMatch(/OAuth-only/);
+      }
     });
   });
 });

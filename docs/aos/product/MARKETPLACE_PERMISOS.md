@@ -38,10 +38,14 @@ La regla vive dentro del servicio de instalación (`ApplicationInstallService.in
 instalación en cola (se vuelve a comprobar cuando el trabajo corre, así que una revocación entre encolar y
 ejecutar la detiene), `install_template` y el intercambio de código OAuth. Un miembro de otro espacio que
 autoriza el `clientId` de una app que no tiene habilitada recibe `access_denied` y no queda nada instalado,
-ni siquiera una aplicación a medias. Solo los caminos del operador del servidor saltan la regla, con la
+ni siquiera una aplicación a medias. Pasa lo mismo si la instalación o la comprobación de acceso fallan por
+cualquier otro motivo: `access_denied`, sin token y sin fila con versión; el motivo real queda en el log del
+servidor. Solo los caminos del operador del servidor saltan la regla, con la
 bandera explícita `bypassAccessCheck`: el comando `application:install` y la preinstalación de apps
 (`isPreInstalled`, incluido el backfill). Las apps LOCAL (watcher de desarrollo) y los registros OAUTH_ONLY
-no instalan código y quedan como en el original. Una plantilla cuya fila de aplicación no tiene versión
+no instalan código. En una LOCAL el intercambio OAuth funciona desde cualquier espacio, pero crea la fila de
+aplicación **sin versión**, así que no cuenta como instalada si la app pasa después a TARBALL y queda en
+`NONE`. Solo un registro OAUTH_ONLY recibe una fila con versión, como en el original. Una plantilla cuya fila de aplicación no tiene versión
 no cuenta como instalada.
 
 ## 2. Valores iniciales
@@ -71,7 +75,8 @@ WHERE kv."key" = 'betty.backfill-application-registration-availability'
 
 Se usa un comando de espacio y no solo uno de instancia porque la beta ya pasó el bloque de comandos de
 espacio de la 2.51: un comando de instancia nuevo de esa versión se saltaría. El de instancia existe
-también, para instalaciones nuevas, y hace lo mismo con `IF NOT EXISTS`.
+también, para instalaciones nuevas, y hace lo mismo con `IF NOT EXISTS`. Su `down()` borra las tablas y también
+la fila marcadora, así que un `down` seguido de un `up` vuelve a ejecutar los valores iniciales.
 
 ### Despliegue
 
@@ -89,11 +94,11 @@ nada. Las operaciones están en el endpoint `/admin-panel`:
 
 | Operación | Qué hace |
 | --- | --- |
-| `setApplicationRegistrationAvailability(applicationRegistrationId, availability)` | Cambia la disponibilidad a `ALL`, `GRANTED` o `NONE`. |
+| `setApplicationRegistrationAvailability(applicationRegistrationId, availability)` | Cambia la disponibilidad a `ALL`, `GRANTED` o `NONE`. En un registro OAUTH_ONLY rechaza `GRANTED` y `NONE` con un error de entrada: no instala código y cualquier usuario puede autorizarlo, así que no tendrían efecto. |
 | `findApplicationRegistrationAvailability(applicationRegistrationId)` | Lee la disponibilidad (`ALL` si está listada y `NONE` si no, cuando no hay fila). |
 | `grantApplicationRegistrationToWorkspace(applicationRegistrationId, workspaceId)` | Habilita un espacio. Idempotente. Devuelve nombre y subdominio del espacio. |
 | `revokeApplicationRegistrationFromWorkspace(applicationRegistrationId, workspaceId)` | Quita la habilitación. Idempotente. |
-| `findApplicationRegistrationGrants(applicationRegistrationId)` | Lista las habilitaciones de la app con nombre y subdominio de cada espacio. |
+| `findApplicationRegistrationGrants(applicationRegistrationId)` | Lista las habilitaciones de la app con nombre y subdominio de cada espacio. Omite los espacios borrados. |
 
 Dar una habilitación no cambia la disponibilidad: una habilitación sobre una app `NONE` o `ALL` queda
 guardada pero no hace nada. Para que cuente, la app tiene que estar en `GRANTED`.
