@@ -21,16 +21,31 @@ export const validateEffectiveFlatViewUpdateOrThrow = ({
   toFlatView: FlatView;
   flatFieldMetadataMaps: FlatEntityMaps<FlatFieldMetadata>;
 }) => {
+  // A deleted field can linger in a standard view's overrides; treat it as unset
+  // so the view can still be repaired instead of failing to resolve
+  const existingFieldIdOrNull = (fieldMetadataId?: string | null) =>
+    isDefined(fieldMetadataId) &&
+    isDefined(flatFieldMetadataMaps.universalIdentifierById[fieldMetadataId])
+      ? fieldMetadataId
+      : null;
+
   const toUniversal = (flatView: FlatView) => ({
     ...flatView,
     ...resolveEntityRelationUniversalIdentifiers({
       metadataName: 'view',
       foreignKeyValues: {
-        kanbanAggregateOperationFieldMetadataId:
+        kanbanAggregateOperationFieldMetadataId: existingFieldIdOrNull(
           flatView.kanbanAggregateOperationFieldMetadataId,
-        calendarFieldMetadataId: flatView.calendarFieldMetadataId,
-        calendarEndFieldMetadataId: flatView.calendarEndFieldMetadataId,
-        mainGroupByFieldMetadataId: flatView.mainGroupByFieldMetadataId,
+        ),
+        calendarFieldMetadataId: existingFieldIdOrNull(
+          flatView.calendarFieldMetadataId,
+        ),
+        calendarEndFieldMetadataId: existingFieldIdOrNull(
+          flatView.calendarEndFieldMetadataId,
+        ),
+        mainGroupByFieldMetadataId: existingFieldIdOrNull(
+          flatView.mainGroupByFieldMetadataId,
+        ),
       },
       flatEntityMaps: { flatFieldMetadataMaps },
     }),
