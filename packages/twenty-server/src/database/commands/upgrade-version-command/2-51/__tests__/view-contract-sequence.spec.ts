@@ -17,7 +17,12 @@ const buildReader = () => {
       {} as never,
     ),
     new AddViewContractTableCommand({} as never, {} as never),
-    new BackfillViewContractsCommand({} as never, {} as never, {} as never),
+    new BackfillViewContractsCommand(
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    ),
   ].map((instance) => ({ instance, metatype: instance.constructor }));
 
   const registry = new UpgradeCommandRegistryService({
