@@ -110,10 +110,11 @@ Ask which views depend on an event with `list_views_by_event` and `{ "eventName"
 
 The 2.51 upgrade creates the table and then, once per workspace, gives every hand-made team view an `INCOMPLETE` contract and creates a task: «Esta vista no tiene contrato: decláralo o se archivará», followed by the view name. The owner is the creator if still a member, otherwise the first admin. With no admin, the contract has no owner and the task no assignee.
 
-A hand-made team view is one that is not exempt, belongs to the workspace's own custom application and is not shown by any page layout widget. So these get neither a contract nor a task:
+A hand-made team view is one that is not exempt, belongs to the workspace's own custom application, is not shown by any page layout widget and is not the initial "All ..." view the server adds to each object. So these get neither a contract nor a task:
 
 - views of installed apps;
-- views behind widgets, in dashboards or record pages. A hand-made view that a widget also shows counts as a widget view.
+- views behind widgets, in dashboards or record pages. A hand-made view that a widget also shows counts as a widget view;
+- the initial "All ..." view of each object, even if someone edited it later.
 
 They still appear in `list_view_contracts`, with status `NONE`, and the AI tools ask for a contract when someone edits them.
 

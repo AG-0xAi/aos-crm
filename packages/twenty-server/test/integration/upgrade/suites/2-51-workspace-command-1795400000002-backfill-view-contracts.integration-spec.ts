@@ -50,6 +50,7 @@ import { WORKSPACE_MEMBER_DATA_SEED_IDS } from 'src/engine/workspace-manager/dev
 const PREFIX = `Backfill ${randomUUID().slice(0, 8)}`;
 const APP_ID = randomUUID();
 const APP_VIEW_NAME = `${PREFIX} of an installed app`;
+const INITIAL_VIEW_NAME = 'All Companies';
 const TASK_TITLE_PREFIX =
   'Esta vista no tiene contrato: decláralo o se archivará';
 const TASK_FILTER = { title: { like: `${TASK_TITLE_PREFIX}%` } };
@@ -157,6 +158,7 @@ describe('2-51 view contract steps (integration)', () => {
   let exemptViewIds: string[];
   let appViewId: string;
   let widgetViewId: string;
+  let initialViewId: string;
   let dashboardId: string;
   let handMadeViews: { id: string; name: string; owner: string }[];
   const createdViewIds: string[] = [];
@@ -323,7 +325,7 @@ describe('2-51 view contract steps (integration)', () => {
       ]);
     }
 
-    for (const viewId of [appViewId, widgetViewId]) {
+    for (const viewId of [appViewId, widgetViewId, initialViewId]) {
       expect(listedViews).toContainEqual(
         expect.objectContaining({ viewId, contractStatus: null }),
       );
@@ -334,7 +336,11 @@ describe('2-51 view contract steps (integration)', () => {
       listedViews.filter(({ contractStatus }) => contractStatus !== null)
         .length,
     );
-    for (const excludedName of [APP_VIEW_NAME, `${PREFIX} of a widget`]) {
+    for (const excludedName of [
+      APP_VIEW_NAME,
+      `${PREFIX} of a widget`,
+      INITIAL_VIEW_NAME,
+    ]) {
       expect(tasks.filter(({ title }) => title.includes(excludedName))).toEqual(
         [],
       );
@@ -431,6 +437,13 @@ describe('2-51 view contract steps (integration)', () => {
     });
     dashboardId = await showViewInDashboard(widgetViewId);
     appViewId = await installAppWithTeamView();
+
+    const initialView = (await listViews()).find(
+      ({ viewName }) => viewName === INITIAL_VIEW_NAME,
+    );
+
+    jestExpectToBeDefined(initialView);
+    initialViewId = initialView.viewId;
   }, 120000);
 
   beforeEach(resetContracts);
@@ -501,7 +514,7 @@ describe('2-51 view contract steps (integration)', () => {
     expect(await canReadContracts()).toBe(false);
   });
 
-  it('R4.1: gives each hand-made team view one INCOMPLETE contract and one task, leaves out app and widget views, and adds nothing the second time', async () => {
+  it('R4.1: gives each hand-made team view one INCOMPLETE contract and one task, leaves out app, widget and initial views, and adds nothing the second time', async () => {
     const ycombinatorToken = await generateYCombinatorAdminAccessToken();
     const viewsBefore = await listViews();
     const ycombinatorViewsBefore = await listViews(ycombinatorToken);

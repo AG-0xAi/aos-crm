@@ -4,10 +4,19 @@ import { type FlatPageLayoutWidgetMaps } from 'src/engine/metadata-modules/flat-
 import { type FlatViewMaps } from 'src/engine/metadata-modules/flat-view/types/flat-view-maps.type';
 import { type FlatView } from 'src/engine/metadata-modules/flat-view/types/flat-view.type';
 import { findTeamFlatViews } from 'src/engine/metadata-modules/view/utils/find-team-flat-views.util';
+import { getInitialObjectViewUniversalIdentifier } from 'src/engine/metadata-modules/view/utils/get-initial-object-view-universal-identifier.util';
 import { isViewContractExempt } from 'src/engine/metadata-modules/view/utils/is-view-contract-exempt.util';
 
-// Views of installed apps and views shown by a widget are team views too, but
-// nobody in the workspace made them by hand.
+// The initial "All ..." view the server adds to each object belongs to the
+// custom application and is not flagged as a system side effect, so only its
+// deterministic identifier tells it apart from a view made by hand.
+const isInitialObjectView = (view: FlatView): boolean =>
+  view.universalIdentifier ===
+  getInitialObjectViewUniversalIdentifier({
+    viewApplicationUniversalIdentifier: view.applicationUniversalIdentifier,
+    objectUniversalIdentifier: view.objectMetadataUniversalIdentifier,
+  });
+
 export const findHandMadeTeamFlatViews = ({
   flatViewMaps,
   flatPageLayoutWidgetMaps,
@@ -30,6 +39,7 @@ export const findHandMadeTeamFlatViews = ({
     (view) =>
       !isViewContractExempt(view) &&
       view.applicationId === workspaceCustomApplicationId &&
-      !widgetViewIds.has(view.id),
+      !widgetViewIds.has(view.id) &&
+      !isInitialObjectView(view),
   );
 };

@@ -4,8 +4,12 @@ import { ViewVisibility } from 'twenty-shared/types';
 import { findHandMadeTeamFlatViews } from 'src/database/commands/upgrade-version-command/2-51/utils/find-hand-made-team-flat-views.util';
 import { type FlatPageLayoutWidgetMaps } from 'src/engine/metadata-modules/flat-page-layout-widget/types/flat-page-layout-widget-maps.type';
 import { type FlatViewMaps } from 'src/engine/metadata-modules/flat-view/types/flat-view-maps.type';
+import { getInitialObjectViewUniversalIdentifier } from 'src/engine/metadata-modules/view/utils/get-initial-object-view-universal-identifier.util';
 
 const CUSTOM_APPLICATION_ID = 'custom-application-id';
+const CUSTOM_APPLICATION_UNIVERSAL_IDENTIFIER =
+  '5f0c2a52-5d0e-4c55-9d0a-0f6a6c1c7a01';
+const OBJECT_UNIVERSAL_IDENTIFIER = '5f0c2a52-5d0e-4c55-9d0a-0f6a6c1c7a02';
 
 const find = ({
   view = {},
@@ -21,7 +25,10 @@ const find = ({
           id: 'view-id',
           visibility: ViewVisibility.WORKSPACE,
           applicationId: CUSTOM_APPLICATION_ID,
-          applicationUniversalIdentifier: 'custom',
+          universalIdentifier: 'view-universal-identifier',
+          objectMetadataUniversalIdentifier: OBJECT_UNIVERSAL_IDENTIFIER,
+          applicationUniversalIdentifier:
+            CUSTOM_APPLICATION_UNIVERSAL_IDENTIFIER,
           isSystemSideEffect: false,
           isActive: true,
           deletedAt: null,
@@ -69,6 +76,16 @@ describe('findHandMadeTeamFlatViews', () => {
     {
       title: 'a view the engine creates with an object',
       view: { isSystemSideEffect: true },
+    },
+    {
+      title: 'the initial view the server adds to an object',
+      view: {
+        universalIdentifier: getInitialObjectViewUniversalIdentifier({
+          viewApplicationUniversalIdentifier:
+            CUSTOM_APPLICATION_UNIVERSAL_IDENTIFIER,
+          objectUniversalIdentifier: OBJECT_UNIVERSAL_IDENTIFIER,
+        }),
+      },
     },
     {
       title: 'a view of an installed app',
