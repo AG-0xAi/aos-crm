@@ -291,15 +291,18 @@ describe('Event Logs (integration)', () => {
     it('should expose the registration, version, source and error code of application logs', async () => {
       const response = await makeEventLogsQuery({
         table: 'APPLICATION_LOG',
-        first: 10,
+        first: 1000,
       });
 
       expect(response.status).toBe(200);
       expect(response.body.errors).toBeUndefined();
 
       const errorRecord = response.body.data.eventLogs.records.find(
-        (record: { properties: { level: string } }) =>
-          record.properties.level === 'ERROR',
+        (record: {
+          properties: { level: string; applicationRegistrationId?: string };
+        }) =>
+          record.properties.level === 'ERROR' &&
+          record.properties.applicationRegistrationId === 'registration-1',
       );
 
       expect(errorRecord.properties).toMatchObject({
