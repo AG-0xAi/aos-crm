@@ -29,9 +29,10 @@ export class UpdateViewTool extends BaseTool<typeof updateViewInputSchema> {
     super();
   }
 
-  async execute(
-    args: ToolExecuteArgs<typeof updateViewInputSchema>,
-  ): Promise<ToolOutput> {
-    return this.upsertCompleteViewTool.execute(args);
+  async execute({
+    input,
+    context,
+  }: ToolExecuteArgs<typeof updateViewInputSchema>): Promise<ToolOutput> {
+    return this.upsertCompleteViewTool.execute({ input, context });
   }
 }
