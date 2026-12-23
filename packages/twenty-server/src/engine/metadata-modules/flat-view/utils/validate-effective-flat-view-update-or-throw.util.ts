@@ -21,8 +21,8 @@ export const validateEffectiveFlatViewUpdateOrThrow = ({
   toFlatView: FlatView;
   flatFieldMetadataMaps: FlatEntityMaps<FlatFieldMetadata>;
 }) => {
-  // A deleted field can linger in a standard view's overrides; treat it as unset
-  // so the view can still be repaired instead of failing to resolve
+  // A deleted field can linger in the existing view's overrides; treat it as
+  // unset here so a write that replaces it is validated instead of failing
   const existingFieldIdOrNull = (fieldMetadataId?: string | null) =>
     isDefined(fieldMetadataId) &&
     isDefined(flatFieldMetadataMaps.universalIdentifierById[fieldMetadataId])

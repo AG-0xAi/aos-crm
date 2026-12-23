@@ -35,7 +35,7 @@ Properties: `name`, `icon`, `type`, `visibility`, `mainGroupByFieldName`, `kanba
 
 An unknown property in the arguments is refused earlier, by the tool's input schema: the call fails with the schema message and no error code.
 
-Standard views (the seeded "All ..." ones) keep their original columns and store changes as overrides. Reads return, and writes are validated against, the resulting values. An override that points at a deleted field is treated as unset, so the view can still be fixed.
+Standard views (the seeded "All ..." ones) keep their original columns and store changes as overrides. Reads return, and writes are validated against, the resulting values. If an override points at a deleted field, a write that replaces that field (for example a new group-by) is accepted. A write that leaves the deleted field in the overrides still fails, as it did before, with the server's missing-field error.
 
 ## Example: regroup a kanban by `stage`
 
