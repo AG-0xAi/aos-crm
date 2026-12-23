@@ -22,6 +22,7 @@ import { CreateViewTool } from 'src/engine/metadata-modules/view/tools/create-vi
 import { DeleteViewTool } from 'src/engine/metadata-modules/view/tools/delete-view.tool';
 import { GetViewQueryParametersTool } from 'src/engine/metadata-modules/view/tools/get-view-query-parameters.tool';
 import { GetViewsTool } from 'src/engine/metadata-modules/view/tools/get-views.tool';
+import { ViewToolConfigurationService } from 'src/engine/metadata-modules/view/tools/services/view-tool-configuration.service';
 import { ViewToolAccessService } from 'src/engine/metadata-modules/view/tools/services/view-tool-access.service';
 import { ViewToolIdentifierService } from 'src/engine/metadata-modules/view/tools/services/view-tool-identifier.service';
 import { UpdateViewTool } from 'src/engine/metadata-modules/view/tools/update-view.tool';
@@ -33,6 +34,7 @@ describe('View tools', () => {
   let completeViewUpsertService: jest.Mocked<CompleteViewUpsertService>;
   let viewFieldService: jest.Mocked<ViewFieldService>;
   let viewQueryParamsService: jest.Mocked<ViewQueryParamsService>;
+  let viewToolConfigurationService: jest.Mocked<ViewToolConfigurationService>;
 
   const mockWorkspaceId = 'workspace-id';
   const mockUserWorkspaceId = 'user-workspace-id';
@@ -46,6 +48,12 @@ describe('View tools', () => {
   const mockStageFieldMetadataId = 'e3b6d4c2-9f5a-4cad-9e3f-4a5b6c7d8e9f';
 
   const mockFlatFieldMetadataMaps = {
+    universalIdentifierById: {
+      [mockCalendarFieldMetadataId]: 'field-universal-id',
+      [mockCalendarEndFieldMetadataId]: 'end-field-universal-id',
+      [mockNameFieldMetadataId]: 'name-field-universal-id',
+      [mockStageFieldMetadataId]: 'stage-field-universal-id',
+    },
     byUniversalIdentifier: {
       'field-universal-id': {
         id: mockCalendarFieldMetadataId,
@@ -118,6 +126,12 @@ describe('View tools', () => {
         ViewToolAccessService,
         ViewToolIdentifierService,
         {
+          provide: ViewToolConfigurationService,
+          useValue: {
+            getViewConfigurationOrThrow: jest.fn(),
+          },
+        },
+        {
           provide: ViewService,
           useValue: {
             findByWorkspaceId: jest.fn(),
@@ -182,6 +196,7 @@ describe('View tools', () => {
     completeViewUpsertService = module.get(CompleteViewUpsertService);
     viewFieldService = module.get(ViewFieldService);
     viewQueryParamsService = module.get(ViewQueryParamsService);
+    viewToolConfigurationService = module.get(ViewToolConfigurationService);
   });
 
   // Parses like the registry does, so schema defaults reach execute
@@ -592,7 +607,12 @@ describe('View tools', () => {
         };
 
         viewService.findById.mockResolvedValue(existingView as any);
-        viewService.updateOne.mockResolvedValue(updatedView as any);
+        completeViewUpsertService.upsertCompleteView.mockResolvedValue(
+          updatedView as any,
+        );
+        viewToolConfigurationService.getViewConfigurationOrThrow.mockResolvedValue(
+          updatedView as any,
+        );
 
         const tools = buildViewTools({
           workspaceId: mockWorkspaceId,
@@ -604,7 +624,14 @@ describe('View tools', () => {
           name: 'Updated Name',
         });
 
-        expect(viewService.updateOne).toHaveBeenCalled();
+        expect(
+          completeViewUpsertService.upsertCompleteView,
+        ).toHaveBeenCalledWith(
+          expect.objectContaining({
+            existingViewId: mockViewId,
+            name: 'Updated Name',
+          }),
+        );
         expect(result).toMatchObject({ name: 'Updated Name' });
       });
 
@@ -620,7 +647,12 @@ describe('View tools', () => {
         };
 
         viewService.findById.mockResolvedValue(existingView as any);
-        viewService.updateOne.mockResolvedValue(updatedView as any);
+        completeViewUpsertService.upsertCompleteView.mockResolvedValue(
+          updatedView as any,
+        );
+        viewToolConfigurationService.getViewConfigurationOrThrow.mockResolvedValue(
+          updatedView as any,
+        );
 
         const tools = buildViewTools({
           workspaceId: mockWorkspaceId,
@@ -692,7 +724,7 @@ describe('View tools', () => {
           userWorkspaceId: mockUserWorkspaceId,
         });
 
-        const { result } = await tools.upsert_complete_view.execute({
+        await tools.upsert_complete_view.execute({
           objectNameSingular: mockObjectNameSingular,
           name: 'Pipeline',
           type: ViewType.TABLE,
@@ -737,16 +769,11 @@ describe('View tools', () => {
             ],
           }),
         );
-        expect(result).toEqual({
-          id: 'new-view-id',
-          name: 'Pipeline',
-          objectMetadataId: mockObjectMetadataId,
-          type: ViewType.TABLE,
-          icon: 'IconTable',
-          visibility: ViewVisibility.WORKSPACE,
-          fieldCount: 2,
-          filterCount: 1,
-          sortCount: 1,
+        expect(
+          viewToolConfigurationService.getViewConfigurationOrThrow,
+        ).toHaveBeenCalledWith({
+          viewId: 'new-view-id',
+          workspaceId: mockWorkspaceId,
         });
       });
 

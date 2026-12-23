@@ -24,7 +24,7 @@ export class ViewToolAccessService {
     viewId: string;
     workspaceId: string;
     userWorkspaceId?: string;
-    operation: 'update' | 'delete';
+    operation: 'read' | 'update' | 'delete';
   }): Promise<ViewDTO> {
     const view = await this.viewService.findById(viewId, workspaceId);
 

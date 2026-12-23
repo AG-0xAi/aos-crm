@@ -7,6 +7,7 @@ import { type ToolOutput } from 'src/engine/core-modules/tool/types/tool-output.
 
 const VIEW_READ_TOOL_NAMES = [
   'get_views',
+  'get_view',
   'get_view_query_parameters',
   'get_view_fields',
   'get_view_filters',
@@ -383,9 +384,9 @@ describe('MCP view tools (integration)', () => {
     ).toMatchObject({
       id: viewId,
       name: renamedViewName,
-      fieldCount: 2,
-      filterCount: 1,
-      sortCount: 0,
+      fields: [expect.any(Object), expect.any(Object)],
+      filters: [expect.any(Object)],
+      sorts: [],
     });
 
     expect(
@@ -461,7 +462,7 @@ describe('MCP view tools (integration)', () => {
         mainGroupByFieldName: 'name',
       },
       error:
-        'Field "name" has type "TEXT" and cannot be used as a group-by field. Only SELECT fields are supported for grouping (board columns and table groups).',
+        'INVALID_VIEW_DATA: Field "name" has type "TEXT" and cannot be used as a group-by field. Only SELECT fields are supported for grouping (board columns and table groups).',
     },
     {
       title: 'a calendar on a field that is not a date',
@@ -522,12 +523,20 @@ describe('MCP view tools (integration)', () => {
   });
 
   it.each([
-    { toolName: 'update_view', toolArguments: { name: 'Renamed' } },
-    { toolName: 'upsert_complete_view', toolArguments: { name: 'Renamed' } },
-    { toolName: 'delete_view', toolArguments: {} },
+    {
+      toolName: 'update_view',
+      toolArguments: { name: 'Renamed' },
+      errorPrefix: 'VIEW_NOT_FOUND: ',
+    },
+    {
+      toolName: 'upsert_complete_view',
+      toolArguments: { name: 'Renamed' },
+      errorPrefix: 'VIEW_NOT_FOUND: ',
+    },
+    { toolName: 'delete_view', toolArguments: {}, errorPrefix: '' },
   ])(
     'should refuse $toolName on a view that does not exist',
-    async ({ toolName, toolArguments }) => {
+    async ({ toolName, toolArguments, errorPrefix }) => {
       expect(
         await runFailingViewTool({
           toolName,
@@ -536,7 +545,7 @@ describe('MCP view tools (integration)', () => {
       ).toEqual({
         success: false,
         message: `Failed to execute ${toolName}`,
-        error: `View with id ${MISSING_VIEW_ID} not found`,
+        error: `${errorPrefix}View with id ${MISSING_VIEW_ID} not found`,
       });
     },
   );
@@ -594,7 +603,10 @@ describe('MCP view tools (integration)', () => {
         ).toEqual({
           success: false,
           message: `Failed to execute ${toolName}`,
-          error: `You can only ${operation} your own unlisted views`,
+          error:
+            toolName === 'delete_view'
+              ? `You can only ${operation} your own unlisted views`
+              : `VIEW_MODIFY_PERMISSION_DENIED: You can only ${operation} your own unlisted views`,
         });
       }
     }
