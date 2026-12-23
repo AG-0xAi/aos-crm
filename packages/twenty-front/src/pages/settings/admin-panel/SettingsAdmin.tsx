@@ -16,7 +16,7 @@ export const SettingsAdmin = () => {
   const location = useLocation();
   const activeTabId = useSettingsActiveTabId(
     SETTINGS_ADMIN_TABS_ID,
-    tabs.map((tab) => tab.id),
+    tabs.filter((tab) => !tab.disabled).map((tab) => tab.id),
   );
 
   if (location.hash === '#enterprise') {

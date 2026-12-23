@@ -854,6 +854,11 @@ msgstr "{morphRelationCount, plural, one {# Object} other {# Objects}}"
 msgid "{morphRelationCount} Objects"
 msgstr "{morphRelationCount} Objects"
 
+#. js-lingui-id: gaOnkc
+#: src/modules/settings/admin-panel/apps/components/SettingsAdminApplicationRegistrationGrants.tsx
+msgid "{name} is enabled"
+msgstr "{name} is enabled"
+
 #. js-lingui-id: 430IKF
 #: src/modules/onboarding/hooks/useOnboardingFreeCreditsTooltipContent.ts
 msgid "{newlyEarnedCredits, plural, one {You earned {formattedNewlyEarnedCredits} free credit} other {You earned {formattedNewlyEarnedCredits} free credits}}"
@@ -941,6 +946,11 @@ msgstr "{retriedCount, plural, one {Successfully retried {retriedCount} job} oth
 #: src/modules/settings/roles/role-permissions/objects-permissions/components/SettingsRolePermissionsObjectsTableRow.tsx
 msgid "{revokedBy, plural, one {Revoked for {revokedBy} object} other {Revoked for {revokedBy} objects}}"
 msgstr "{revokedBy, plural, one {Revoked for {revokedBy} object} other {Revoked for {revokedBy} objects}}"
+
+#. js-lingui-id: w1f4gj
+#: src/modules/settings/admin-panel/apps/components/SettingsAdminApplicationRegistrationGrants.tsx
+msgid "{revokedClientName} will no longer be enabled for this app. Copies already installed stay: nothing is uninstalled."
+msgstr "{revokedClientName} will no longer be enabled for this app. Copies already installed stay: nothing is uninstalled."
 
 #. js-lingui-id: OeIgEg
 #: src/modules/settings/roles/role-permissions/object-level-permissions/components/SettingsRolePermissionsObjectLevelOverrideCell.tsx
@@ -2876,6 +2886,11 @@ msgstr "All application registrations across the platform, including orphaned ma
 msgid "All applications"
 msgstr "All applications"
 
+#. js-lingui-id: Ce7m9N
+#: src/modules/settings/admin-panel/apps/utils/getApplicationRegistrationAvailabilityLabel.ts
+msgid "All clients"
+msgstr "All clients"
+
 #. js-lingui-id: tZLcDK
 #: src/modules/sign-in-background-mock/components/BackgroundMockViewBar.tsx
 msgid "All Companies"
@@ -3138,6 +3153,11 @@ msgstr "alphabetical"
 #: src/modules/object-record/record-group/constants/RecordGroupSortLabels.ts
 msgid "Alphabetical"
 msgstr "Alphabetical"
+
+#. js-lingui-id: CrjPqM
+#: src/modules/settings/admin-panel/apps/components/SettingsAdminApplicationRegistrationGrants.tsx
+msgid "Already enabled"
+msgstr "Already enabled"
 
 #. js-lingui-id: evXcqr
 #: src/modules/navigation-menu-item/edit/components/NavigationMenuItemSelectableItem.tsx
@@ -4234,6 +4254,16 @@ msgstr "Automatically upgrade this application when a new version is published"
 #: src/pages/settings/applications/tabs/SettingsApplicationCommandMenuItemSettingsTab.tsx
 msgid "Availability"
 msgstr "Availability"
+
+#. js-lingui-id: lMYVdh
+#: src/modules/settings/admin-panel/apps/components/SettingsAdminApplicationRegistrationAccess.tsx
+msgid "Availability not available."
+msgstr "Availability not available."
+
+#. js-lingui-id: FIODqG
+#: src/modules/settings/admin-panel/apps/components/SettingsAdminApplicationRegistrationAccess.tsx
+msgid "Availability saved"
+msgstr "Availability saved"
 
 #. js-lingui-id: kfcRb0
 #: src/modules/ui/field/display/components/internal/AvatarOrIcon/AvatarOrIcon.tsx
@@ -5573,6 +5603,11 @@ msgstr "Choose where records open by default. Some objects may use a workspace s
 msgid "Choose whether this activity type appears in record timelines"
 msgstr "Choose whether this activity type appears in record timelines"
 
+#. js-lingui-id: 9IgDbG
+#: src/modules/settings/admin-panel/apps/components/SettingsAdminApplicationRegistrationAccess.tsx
+msgid "Choose which clients see this app in their marketplace and can install it."
+msgstr "Choose which clients see this app in their marketplace and can install it."
+
 #. js-lingui-id: PPf/RT
 #: src/modules/settings/admin-panel/constants/SettingsAdminFeatureFlagMetadata.ts
 msgid "Choose which fields are used when searching for records."
@@ -5772,11 +5807,26 @@ msgstr "ClickHouse is required for audit logs. Contact your administrator."
 msgid "ClickHouse Not Configured"
 msgstr "ClickHouse Not Configured"
 
+#. js-lingui-id: +6NyRG
+#: src/modules/settings/admin-panel/apps/components/SettingsAdminApplicationRegistrationGrants.tsx
+msgid "Client"
+msgstr "Client"
+
+#. js-lingui-id: SFNjls
+#: src/modules/settings/admin-panel/apps/components/SettingsAdminApplicationRegistrationGrants.tsx
+msgid "Client enabled"
+msgstr "Client enabled"
+
 #. js-lingui-id: b9Y4up
 #: src/modules/settings/security/components/sso/SettingsSsoOidcForm.tsx
 #: src/pages/settings/applications/tabs/SettingsApplicationRegistrationOAuthTab.tsx
 msgid "Client ID"
 msgstr "Client ID"
+
+#. js-lingui-id: mxXwz0
+#: src/modules/settings/admin-panel/apps/components/SettingsAdminApplicationRegistrationGrants.tsx
+msgid "Client removed"
+msgstr "Client removed"
 
 #. js-lingui-id: Bdj4LI
 #: src/modules/settings/security/components/sso/SettingsSsoOidcForm.tsx
@@ -10074,10 +10124,20 @@ msgstr "Empty tab"
 msgid "Enable"
 msgstr "Enable"
 
+#. js-lingui-id: 6TwyH2
+#: src/modules/settings/admin-panel/apps/components/SettingsAdminApplicationRegistrationGrants.tsx
+msgid "Enable {name}"
+msgstr "Enable {name}"
+
 #. js-lingui-id: q11Dk2
 #: src/modules/settings/roles/role-permissions/permission-flags/hooks/useSettingsRolePermissionFlagConfig.ts
 msgid "Enable bypass options"
 msgstr "Enable bypass options"
+
+#. js-lingui-id: BZOCik
+#: src/modules/settings/admin-panel/apps/components/SettingsAdminApplicationRegistrationGrants.tsx
+msgid "Enable client"
+msgstr "Enable client"
 
 #. js-lingui-id: vs9cre
 #: src/modules/settings/admin-panel/constants/SettingsAdminFeatureFlagMetadata.ts
@@ -10093,6 +10153,16 @@ msgstr "Enable impersonation"
 #: src/modules/ai/components/SettingsAgentModelCapabilities.tsx
 msgid "Enable model-specific features"
 msgstr "Enable model-specific features"
+
+#. js-lingui-id: 0I89Kc
+#: src/modules/settings/admin-panel/apps/components/SettingsAdminApplicationRegistrationGrants.tsx
+msgid "Enabled by"
+msgstr "Enabled by"
+
+#. js-lingui-id: 60oppJ
+#: src/modules/settings/admin-panel/apps/components/SettingsAdminApplicationRegistrationGrants.tsx
+msgid "Enabled clients"
+msgstr "Enabled clients"
 
 #. js-lingui-id: Iy8Gze
 #: src/modules/settings/billing/constants/SettingsBillingPlanComparisonRows.ts
@@ -17361,6 +17431,16 @@ msgstr "No charge will be made. You'll receive an email reminder 7 days before i
 msgid "No chat threads found."
 msgstr "No chat threads found."
 
+#. js-lingui-id: EJfLJr
+#: src/modules/settings/admin-panel/apps/components/SettingsAdminApplicationRegistrationGrants.tsx
+msgid "No client is enabled yet."
+msgstr "No client is enabled yet."
+
+#. js-lingui-id: sjFxUp
+#: src/modules/settings/admin-panel/apps/components/SettingsAdminApplicationRegistrationGrants.tsx
+msgid "No client matches this search."
+msgstr "No client matches this search."
+
 #. js-lingui-id: qTxPPY
 #: src/modules/settings/roles/role-permissions/object-level-permissions/record-level-permissions/components/SettingsRolePermissionsObjectLevelRecordLevelPermissionFieldSelectFieldMenu.tsx
 #: src/modules/settings/roles/role-permissions/object-level-permissions/record-level-permissions/components/SettingsRolePermissionsObjectLevelRecordLevelPermissionMeValueSelect.tsx
@@ -18074,6 +18154,11 @@ msgstr "No workspaces found matching your search criteria."
 msgid "No workspaces match this search"
 msgstr "No workspaces match this search"
 
+#. js-lingui-id: xpF9po
+#: src/modules/settings/admin-panel/apps/utils/getApplicationRegistrationAvailabilityLabel.ts
+msgid "Nobody"
+msgstr "Nobody"
+
 #. js-lingui-id: Ah7JCB
 #: src/modules/side-panel/pages/workflow/step/view-run/components/SidePanelWorkflowRunViewStepContent.tsx
 msgid "Node"
@@ -18654,6 +18739,11 @@ msgstr "Only date & participants will be shared with your team."
 msgid "Only enable for steps that are safe to run twice: a failed attempt may already have written data or sent messages."
 msgstr "Only enable for steps that are safe to run twice: a failed attempt may already have written data or sent messages."
 
+#. js-lingui-id: 0WQO47
+#: src/modules/settings/admin-panel/apps/utils/getApplicationRegistrationAvailabilityLabel.ts
+msgid "Only enabled clients"
+msgstr "Only enabled clients"
+
 #. js-lingui-id: aluwJP
 #: src/modules/settings/data-model/object-details/components/SettingsUpdateDataModelObjectAboutForm.tsx
 msgid "Only in {currentLanguageLabel}"
@@ -18722,6 +18812,11 @@ msgstr "Only the creator of this record, people with full access to it and admin
 #: src/modules/activities/emails/components/EmailThreadNotShared.tsx
 msgid "Only the subject is shared"
 msgstr "Only the subject is shared"
+
+#. js-lingui-id: 3choI8
+#: src/modules/settings/admin-panel/apps/components/SettingsAdminApplicationRegistrationGrants.tsx
+msgid "Only these clients can install the app."
+msgstr "Only these clients can install the app."
 
 #. js-lingui-id: anLgcW
 #: src/modules/settings/emailing-domains/utils/buildEmailingDomainAiSetupPrompt.ts
@@ -21053,6 +21148,12 @@ msgstr "Remote"
 msgid "Remove"
 msgstr "Remove"
 
+#. js-lingui-id: 6xtXeI
+#: src/modules/settings/admin-panel/apps/components/SettingsAdminApplicationRegistrationGrants.tsx
+msgctxt "client access"
+msgid "Remove"
+msgstr "Remove"
+
 #. js-lingui-id: w61W3L
 #. placeholder {0}: file.name
 #. placeholder {0}: recipient.address
@@ -21083,6 +21184,11 @@ msgstr "Remove {address}"
 msgid "Remove {displayName}"
 msgstr "Remove {displayName}"
 
+#. js-lingui-id: HLazKQ
+#: src/modules/settings/admin-panel/apps/components/SettingsAdminApplicationRegistrationGrants.tsx
+msgid "Remove {name}"
+msgstr "Remove {name}"
+
 #. js-lingui-id: 7RLmNA
 #: src/modules/settings/security/components/SettingsSecurityIframeOrigins.tsx
 msgid "Remove {origin}"
@@ -21102,6 +21208,11 @@ msgstr "Remove all"
 #: src/modules/settings/data-model/fields/forms/select/components/SettingsDataModelFieldSelectFormOptionRow.tsx
 msgid "Remove as default"
 msgstr "Remove as default"
+
+#. js-lingui-id: XLhkdZ
+#: src/modules/settings/admin-panel/apps/components/SettingsAdminApplicationRegistrationGrants.tsx
+msgid "Remove client"
+msgstr "Remove client"
 
 #. js-lingui-id: 2HpFUd
 #: src/modules/object-record/record-index/components/RecordIndexEmptyState.tsx
@@ -22207,6 +22318,11 @@ msgstr "Search 1 {fieldTypeLabelLowercase} field"
 msgid "Search 1 field"
 msgstr "Search 1 field"
 
+#. js-lingui-id: VRTIHv
+#: src/modules/settings/admin-panel/apps/components/SettingsAdminApplicationRegistrationGrants.tsx
+msgid "Search a client by name or subdomain"
+msgstr "Search a client by name or subdomain"
+
 #. js-lingui-id: l1/uy2
 #: src/modules/settings/data-model/object-details/components/SettingsObjectFieldTable.tsx
 #: src/modules/settings/data-model/object-details/components/SettingsObjectRelationsTable.tsx
@@ -22537,6 +22653,11 @@ msgstr "Searches"
 #: src/modules/ai/constants/CrudToolOperationVerbs.ts
 msgid "Searching {objectLabel}"
 msgstr "Searching {objectLabel}"
+
+#. js-lingui-id: EuOg28
+#: src/modules/settings/admin-panel/apps/components/SettingsAdminApplicationRegistrationGrants.tsx
+msgid "Searching clients also requires the server impersonation permission."
+msgstr "Searching clients also requires the server impersonation permission."
 
 #. js-lingui-id: KhCAL1
 #: src/modules/ai/constants/ActionToolStatusLabels.ts
@@ -25173,6 +25294,11 @@ msgstr "The address your workspace will send and receive email from (e.g. suppor
 msgid "The API endpoint for your OpenAI-compatible provider"
 msgstr "The API endpoint for your OpenAI-compatible provider"
 
+#. js-lingui-id: Pyi2am
+#: src/modules/settings/admin-panel/apps/components/SettingsAdminApplicationRegistrationAccess.tsx
+msgid "The availability could not be saved."
+msgstr "The availability could not be saved."
+
 #. js-lingui-id: qjNojw
 #: src/pages/settings/admin-panel/SettingsAdminNewAiProvider.tsx
 msgid "The AWS region for Bedrock"
@@ -25202,6 +25328,16 @@ msgstr "The call recording could not be processed."
 #: src/modules/page-layout/widgets/call-recording/utils/getCallRecordingStatusDisplayConfiguration.ts
 msgid "The call recording is being processed…"
 msgstr "The call recording is being processed…"
+
+#. js-lingui-id: pU5k/q
+#: src/modules/settings/admin-panel/apps/components/SettingsAdminApplicationRegistrationGrants.tsx
+msgid "The client could not be enabled."
+msgstr "The client could not be enabled."
+
+#. js-lingui-id: 48DBby
+#: src/modules/settings/admin-panel/apps/components/SettingsAdminApplicationRegistrationGrants.tsx
+msgid "The client could not be removed."
+msgstr "The client could not be removed."
 
 #. js-lingui-id: ejqgDV
 #: src/modules/settings/two-factor-authentication/components/TwoFactorAuthenticationRecoveryCodeConfirmationDialog.tsx
@@ -25287,6 +25423,11 @@ msgstr "The full agreement with fields resolved for your deployment."
 #: src/modules/workflow/workflow-trigger/components/WorkflowEditTriggerManual.tsx
 msgid "The icon your workflow trigger will display in the command menu"
 msgstr "The icon your workflow trigger will display in the command menu"
+
+#. js-lingui-id: kIVBTX
+#: src/modules/settings/admin-panel/apps/components/SettingsAdminApplicationRegistrationGrants.tsx
+msgid "The list of enabled clients could not be loaded."
+msgstr "The list of enabled clients could not be loaded."
 
 #. js-lingui-id: OpK2Nq
 #: src/pages/settings/applications/tabs/SettingsApplicationsAvailableTab.tsx
@@ -25624,6 +25765,11 @@ msgstr "This agent only runs when someone sends it a message."
 msgid "This app has no owner workspace. Claiming it will assign ownership to your current workspace, and you will be able to manage it."
 msgstr "This app has no owner workspace. Claiming it will assign ownership to your current workspace, and you will be able to manage it."
 
+#. js-lingui-id: GnXMyx
+#: src/modules/settings/admin-panel/apps/components/SettingsAdminApplicationRegistrationAccess.tsx
+msgid "This app only signs in with OAuth and installs nothing, so it cannot be limited to some clients."
+msgstr "This app only signs in with OAuth and installs nothing, so it cannot be limited to some clients."
+
 #. js-lingui-id: 6R2R80
 #: src/pages/settings/applications/tabs/SettingsApplicationFunctionDomainSection.tsx
 msgid "This app's routes are served from this URL. Add a custom domain to use your own."
@@ -25802,6 +25948,11 @@ msgstr "This is the current signing key. Revoking it will invalidate every JWT s
 #: src/modules/workflow/workflow-steps/workflow-actions/http-request-action/components/KeyValuePairInput.tsx
 msgid "This key should be set through body input"
 msgstr "This key should be set through body input"
+
+#. js-lingui-id: mdstyF
+#: src/modules/settings/admin-panel/apps/components/SettingsAdminApplicationRegistrationGrants.tsx
+msgid "This list only takes effect when availability is set to \"Only enabled clients\"."
+msgstr "This list only takes effect when availability is set to \"Only enabled clients\"."
 
 #. js-lingui-id: V6FP3d
 #: src/modules/page-layout/widgets/call-recording/utils/getCallRecordingStatusDisplayConfiguration.ts
@@ -27952,6 +28103,11 @@ msgstr "User Information"
 msgid "User is not logged in"
 msgstr "User is not logged in"
 
+#. js-lingui-id: BBKkzC
+#: src/modules/settings/admin-panel/apps/components/SettingsAdminApplicationRegistrationGrants.tsx
+msgid "User not available"
+msgstr "User not available"
+
 #. js-lingui-id: 3XIgKU
 #: src/modules/settings/billing/constants/SettingsBillingPlanComparisonRows.ts
 msgid "User roles"
@@ -28844,6 +29000,11 @@ msgstr "Which conversation with the recipient this step writes to"
 #: src/modules/settings/data-model/object-details/components/tabs/ObjectSettings.tsx
 msgid "Who a record of {objectLabel} can be shared with. Roles still decide what people see by default."
 msgstr "Who a record of {objectLabel} can be shared with. Roles still decide what people see by default."
+
+#. js-lingui-id: 1sMZ1D
+#: src/modules/settings/admin-panel/apps/components/SettingsAdminApplicationRegistrationAccess.tsx
+msgid "Who can install it"
+msgstr "Who can install it"
 
 #. js-lingui-id: 9y+sLE
 #: src/modules/workflow/workflow-variables/utils/getWorkflowVariableSpecialItems.ts
@@ -29761,6 +29922,11 @@ msgstr "OpenAI's guide"
 
 msgid "The same two choices offered right after the workspace was created."
 msgstr "The same two choices offered right after the workspace was created."
+
+#. js-lingui-id: 1GoSYf
+#: src/modules/settings/admin-panel/apps/components/SettingsAdminApplicationRegistrationGrants.tsx
+msgid "The search could not be completed."
+msgstr "The search could not be completed."
 
 msgid "Source code ({version})"
 msgstr "Source code ({version})"

@@ -3,7 +3,10 @@ import { Card } from 'twenty-ui/primitives/surfaces';
 import { SettingsOptionCardContentSwitch } from '@/settings/components/SettingsOptions/SettingsOptionCardContentSwitch';
 import { IconArrowBarToDown, IconPinned, IconShield } from 'twenty-ui/icon';
 import { type ApplicationRegistration } from '~/generated-metadata/graphql';
-import { UpdateAdminApplicationRegistrationDocument } from '~/generated-admin/graphql';
+import {
+  FindApplicationRegistrationAvailabilityDocument,
+  UpdateAdminApplicationRegistrationDocument,
+} from '~/generated-admin/graphql';
 import { styled } from '@linaria/react';
 import { themeCssVariables } from 'twenty-ui/theme';
 import { useMutation } from '@apollo/client/react';
@@ -26,7 +29,11 @@ export const SettingsAdminApplicationRegistrationGeneralSwitches = ({
 
   const [updateRegistration] = useMutation(
     UpdateAdminApplicationRegistrationDocument,
-    { client: apolloAdminClient },
+    {
+      client: apolloAdminClient,
+      // Without an explicit availability row, isListed decides the availability
+      refetchQueries: [FindApplicationRegistrationAvailabilityDocument],
+    },
   );
 
   return (

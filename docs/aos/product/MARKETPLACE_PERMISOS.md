@@ -4,8 +4,8 @@ Fecha: 19 de diciembre de 2026. Implementa el contrato `apps-permisos` (CRM-065,
 
 Betty es la base para dar servicio a empresas: cada cliente tiene su espacio y, además, apps a medida
 que resuelven sus problemas. Este documento explica cómo el operador decide **qué cliente puede ver e
-instalar cada app**. La pantalla para hacerlo con clics va en otro track; mientras tanto se hace con las
-operaciones del panel de administración descritas en §3.
+instalar cada app**. Se hace desde la pantalla descrita en §3; las operaciones que usa por debajo están
+en §4.
 
 No contiene credenciales. El fork es público: nunca pegues aquí claves, tokens ni comandos de
 instalación con claves.
@@ -88,7 +88,41 @@ habilitaciones y escribió los valores iniciales. Nada lee esas tablas al arranc
 acceso y las operaciones de administrador. No cambies disponibilidades ni habilitaciones mientras la
 actualización no haya terminado: el paso las reescribe una vez.
 
-## 3. Quién cambia qué
+## 3. Pasos en pantalla
+
+Ajustes > Panel de administración > pestaña **Aplicaciones**. Los textos son los de la interfaz en
+español. Solo la ve quien tiene acceso completo al panel de administración del servidor.
+
+La lista muestra todas las apps del servidor, de cualquier origen, con su columna **Disponibilidad**
+(«Todos los clientes», «Solo clientes habilitados» o «Nadie»; «—» en las apps de solo OAuth o si no se
+pudo leer). El filtro **Fuente** sigue disponible para acotar.
+
+### Cambiar quién puede instalar una app
+
+1. Abre la app desde la lista.
+2. En la pestaña **General**, sección **Quién puede instalarla**, elige la opción en **Disponibilidad**.
+3. Espera el aviso «Disponibilidad guardada». Si falla, el selector sigue mostrando lo que hay guardado.
+
+### Habilitar un cliente
+
+1. En la misma ficha, sección **Clientes habilitados**, escribe el nombre o el subdominio del cliente.
+2. Pulsa **Habilitar** en cada cliente que quieras. Los que ya lo están aparecen como «Habilitado».
+3. La lista de abajo muestra cada cliente con la fecha y quién lo habilitó. «Usuario no disponible»
+   significa que esa persona ya no es administradora del servidor.
+
+Para buscar clientes hace falta además el permiso de suplantación del servidor. Sin él se ve la lista y
+se puede quitar, pero no buscar.
+
+La lista solo tiene efecto con «Solo clientes habilitados».
+
+### Quitar un cliente
+
+1. En la lista de clientes habilitados, pulsa **Quitar**.
+2. Confirma. El aviso recuerda que las copias ya instaladas se quedan: no se desinstala nada.
+
+Las apps de solo OAuth no instalan nada, así que su ficha lo indica y no ofrece selector ni lista.
+
+## 4. Quién cambia qué
 
 Solo un administrador del servidor (`canAccessFullAdminPanel`) puede cambiar disponibilidades y
 habilitaciones. Un usuario normal, aunque sea administrador de su espacio, recibe un rechazo y no cambia
@@ -105,7 +139,7 @@ nada. Las operaciones están en el endpoint `/admin-panel`:
 Dar una habilitación no cambia la disponibilidad: una habilitación sobre una app `NONE` o `ALL` queda
 guardada pero no hace nada. Para que cuente, la app tiene que estar en `GRANTED`.
 
-## 4. Flujo para la app a medida de un cliente
+## 5. Flujo para la app a medida de un cliente
 
 1. **Construir** la app en el repositorio privado del cliente. El código del cliente no entra en este
    fork.
@@ -125,7 +159,7 @@ guardada pero no hace nada. Para que cuente, la app tiene que estar en `GRANTED`
 Para una app que vale para todos los clientes, pásala a `ALL` en el paso 3 y no hace falta habilitar a
 nadie.
 
-## 5. Revocar y qué se queda el cliente
+## 6. Revocar y qué se queda el cliente
 
 Revocar quita la habilitación (`revokeApplicationRegistrationFromWorkspace`). **No desinstala nada**:
 
@@ -137,7 +171,7 @@ Revocar quita la habilitación (`revokeApplicationRegistrationFromWorkspace`). *
 Si quieres cortar una app para todos los espacios nuevos pero respetar a los que ya la tienen, pásala a
 `NONE`: se queda solo en los espacios donde está instalada.
 
-## 6. Qué comprobar después de un cambio
+## 7. Qué comprobar después de un cambio
 
 - Con el token de un espacio sin habilitación, `findMarketplaceAppDetail` de la app responde «no
   encontrada» y las tres instalaciones por identificador la rechazan igual.

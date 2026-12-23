@@ -3,7 +3,10 @@ import { SettingsAdminApps } from '@/settings/admin-panel/apps/components/Settin
 import { type Meta, type StoryObj } from '@storybook/react-vite';
 import { graphql, HttpResponse } from 'msw';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
-import { ApplicationRegistrationSourceType } from '~/generated-admin/graphql';
+import {
+  ApplicationRegistrationAvailability,
+  ApplicationRegistrationSourceType,
+} from '~/generated-admin/graphql';
 import { ComponentWithRouterDecorator } from '~/testing/decorators/ComponentWithRouterDecorator';
 import { ToastDecorator } from '~/testing/decorators/ToastDecorator';
 import { mockedApolloClient } from '~/testing/mockedApolloClient';
@@ -25,6 +28,18 @@ const meta: Meta<typeof SettingsAdminApps> = {
   parameters: {
     msw: {
       handlers: [
+        graphql.query('FindApplicationRegistrationAvailability', () =>
+          HttpResponse.json({
+            data: {
+              findApplicationRegistrationAvailability: {
+                __typename: 'ApplicationRegistrationAccess',
+                applicationRegistrationId:
+                  'a1b2c3d4-0000-4000-8000-000000000001',
+                availability: ApplicationRegistrationAvailability.GRANTED,
+              },
+            },
+          }),
+        ),
         graphql.query('FindAllApplicationRegistrations', ({ variables }) => {
           findAllApplicationRegistrations(variables);
 
@@ -88,7 +103,9 @@ export const FilterPanelTogglesStayOpen: Story = {
     const popup = await body.findByRole('dialog', { name: 'Filter' });
     const source = within(popup).getByRole('group', { name: 'Source' });
 
-    expect(within(source).getByRole('switch', { name: 'NPM' })).toBeChecked();
+    expect(
+      within(source).getByRole('switch', { name: 'NPM' }),
+    ).not.toBeChecked();
     await userEvent.click(
       within(source).getByRole('switch', { name: 'Tarball' }),
     );
@@ -98,10 +115,7 @@ export const FilterPanelTogglesStayOpen: Story = {
     await waitFor(() =>
       expect(findAllApplicationRegistrations).toHaveBeenLastCalledWith(
         expect.objectContaining({
-          sourceTypes: [
-            ApplicationRegistrationSourceType.NPM,
-            ApplicationRegistrationSourceType.TARBALL,
-          ],
+          sourceTypes: [ApplicationRegistrationSourceType.TARBALL],
         }),
       ),
     );
@@ -159,6 +173,7 @@ export const DisplaysAuthorAndInstallCount: Story = {
       gap: applicationNameStyle.getPropertyValue('--t-spacing-2'),
     });
     expect(canvas.getByText('Acme Corp')).toBeVisible();
+    expect(await canvas.findByText('Only enabled clients')).toBeVisible();
     expect(canvas.getByText('3')).toBeVisible();
   },
 };
