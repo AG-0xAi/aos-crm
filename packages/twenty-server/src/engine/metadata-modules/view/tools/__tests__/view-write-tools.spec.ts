@@ -1,6 +1,10 @@
 import { Test } from '@nestjs/testing';
 
-import { FieldMetadataType, ViewType, ViewVisibility } from 'twenty-shared/types';
+import {
+  FieldMetadataType,
+  ViewType,
+  ViewVisibility,
+} from 'twenty-shared/types';
 
 import { WorkspaceManyOrAllFlatEntityMapsCacheService } from 'src/engine/metadata-modules/flat-entity/services/workspace-many-or-all-flat-entity-maps-cache.service';
 import { CompleteViewUpsertService } from 'src/engine/metadata-modules/view/tools/services/complete-view-upsert.service';

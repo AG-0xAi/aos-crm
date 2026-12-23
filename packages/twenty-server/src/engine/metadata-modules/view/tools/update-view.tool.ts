@@ -25,9 +25,7 @@ const updateViewInputSchema = upsertCompleteViewInputSchema.extend({
 export class UpdateViewTool extends BaseTool<typeof updateViewInputSchema> {
   readonly inputSchema = updateViewInputSchema;
 
-  constructor(
-    private readonly upsertCompleteViewTool: UpsertCompleteViewTool,
-  ) {
+  constructor(private readonly upsertCompleteViewTool: UpsertCompleteViewTool) {
     super();
   }
 
