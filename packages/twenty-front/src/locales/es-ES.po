@@ -4263,7 +4263,7 @@ msgstr "Disponibilidad"
 #. js-lingui-id: lMYVdh
 #: src/modules/settings/admin-panel/apps/components/SettingsAdminApplicationRegistrationAccess.tsx
 msgid "Availability not available."
-msgstr "Disponibilidad no disponible."
+msgstr "No se pudo cargar la disponibilidad."
 
 #. js-lingui-id: FIODqG
 #: src/modules/settings/admin-panel/apps/components/SettingsAdminApplicationRegistrationAccess.tsx

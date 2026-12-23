@@ -30,7 +30,8 @@ import {
   GrantApplicationRegistrationToWorkspaceDocument,
   RevokeApplicationRegistrationFromWorkspaceDocument,
 } from '~/generated-admin/graphql';
-import { beautifyExactDateTime } from '~/utils/date-utils';
+import { doNotTranslate } from 'twenty-shared/i18n';
+import { formatDate } from '~/utils/date-utils';
 
 const REVOKE_GRANT_DIALOG_ID = 'revoke-application-registration-grant';
 const GRANTS_GRID_TEMPLATE_COLUMNS = '2fr 1fr 1fr 100px';
@@ -254,7 +255,10 @@ export const SettingsAdminApplicationRegistrationGrants = ({
                   />
                 </TableCell>
                 <TableCell>
-                  {beautifyExactDateTime(grantedWorkspace.createdAt)}
+                  {formatDate(
+                    grantedWorkspace.createdAt,
+                    doNotTranslate('MMM d, yyyy · HH:mm'),
+                  )}
                 </TableCell>
                 <TableCell minWidth="0" overflow="hidden">
                   <OverflowingTextWithTooltip
