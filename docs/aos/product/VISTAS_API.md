@@ -31,7 +31,9 @@ Properties: `name`, `icon`, `type`, `visibility`, `mainGroupByFieldName`, `kanba
 - Omitted properties are left untouched.
 - `fields`, `filters` and `sorts` replace all existing entries of that kind; `[]` clears them. The array order is the column position and the sort priority.
 - Changing `mainGroupByFieldName` recreates the view groups from the options of the new field.
-- A change that cannot be applied returns `success: false` with the reason, and nothing is written. This includes unknown fields or properties, a group-by field that is not `SELECT`, a calendar field that is not a date, a type the view cannot take (for example `KANBAN` without a group-by field), and `UNLISTED` without a user identity (API keys).
+- A change that cannot be applied returns `success: false` with an error code and the reason (for example `INVALID_VIEW_DATA: Kanban view must have a main group by field`), and nothing is written. This includes unknown fields or properties, a group-by field that is not `SELECT`, a calendar field that is not a date, a type the view cannot take (for example `KANBAN` without a group-by field), and `UNLISTED` without a user identity (API keys).
+
+Standard views (the seeded "All ..." ones) keep their original columns and store changes as overrides. Reads return, and writes are validated against, the resulting values.
 
 ## Example: regroup a kanban by `stage`
 

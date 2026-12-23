@@ -19,6 +19,7 @@ import { CompleteViewUpsertService } from 'src/engine/metadata-modules/view/tool
 import { ViewToolAccessService } from 'src/engine/metadata-modules/view/tools/services/view-tool-access.service';
 import { ViewToolConfigurationService } from 'src/engine/metadata-modules/view/tools/services/view-tool-configuration.service';
 import { ViewToolIdentifierService } from 'src/engine/metadata-modules/view/tools/services/view-tool-identifier.service';
+import { toCodedViewError } from 'src/engine/metadata-modules/view/tools/utils/to-coded-view-error.util';
 
 const fieldReferenceShape = {
   fieldName: z
@@ -94,7 +95,7 @@ export const upsertCompleteViewInputSchema = z.strictObject({
     .string()
     .optional()
     .describe(
-      'Object name this view is for (e.g. "opportunity"). Required when creating (no id); ignored when id is given.',
+      'Object name this view is for (e.g. "opportunity"). Required when creating (no id). Not needed to update: if sent with an id, it must match the object of the view or the call fails.',
     ),
   name: z.string().optional().describe('View name'),
   icon: z.string().optional().describe('Icon identifier (e.g. "IconList")'),
@@ -198,7 +199,17 @@ export class UpsertCompleteViewTool extends BaseTool<
     super();
   }
 
-  async execute({
+  async execute(
+    args: ToolExecuteArgs<typeof upsertCompleteViewInputSchema>,
+  ): Promise<ToolOutput> {
+    try {
+      return await this.saveView(args);
+    } catch (error) {
+      throw toCodedViewError(error);
+    }
+  }
+
+  private async saveView({
     input,
     context: { workspaceId, userWorkspaceId },
   }: ToolExecuteArgs<

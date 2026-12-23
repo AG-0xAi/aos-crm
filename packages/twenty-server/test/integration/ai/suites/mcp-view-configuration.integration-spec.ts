@@ -3,6 +3,7 @@ import { createOneFieldMetadata } from 'test/integration/metadata/suites/field-m
 import { deleteOneFieldMetadata } from 'test/integration/metadata/suites/field-metadata/utils/delete-one-field-metadata.util';
 import { updateOneFieldMetadata } from 'test/integration/metadata/suites/field-metadata/utils/update-one-field-metadata.util';
 import { findViewGroups } from 'test/integration/metadata/suites/view-group/utils/find-view-groups.util';
+import { updateOneView } from 'test/integration/metadata/suites/view/utils/update-one-view.util';
 import { generateYCombinatorAdminAccessToken } from 'test/integration/utils/generate-ycombinator-admin-access-token.util';
 import {
   generateYCombinatorAdminApiKeyToken,
@@ -253,11 +254,105 @@ describe('MCP view configuration (integration)', () => {
 
         expect(output).toMatchObject({
           success: false,
-          error: `View with id ${viewId} not found`,
+          error:
+            toolName === 'get_view'
+              ? `View with id ${viewId} not found`
+              : `VIEW_NOT_FOUND: View with id ${viewId} not found`,
         });
       }
     }
 
     expect(await readView(viewId)).toEqual(before);
+  });
+});
+
+describe('MCP view configuration of standard and table views (integration)', () => {
+  let standardViewId: string;
+  let customViewId: string;
+
+  beforeAll(async () => {
+    const output = await executeToolThroughMcp<{
+      views: { id: string; name: string; type: string }[];
+    }>({
+      toolName: 'get_views',
+      toolArguments: { objectNameSingular: 'opportunity' },
+    });
+
+    const standardView = output.result?.views.find(
+      ({ name, type }) => name.startsWith('All ') && type === 'TABLE',
+    );
+
+    expect(standardView).toBeDefined();
+    standardViewId = standardView!.id;
+
+    customViewId = (
+      await run('upsert_complete_view', {
+        objectNameSingular: 'opportunity',
+        name: 'View configuration table probe',
+      })
+    ).id;
+  });
+
+  afterAll(async () => {
+    await updateOneView({
+      viewId: standardViewId,
+      input: { id: standardViewId, mainGroupByFieldMetadataId: null },
+      expectToFail: false,
+    });
+    await executeToolThroughMcp({
+      toolName: 'delete_view',
+      toolArguments: { id: customViewId },
+    });
+  });
+
+  it.each(['standard', 'custom'])(
+    'should refuse an incomplete type change on a %s table view',
+    async (kind) => {
+      const id = kind === 'standard' ? standardViewId : customViewId;
+      const before = await readView(id);
+
+      for (const { change, error } of [
+        {
+          change: { type: 'KANBAN' },
+          error: 'Kanban view must have a main group by field',
+        },
+        {
+          change: { type: 'CALENDAR' },
+          error: 'Calendar view must have a calendar layout',
+        },
+        {
+          change: { type: 'CALENDAR', calendarLayout: 'MONTH' },
+          error: 'Calendar view must have a calendar field',
+        },
+        {
+          change: { type: 'CALENDAR', calendarFieldName: 'closeDate' },
+          error: 'Calendar view must have a calendar layout',
+        },
+      ]) {
+        for (const toolName of ['upsert_complete_view', 'update_view']) {
+          const output = await executeToolThroughMcp({
+            toolName,
+            toolArguments: { id, ...change },
+          });
+
+          expect(output.success).toBe(false);
+          expect(output.error).toContain('INVALID_VIEW_DATA');
+          expect(output.error).toContain(error);
+        }
+
+        expect(await readView(id)).toEqual(before);
+      }
+    },
+  );
+
+  it('should regroup a standard view and read the effective group-by back', async () => {
+    const written = await run('upsert_complete_view', {
+      id: standardViewId,
+      mainGroupByFieldName: 'stage',
+    });
+
+    expect(written).toEqual(await readView(standardViewId));
+    expect(written.mainGroupByFieldName).toBe('stage');
+    expect(written.groups.map(({ fieldValue }) => fieldValue)).toEqual(STAGES);
   });
 });
