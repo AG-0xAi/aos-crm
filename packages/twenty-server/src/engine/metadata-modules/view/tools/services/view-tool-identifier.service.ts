@@ -4,10 +4,12 @@ import {
   FieldMetadataType,
   ViewCalendarLayout,
   ViewType,
+  ViewVisibility,
 } from 'twenty-shared/types';
 import { isDefined, isFieldMetadataDateKind } from 'twenty-shared/utils';
 
 import { WorkspaceManyOrAllFlatEntityMapsCacheService } from 'src/engine/metadata-modules/flat-entity/services/workspace-many-or-all-flat-entity-maps-cache.service';
+import { findFlatEntityByIdInFlatEntityMaps } from 'src/engine/metadata-modules/flat-entity/utils/find-flat-entity-by-id-in-flat-entity-maps.util';
 import { type FlatFieldMetadata } from 'src/engine/metadata-modules/flat-field-metadata/types/flat-field-metadata.type';
 import { buildObjectIdByNameMaps } from 'src/engine/metadata-modules/flat-object-metadata/utils/build-object-id-by-name-maps.util';
 import { type ViewDTO } from 'src/engine/metadata-modules/view/dtos/view.dto';
@@ -15,6 +17,7 @@ import {
   ViewException,
   ViewExceptionCode,
 } from 'src/engine/metadata-modules/view/exceptions/view.exception';
+import { CREATABLE_VIEW_TYPES } from 'src/engine/metadata-modules/view/tools/constants/creatable-view-types.constant';
 
 type FieldReference = { fieldName?: string; fieldMetadataId?: string };
 
@@ -177,6 +180,23 @@ export class ViewToolIdentifierService {
     reference: FieldReference;
   }): Promise<string> {
     if (isDefined(reference.fieldMetadataId)) {
+      const { flatFieldMetadataMaps } =
+        await this.flatEntityMapsCacheService.getOrRecomputeManyOrAllFlatEntityMaps(
+          { workspaceId, flatMapsKeys: ['flatFieldMetadataMaps'] },
+        );
+
+      const fieldMetadata = findFlatEntityByIdInFlatEntityMaps({
+        flatEntityId: reference.fieldMetadataId,
+        flatEntityMaps: flatFieldMetadataMaps,
+      });
+
+      if (fieldMetadata?.objectMetadataId !== objectMetadataId) {
+        throw new ViewException(
+          `Field "${reference.fieldMetadataId}" not found on this object. Use get_field_metadata to list available fields.`,
+          ViewExceptionCode.INVALID_VIEW_DATA,
+        );
+      }
+
       return reference.fieldMetadataId;
     }
 
@@ -198,10 +218,12 @@ export class ViewToolIdentifierService {
     input,
     existingView,
     workspaceId,
+    userWorkspaceId,
   }: {
     input: {
       objectNameSingular?: string;
       type?: ViewType;
+      visibility?: ViewVisibility;
       mainGroupByFieldName?: string;
       kanbanAggregateOperationFieldName?: string;
       calendarLayout?: ViewCalendarLayout;
@@ -210,20 +232,24 @@ export class ViewToolIdentifierService {
     };
     existingView?: ViewDTO;
     workspaceId: string;
+    userWorkspaceId?: string;
   }): Promise<UpsertCompleteViewIdentifiers> {
     if (isDefined(existingView)) {
-      const calendarEndFieldMetadataId = isDefined(input.calendarEndFieldName)
-        ? await this.resolveCalendarFieldMetadataIdOrThrow({
-            workspaceId,
-            objectMetadataId: existingView.objectMetadataId,
-            fieldName: input.calendarEndFieldName,
-          })
-        : undefined;
+      await this.assertViewChangeAllowedOrThrow({
+        input,
+        existingView,
+        workspaceId,
+        userWorkspaceId,
+      });
 
       return {
         existingViewId: existingView.id,
         objectMetadataId: existingView.objectMetadataId,
-        calendarEndFieldMetadataId,
+        ...(await this.resolveViewFieldReferencesOrThrow({
+          input,
+          objectMetadataId: existingView.objectMetadataId,
+          workspaceId,
+        })),
       };
     }
 
@@ -266,6 +292,81 @@ export class ViewToolIdentifierService {
       );
     }
 
+    return {
+      objectMetadataId,
+      ...(await this.resolveViewFieldReferencesOrThrow({
+        input,
+        objectMetadataId,
+        workspaceId,
+      })),
+    };
+  }
+
+  private async assertViewChangeAllowedOrThrow({
+    input,
+    existingView,
+    workspaceId,
+    userWorkspaceId,
+  }: {
+    input: {
+      objectNameSingular?: string;
+      type?: ViewType;
+      visibility?: ViewVisibility;
+    };
+    existingView: ViewDTO;
+    workspaceId: string;
+    userWorkspaceId?: string;
+  }): Promise<void> {
+    if (
+      isDefined(input.objectNameSingular) &&
+      (await this.resolveObjectMetadataIdOrThrow({
+        workspaceId,
+        objectNameSingular: input.objectNameSingular,
+      })) !== existingView.objectMetadataId
+    ) {
+      throw new ViewException(
+        `A view cannot be moved to another object: this one does not belong to "${input.objectNameSingular}".`,
+        ViewExceptionCode.INVALID_VIEW_DATA,
+      );
+    }
+
+    if (
+      isDefined(input.type) &&
+      input.type !== existingView.type &&
+      !CREATABLE_VIEW_TYPES.some((type) => type === existingView.type)
+    ) {
+      throw new ViewException(
+        `The type of a ${existingView.type} view cannot be changed.`,
+        ViewExceptionCode.INVALID_VIEW_DATA,
+      );
+    }
+
+    if (
+      input.visibility === ViewVisibility.UNLISTED &&
+      existingView.visibility !== ViewVisibility.UNLISTED &&
+      !isDefined(userWorkspaceId)
+    ) {
+      throw new ViewException(
+        'A view cannot be made UNLISTED without a user identity: nobody would be able to see it.',
+        ViewExceptionCode.INVALID_VIEW_DATA,
+      );
+    }
+  }
+
+  private async resolveViewFieldReferencesOrThrow({
+    input,
+    objectMetadataId,
+    workspaceId,
+  }: {
+    input: {
+      mainGroupByFieldName?: string;
+      kanbanAggregateOperationFieldName?: string;
+      calendarFieldName?: string;
+      calendarEndFieldName?: string;
+    };
+    objectMetadataId: string;
+    workspaceId: string;
+  }) {
     const mainGroupByFieldMetadataId = isDefined(input.mainGroupByFieldName)
       ? await this.resolveGroupByFieldMetadataIdOrThrow({
           workspaceId,
@@ -301,7 +402,6 @@ export class ViewToolIdentifierService {
       : undefined;
 
     return {
-      objectMetadataId,
       mainGroupByFieldMetadataId,
       kanbanAggregateOperationFieldMetadataId,
       calendarFieldMetadataId,

@@ -17,6 +17,7 @@ import { type ToolOutput } from 'src/engine/core-modules/tool/types/tool-output.
 import { CREATABLE_VIEW_TYPES } from 'src/engine/metadata-modules/view/tools/constants/creatable-view-types.constant';
 import { CompleteViewUpsertService } from 'src/engine/metadata-modules/view/tools/services/complete-view-upsert.service';
 import { ViewToolAccessService } from 'src/engine/metadata-modules/view/tools/services/view-tool-access.service';
+import { ViewToolConfigurationService } from 'src/engine/metadata-modules/view/tools/services/view-tool-configuration.service';
 import { ViewToolIdentifierService } from 'src/engine/metadata-modules/view/tools/services/view-tool-identifier.service';
 
 const fieldReferenceShape = {
@@ -34,7 +35,7 @@ const fieldReferenceShape = {
     ),
 };
 
-const upsertCompleteViewFieldSchema = z.object({
+const upsertCompleteViewFieldSchema = z.strictObject({
   ...fieldReferenceShape,
   isVisible: z
     .boolean()
@@ -49,7 +50,7 @@ const upsertCompleteViewFieldSchema = z.object({
     .describe('Column width. Defaults to 150.'),
 });
 
-const upsertCompleteViewFilterSchema = z.object({
+const upsertCompleteViewFilterSchema = z.strictObject({
   ...fieldReferenceShape,
   operand: z
     .enum(ViewFilterOperand)
@@ -75,7 +76,7 @@ const upsertCompleteViewFilterSchema = z.object({
     ),
 });
 
-const upsertCompleteViewSortSchema = z.object({
+const upsertCompleteViewSortSchema = z.strictObject({
   ...fieldReferenceShape,
   direction: z
     .enum(ViewSortDirection)
@@ -84,7 +85,7 @@ const upsertCompleteViewSortSchema = z.object({
     .describe('Sort direction: ASC or DESC. Defaults to ASC.'),
 });
 
-const upsertCompleteViewInputSchema = z.object({
+export const upsertCompleteViewInputSchema = z.strictObject({
   id: z
     .uuid()
     .optional()
@@ -101,7 +102,7 @@ const upsertCompleteViewInputSchema = z.object({
     .enum(CREATABLE_VIEW_TYPES)
     .optional()
     .describe(
-      'View type. Defaults to TABLE on create. Use the *_WIDGET variants for views backing a dashboard widget so they stay out of record index view pickers.',
+      'View type. Defaults to TABLE on create, unchanged on update. Use the *_WIDGET variants for views backing a dashboard widget so they stay out of record index view pickers.',
     ),
   visibility: z
     .enum([ViewVisibility.WORKSPACE, ViewVisibility.UNLISTED])
@@ -179,7 +180,9 @@ DECLARATIVE CHILDREN (replace semantics): fields, filters, and sorts each descri
 - Omitting the key leaves existing entries untouched.
 This means you never need to fetch child ids to edit a view — just pass the desired end state. For surgical single-entry edits, the granular tools (create_view_filter, update_view_sort, etc.) remain available.
 
-VIEW TYPES: TABLE (default), LIST, KANBAN (requires mainGroupByFieldName, a SELECT field), CALENDAR (requires calendarFieldName + calendarLayout).`,
+VIEW TYPES: TABLE (default), LIST, KANBAN (requires mainGroupByFieldName, a SELECT field), CALENDAR (requires calendarFieldName + calendarLayout).
+
+RESULT: the full resulting configuration, in the same shape as get_view. A change that cannot be applied fails with an error and nothing is written.`,
 })
 export class UpsertCompleteViewTool extends BaseTool<
   typeof upsertCompleteViewInputSchema
@@ -190,6 +193,7 @@ export class UpsertCompleteViewTool extends BaseTool<
     private readonly completeViewUpsertService: CompleteViewUpsertService,
     private readonly viewToolAccessService: ViewToolAccessService,
     private readonly viewToolIdentifierService: ViewToolIdentifierService,
+    private readonly viewToolConfigurationService: ViewToolConfigurationService,
   ) {
     super();
   }
@@ -218,7 +222,7 @@ export class UpsertCompleteViewTool extends BaseTool<
       calendarEndFieldMetadataId,
     } =
       await this.viewToolIdentifierService.resolveUpsertCompleteViewIdentifiersOrThrow(
-        { input, existingView, workspaceId },
+        { input, existingView, workspaceId, userWorkspaceId },
       );
 
     const fields = isDefined(input.fields)
@@ -289,17 +293,11 @@ export class UpsertCompleteViewTool extends BaseTool<
     return {
       success: true,
       message: `View "${view.name}" saved`,
-      result: {
-        id: view.id,
-        name: view.name,
-        objectMetadataId,
-        type: view.type,
-        icon: view.icon,
-        visibility: view.visibility,
-        fieldCount: view.viewFields?.length ?? 0,
-        filterCount: view.viewFilters?.length ?? 0,
-        sortCount: view.viewSorts?.length ?? 0,
-      },
+      result:
+        await this.viewToolConfigurationService.getViewConfigurationOrThrow({
+          viewId: view.id,
+          workspaceId,
+        }),
     };
   }
 }
