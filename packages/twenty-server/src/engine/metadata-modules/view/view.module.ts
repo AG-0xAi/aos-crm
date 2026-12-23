@@ -11,6 +11,7 @@ import { ViewPermissionsModule } from 'src/engine/metadata-modules/view-permissi
 import { CompleteViewUpsertService } from 'src/engine/metadata-modules/view/tools/services/complete-view-upsert.service';
 import { ViewWidgetUpsertService } from 'src/engine/metadata-modules/view/services/view-widget-upsert.service';
 import { ViewController } from 'src/engine/metadata-modules/view/controllers/view.controller';
+import { ViewContractModule } from 'src/engine/metadata-modules/view/view-contract.module';
 import { ViewEntity } from 'src/engine/metadata-modules/view/entities/view.entity';
 import { ViewResolver } from 'src/engine/metadata-modules/view/resolvers/view.resolver';
 import { ViewQueryParamsService } from 'src/engine/metadata-modules/view/services/view-query-params.service';
@@ -21,6 +22,7 @@ import { WorkspaceMigrationModule } from 'src/engine/workspace-manager/workspace
   imports: [
     ApplicationTranslationCatalogModule,
     TypeOrmModule.forFeature([ViewEntity]),
+    ViewContractModule,
     ViewPermissionsModule,
     ViewFieldGroupModule,
     ViewFieldModule,

@@ -28,7 +28,9 @@ import {
   ViewException,
   ViewExceptionCode,
 } from 'src/engine/metadata-modules/view/exceptions/view.exception';
+import { ViewContractService } from 'src/engine/metadata-modules/view/services/view-contract.service';
 import { ViewService } from 'src/engine/metadata-modules/view/services/view.service';
+import { type ViewContractInput } from 'src/engine/metadata-modules/view/types/view-contract-input.type';
 import { WorkspaceMigrationBuilderException } from 'src/engine/workspace-manager/workspace-migration/exceptions/workspace-migration-builder-exception';
 import { WorkspaceMigrationValidateBuildAndRunService } from 'src/engine/workspace-manager/workspace-migration/services/workspace-migration-validate-build-and-run-service';
 
@@ -57,6 +59,7 @@ export class CompleteViewUpsertService {
     private readonly workspaceMigrationValidateBuildAndRunService: WorkspaceMigrationValidateBuildAndRunService,
     private readonly flatEntityMapsCacheService: WorkspaceManyOrAllFlatEntityMapsCacheService,
     private readonly applicationService: ApplicationService,
+    private readonly viewContractService: ViewContractService,
   ) {}
 
   async upsertCompleteView({
@@ -77,6 +80,7 @@ export class CompleteViewUpsertService {
     fields,
     filters,
     sorts,
+    contract,
   }: {
     workspaceId: string;
     userWorkspaceId?: string;
@@ -95,7 +99,17 @@ export class CompleteViewUpsertService {
     fields?: CompleteViewFieldSpec[];
     filters?: CompleteViewFilterSpec[];
     sorts?: CompleteViewSortSpec[];
+    contract?: ViewContractInput;
   }): Promise<ViewDTO> {
+    await this.viewContractService.assertViewCanBeSaved({
+      workspaceId,
+      viewId: existingViewId,
+      objectMetadataId,
+      visibility,
+      contract,
+      isContractRequired: true,
+    });
+
     const { workspaceCustomFlatApplication } =
       await this.applicationService.findWorkspaceTwentyStandardAndCustomApplicationOrThrow(
         {
@@ -229,6 +243,20 @@ export class CompleteViewUpsertService {
         validateAndBuildResult,
         'Multiple validation errors occurred while upserting complete view',
       );
+    }
+
+    if (isDefined(contract)) {
+      if (isCreatingView) {
+        await this.viewService.saveContractOfCreatedView({
+          viewId,
+          contract,
+          workspaceId,
+        });
+      } else {
+        await this.viewContractService.validateAndUpsert(viewId, contract, {
+          workspaceId,
+        });
+      }
     }
 
     const view = await this.viewService.findByIdWithRelations(

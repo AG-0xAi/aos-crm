@@ -9,7 +9,9 @@ import {
   ViewException,
   ViewExceptionCode,
 } from 'src/engine/metadata-modules/view/exceptions/view.exception';
+import { ViewContractService } from 'src/engine/metadata-modules/view/services/view-contract.service';
 import { ViewService } from 'src/engine/metadata-modules/view/services/view.service';
+import { fromViewContractToToolOutput } from 'src/engine/metadata-modules/view/tools/utils/from-view-contract-to-tool-output.util';
 
 // Shape returned by get_view and by every view write, so callers can compare them
 @Injectable()
@@ -17,6 +19,7 @@ export class ViewToolConfigurationService {
   constructor(
     private readonly viewService: ViewService,
     private readonly flatEntityMapsCacheService: WorkspaceManyOrAllFlatEntityMapsCacheService,
+    private readonly viewContractService: ViewContractService,
   ) {}
 
   async getViewConfigurationOrThrow({
@@ -42,6 +45,10 @@ export class ViewToolConfigurationService {
       await this.flatEntityMapsCacheService.getOrRecomputeManyOrAllFlatEntityMaps(
         { workspaceId, flatMapsKeys: ['flatFieldMetadataMaps'] },
       );
+
+    const contract = await this.viewContractService.findByViewId(viewId, {
+      workspaceId,
+    });
 
     const toFieldName = (fieldMetadataId?: string | null) =>
       isDefined(fieldMetadataId)
@@ -101,6 +108,9 @@ export class ViewToolConfigurationService {
         fieldName: toFieldName(sort.fieldMetadataId),
         direction: sort.direction,
       })),
+      contract: isDefined(contract)
+        ? fromViewContractToToolOutput(contract)
+        : null,
     };
   }
 }

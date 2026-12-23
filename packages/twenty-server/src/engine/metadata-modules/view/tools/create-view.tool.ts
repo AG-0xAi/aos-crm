@@ -16,8 +16,10 @@ import { type ToolExecuteArgs } from 'src/engine/core-modules/tool-provider/type
 import { type ToolOutput } from 'src/engine/core-modules/tool/types/tool-output.type';
 import { ViewFieldService } from 'src/engine/metadata-modules/view-field/services/view-field.service';
 import { ViewService } from 'src/engine/metadata-modules/view/services/view.service';
+import { viewContractInputSchema } from 'src/engine/metadata-modules/view/schemas/view-contract-input.schema';
 import { CREATABLE_VIEW_TYPES } from 'src/engine/metadata-modules/view/tools/constants/creatable-view-types.constant';
 import { ViewToolIdentifierService } from 'src/engine/metadata-modules/view/tools/services/view-tool-identifier.service';
+import { toCodedViewError } from 'src/engine/metadata-modules/view/tools/utils/to-coded-view-error.util';
 import {
   ViewException,
   ViewExceptionCode,
@@ -93,6 +95,11 @@ const createViewInputSchema = z.object({
     .describe(
       'Field names to display in the view as columns (for TABLE) or cards (for KANBAN/CALENDAR). Fields are displayed in the order provided. Use get_field_metadata to find available field names.',
     ),
+  contract: viewContractInputSchema
+    .optional()
+    .describe(
+      'View contract: who keeps the view up to date and how. Required when visibility is WORKSPACE, not allowed when it is UNLISTED.',
+    ),
 });
 
 @DefineTool({
@@ -100,7 +107,7 @@ const createViewInputSchema = z.object({
   category: ToolCategory.VIEW,
   requiredPermissionFlags: [PermissionFlagType.VIEWS],
   description:
-    'Create a new view for an object. Views define how records are displayed. For KANBAN views, mainGroupByFieldName is required and must be a SELECT field (e.g., "stage", "status"). For CALENDAR views, calendarFieldName and calendarLayout are required.',
+    'Create a new view for an object. Views define how records are displayed. For KANBAN views, mainGroupByFieldName is required and must be a SELECT field (e.g., "stage", "status"). For CALENDAR views, calendarFieldName and calendarLayout are required. WORKSPACE views need a contract, otherwise the call fails with VIEW_CONTRACT_REQUIRED and lists what is missing.',
 })
 export class CreateViewTool extends BaseTool<typeof createViewInputSchema> {
   readonly inputSchema = createViewInputSchema;
@@ -113,7 +120,17 @@ export class CreateViewTool extends BaseTool<typeof createViewInputSchema> {
     super();
   }
 
-  async execute({
+  async execute(
+    args: ToolExecuteArgs<typeof createViewInputSchema>,
+  ): Promise<ToolOutput> {
+    try {
+      return await this.createView(args);
+    } catch (error) {
+      throw toCodedViewError(error);
+    }
+  }
+
+  private async createView({
     input,
     context: { workspaceId, userWorkspaceId },
   }: ToolExecuteArgs<typeof createViewInputSchema>): Promise<ToolOutput> {
@@ -225,6 +242,8 @@ export class CreateViewTool extends BaseTool<typeof createViewInputSchema> {
       },
       workspaceId,
       createdByUserWorkspaceId: userWorkspaceId,
+      contract: input.contract,
+      isContractRequired: true,
     });
 
     if (isNonEmptyArray(fieldMetadataIds)) {
