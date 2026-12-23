@@ -17,6 +17,9 @@ import { type ApplicationVersionValidationService } from 'src/engine/core-module
 import { type ApplicationRegistrationVersionService } from 'src/engine/core-modules/application/application-registration-version/application-registration-version.service';
 import { type ApplicationRegistrationEntity } from 'src/engine/core-modules/application/application-registration/application-registration.entity';
 import { ApplicationRegistrationSourceType } from 'src/engine/core-modules/application/application-registration/enums/application-registration-source-type.enum';
+import { type ApplicationRegistrationLookupService } from 'src/engine/core-modules/application/application-registration/application-registration-lookup/application-registration-lookup.service';
+import { ApplicationRegistrationAvailability } from 'src/engine/core-modules/application/application-registration/enums/application-registration-availability.enum';
+import { ApplicationExceptionCode } from 'src/engine/core-modules/application/application.exception';
 import { type ApplicationLookupService } from 'src/engine/core-modules/application/application-lookup/application-lookup.service';
 import { type ApplicationService } from 'src/engine/core-modules/application/application.service';
 import { type CacheLockService } from 'src/engine/core-modules/cache-lock/cache-lock.service';
@@ -53,6 +56,10 @@ describe('ApplicationInstallService', () => {
   const applicationLookupService = {
     findByUniversalIdentifier: jest.fn(),
   };
+  const applicationRegistrationLookupService = {
+    findGrantedRegistrationIds: jest.fn(),
+    findAvailabilityByRegistrationIds: jest.fn(),
+  };
   const applicationPackageFetcherService = {
     resolvePackage: jest.fn(),
     cleanupExtractedDir: jest.fn(),
@@ -67,11 +74,13 @@ describe('ApplicationInstallService', () => {
         id: APPLICATION_REGISTRATION_ID,
         universalIdentifier: APPLICATION_UNIVERSAL_IDENTIFIER,
         sourceType: ApplicationRegistrationSourceType.NPM,
+        isListed: true,
         manifest: null,
       }),
     } as unknown as Repository<ApplicationRegistrationEntity>,
     applicationService as unknown as ApplicationService,
     applicationLookupService as unknown as ApplicationLookupService,
+    applicationRegistrationLookupService as unknown as ApplicationRegistrationLookupService,
     applicationPackageFetcherService as unknown as ApplicationPackageFetcherService,
     {
       validateVersionProgression: jest.fn().mockReturnValue({ allowed: true }),
@@ -109,6 +118,15 @@ describe('ApplicationInstallService', () => {
 
   beforeEach(async () => {
     jest.clearAllMocks();
+
+    applicationRegistrationLookupService.findGrantedRegistrationIds.mockResolvedValue(
+      new Set(),
+    );
+    applicationRegistrationLookupService.findAvailabilityByRegistrationIds.mockResolvedValue(
+      new Map([
+        [APPLICATION_REGISTRATION_ID, ApplicationRegistrationAvailability.ALL],
+      ]),
+    );
 
     extractedDir = await fs.mkdtemp(join(tmpdir(), 'application-install-'));
 
@@ -198,5 +216,87 @@ describe('ApplicationInstallService', () => {
       APPLICATION_ID,
       expect.objectContaining({ logo: LOGO_PATH }),
     );
+  });
+  describe('access check', () => {
+    const denyWorkspace = (
+      availability: ApplicationRegistrationAvailability,
+    ) => {
+      applicationRegistrationLookupService.findAvailabilityByRegistrationIds.mockResolvedValue(
+        new Map([[APPLICATION_REGISTRATION_ID, availability]]),
+      );
+      applicationLookupService.findByUniversalIdentifier.mockResolvedValue(
+        null,
+      );
+    };
+
+    it.each([
+      ApplicationRegistrationAvailability.GRANTED,
+      ApplicationRegistrationAvailability.NONE,
+    ])(
+      'denies a workspace without a grant when availability is %s',
+      async (availability) => {
+        denyWorkspace(availability);
+
+        await expect(install()).rejects.toMatchObject({
+          code: ApplicationExceptionCode.FORBIDDEN,
+        });
+        expect(applicationService.create).not.toHaveBeenCalled();
+        expect(
+          applicationPackageFetcherService.resolvePackage,
+        ).not.toHaveBeenCalled();
+      },
+    );
+
+    it('allows a granted workspace', async () => {
+      denyWorkspace(ApplicationRegistrationAvailability.GRANTED);
+      applicationRegistrationLookupService.findGrantedRegistrationIds.mockResolvedValue(
+        new Set([APPLICATION_REGISTRATION_ID]),
+      );
+      applicationService.create.mockResolvedValue({ id: APPLICATION_ID });
+
+      await expect(install()).resolves.not.toThrow();
+      expect(
+        applicationPackageFetcherService.resolvePackage,
+      ).toHaveBeenCalled();
+    });
+
+    it('denies a workspace whose application row has no version', async () => {
+      denyWorkspace(ApplicationRegistrationAvailability.NONE);
+      applicationLookupService.findByUniversalIdentifier.mockResolvedValue({
+        id: APPLICATION_ID,
+        version: null,
+      });
+
+      await expect(install()).rejects.toMatchObject({
+        code: ApplicationExceptionCode.FORBIDDEN,
+      });
+    });
+
+    it('lets a workspace that has the application installed upgrade it', async () => {
+      denyWorkspace(ApplicationRegistrationAvailability.NONE);
+      applicationLookupService.findByUniversalIdentifier.mockResolvedValue({
+        id: APPLICATION_ID,
+        version: '1.0.0',
+      });
+
+      await expect(install()).resolves.not.toThrow();
+    });
+
+    it('allows a non-granted workspace on the operator path', async () => {
+      denyWorkspace(ApplicationRegistrationAvailability.NONE);
+      applicationService.create.mockResolvedValue({ id: APPLICATION_ID });
+
+      await expect(
+        service.installApplication({
+          appRegistrationId: APPLICATION_REGISTRATION_ID,
+          workspaceId: WORKSPACE_ID,
+          skipWorkspaceCompatibilityCheck: true,
+          bypassAccessCheck: true,
+        }),
+      ).resolves.not.toThrow();
+      expect(
+        applicationPackageFetcherService.resolvePackage,
+      ).toHaveBeenCalled();
+    });
   });
 });

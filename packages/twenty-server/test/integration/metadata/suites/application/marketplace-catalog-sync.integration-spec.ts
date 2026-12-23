@@ -10,11 +10,13 @@ import { buildBaseManifest } from 'test/integration/metadata/suites/application/
 import { buildNpmRegistryPackage } from 'test/integration/metadata/suites/application/utils/build-npm-registry-package.util';
 import { cleanupApplicationAndAppRegistration } from 'test/integration/metadata/suites/application/utils/cleanup-application-and-app-registration.util';
 import { findApplicationRegistrationByUniversalIdentifier } from 'test/integration/metadata/suites/application/utils/find-application-registration-by-universal-identifier.util';
+import { grantWorkspaceAccessToRegistration } from 'test/integration/metadata/suites/application/utils/grant-workspace-access-to-registration.util';
 import { insertCatalogApplicationRegistration } from 'test/integration/metadata/suites/application/utils/insert-catalog-application-registration.util';
 import { stubNpmRegistry } from 'test/integration/metadata/suites/application/utils/stub-npm-registry.util';
 import { syncMarketplaceCatalogFromRegistryPackage } from 'test/integration/metadata/suites/application/utils/sync-marketplace-catalog-from-registry-package.util';
 import { upsertApplicationRegistrationFromCatalog } from 'test/integration/metadata/suites/application/utils/upsert-application-registration-from-catalog.util';
 import { makeAdminPanelApiRequest } from 'test/integration/twenty-config/utils/make-admin-panel-api-request.util';
+import { generateYCombinatorAdminAccessToken } from 'test/integration/utils/generate-ycombinator-admin-access-token.util';
 import { getAppProviderByClassName } from 'test/integration/utils/get-app-provider-by-class-name.util';
 import { type DataSource } from 'typeorm';
 
@@ -1050,7 +1052,7 @@ describe('Marketplace Catalog Sync (integration)', () => {
       );
     });
 
-    it('should install a tarball app and return the application id', async () => {
+    const uploadTarballApp = async (): Promise<string> => {
       const universalIdentifier = crypto.randomUUID();
       const roleId = crypto.randomUUID();
 
@@ -1137,6 +1139,14 @@ describe('Marketplace Catalog Sync (integration)', () => {
       expect(uploadRes.body.errors).toBeUndefined();
       expect(uploadRes.body.data.uploadAppTarball.id).toBeDefined();
 
+      return universalIdentifier;
+    };
+
+    it('should install a tarball app once the server admin has granted the workspace', async () => {
+      const universalIdentifier = await uploadTarballApp();
+
+      await grantWorkspaceAccessToRegistration({ universalIdentifier });
+
       try {
         const installRes = await gqlRequest(INSTALL_MUTATION, {
           universalIdentifier,
@@ -1145,6 +1155,35 @@ describe('Marketplace Catalog Sync (integration)', () => {
         expect(installRes.body.errors).toBeUndefined();
         expect(installRes.body.data.installApplication).toBeDefined();
         expect(installRes.body.data.installApplication.id).toBeDefined();
+      } finally {
+        await cleanupApplicationAndAppRegistration({
+          applicationUniversalIdentifier: universalIdentifier,
+        });
+      }
+    }, 120000);
+
+    it('should not install an upload that nobody granted, from its own or a second workspace', async () => {
+      const universalIdentifier = await uploadTarballApp();
+      const secondWorkspaceToken = await generateYCombinatorAdminAccessToken();
+
+      try {
+        for (const token of [
+          APPLE_JANE_ADMIN_ACCESS_TOKEN,
+          secondWorkspaceToken,
+        ]) {
+          const installRes = await request(baseUrl)
+            .post('/metadata')
+            .set('Authorization', `Bearer ${token}`)
+            .send({
+              query: INSTALL_MUTATION,
+              variables: { universalIdentifier },
+            })
+            .expect(200);
+
+          expect(installRes.body.errors[0].message).toContain(
+            'No application registration found',
+          );
+        }
       } finally {
         await cleanupApplicationAndAppRegistration({
           applicationUniversalIdentifier: universalIdentifier,

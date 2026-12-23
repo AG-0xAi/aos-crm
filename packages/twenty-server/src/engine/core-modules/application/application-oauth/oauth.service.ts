@@ -16,7 +16,12 @@ import { ApplicationAuthorizationService } from 'src/engine/core-modules/applica
 import { ApplicationInstallService } from 'src/engine/core-modules/application/application-install/application-install.service';
 import { ApplicationRegistrationEntity } from 'src/engine/core-modules/application/application-registration/application-registration.entity';
 import { ApplicationRegistrationService } from 'src/engine/core-modules/application/application-registration/application-registration.service';
+import { ApplicationRegistrationSourceType } from 'src/engine/core-modules/application/application-registration/enums/application-registration-source-type.enum';
 import { ApplicationEntity } from 'src/engine/core-modules/application/application.entity';
+import {
+  ApplicationException,
+  ApplicationExceptionCode,
+} from 'src/engine/core-modules/application/application.exception';
 import { ApplicationService } from 'src/engine/core-modules/application/application.service';
 import { OAuthErrorResponse } from 'src/engine/core-modules/application/application-oauth/types/oauth-error-response.type';
 import { OAuthTokenResponse } from 'src/engine/core-modules/application/application-oauth/types/oauth-token-response.type';
@@ -224,10 +229,26 @@ export class OAuthService {
       );
     }
 
-    const application = await this.findOrInstallApplication(
-      applicationRegistration,
-      authCodeToken.workspaceId,
-    );
+    let application: ApplicationEntity;
+
+    try {
+      application = await this.findOrInstallApplication(
+        applicationRegistration,
+        authCodeToken.workspaceId,
+      );
+    } catch (error) {
+      if (
+        error instanceof ApplicationException &&
+        error.code === ApplicationExceptionCode.FORBIDDEN
+      ) {
+        return this.errorResponse(
+          'access_denied',
+          'This application is not available to the workspace',
+        );
+      }
+
+      throw error;
+    }
 
     const userWorkspace = await this.userWorkspaceRepository.findOne({
       where: {
@@ -765,11 +786,26 @@ export class OAuthService {
       },
     );
 
-    if (existingApplication) {
-      return existingApplication;
-    }
+    const isOAuthOnly =
+      applicationRegistration.sourceType ===
+      ApplicationRegistrationSourceType.OAUTH_ONLY;
+    const isLocal =
+      applicationRegistration.sourceType ===
+      ApplicationRegistrationSourceType.LOCAL;
 
     try {
+      if (existingApplication) {
+        // The row may predate a change of source type or availability.
+        // OAUTH_ONLY and LOCAL have no access rule, same as installApplication
+        if (!isOAuthOnly && !isLocal) {
+          await this.applicationInstallService.assertWorkspaceCanAccessRegistration(
+            { appRegistration: applicationRegistration, workspaceId },
+          );
+        }
+
+        return existingApplication;
+      }
+
       await this.applicationInstallService.installApplication({
         appRegistrationId: applicationRegistration.id,
         workspaceId,
@@ -792,6 +828,18 @@ export class OAuthService {
         `Install succeeded but application not found in workspace, falling back to bare creation`,
       );
     } catch (error) {
+      if (!isOAuthOnly) {
+        this.logger.warn(
+          `Access check or auto-install failed for ${applicationRegistration.name}, refusing the code exchange`,
+          error,
+        );
+
+        throw new ApplicationException(
+          `Application registration ${applicationRegistration.id} is not available to workspace ${workspaceId}`,
+          ApplicationExceptionCode.FORBIDDEN,
+        );
+      }
+
       this.logger.warn(
         `Auto-install failed for ${applicationRegistration.name}, falling back to bare creation`,
         error,
@@ -802,7 +850,10 @@ export class OAuthService {
       universalIdentifier: applicationRegistration.universalIdentifier,
       name: applicationRegistration.name,
       description: `OAuth application registered as "${applicationRegistration.name}"`,
-      version: applicationRegistration.latestAvailableVersion ?? '1.0.0',
+      // A version means "installed" to the access rule, and only OAUTH_ONLY has nothing to install
+      version: isOAuthOnly
+        ? (applicationRegistration.latestAvailableVersion ?? '1.0.0')
+        : null,
       sourcePath: 'oauth-install',
       sourceType: applicationRegistration.sourceType,
       applicationRegistrationId: applicationRegistration.id,

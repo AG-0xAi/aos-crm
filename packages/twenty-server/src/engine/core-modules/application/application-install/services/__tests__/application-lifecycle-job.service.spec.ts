@@ -22,6 +22,9 @@ describe('ApplicationLifecycleJobService', () => {
     findRegistrationByUniversalIdentifier: jest
       .fn()
       .mockResolvedValue({ id: 'application-registration-id' }),
+    findInstallableRegistrationByUniversalIdentifier: jest
+      .fn()
+      .mockResolvedValue({ id: 'application-registration-id' }),
   } as unknown as MarketplaceQueryService;
 
   const cacheLockService = {
@@ -104,4 +107,43 @@ describe('ApplicationLifecycleJobService', () => {
       expect(workspaceQueueService.add).not.toHaveBeenCalled();
     },
   );
+
+  describe('triggerInstallApplication', () => {
+    it('asks the access rule about the caller workspace before enqueueing', async () => {
+      mockInFlightJobIds([]);
+      jest
+        .spyOn(workspaceQueueService, 'add')
+        .mockResolvedValue(buildJobId('install'));
+
+      await service.triggerInstallApplication({
+        universalIdentifier: UNIVERSAL_IDENTIFIER,
+        workspaceId: WORKSPACE_ID,
+      });
+
+      expect(
+        marketplaceQueryService.findInstallableRegistrationByUniversalIdentifier,
+      ).toHaveBeenCalledWith({
+        universalIdentifier: UNIVERSAL_IDENTIFIER,
+        workspaceId: WORKSPACE_ID,
+      });
+      expect(workspaceQueueService.add).toHaveBeenCalledTimes(1);
+    });
+
+    it('enqueues nothing when the workspace may not access the registration', async () => {
+      jest
+        .spyOn(
+          marketplaceQueryService,
+          'findInstallableRegistrationByUniversalIdentifier',
+        )
+        .mockRejectedValueOnce(new Error('No application registration found'));
+
+      await expect(
+        service.triggerInstallApplication({
+          universalIdentifier: UNIVERSAL_IDENTIFIER,
+          workspaceId: WORKSPACE_ID,
+        }),
+      ).rejects.toThrow('No application registration found');
+      expect(workspaceQueueService.add).not.toHaveBeenCalled();
+    });
+  });
 });

@@ -57,6 +57,7 @@ export class PreInstalledAppsService {
           await this.applicationInstallService.installApplication({
             appRegistrationId: registration.id,
             workspaceId,
+            bypassAccessCheck: true,
           });
         } catch (error) {
           this.logger.error(
@@ -89,6 +90,7 @@ export class PreInstalledAppsService {
           await this.applicationInstallService.installApplication({
             appRegistrationId: registration.id,
             workspaceId,
+            bypassAccessCheck: true,
           });
         } catch (error) {
           if (

@@ -381,11 +381,35 @@ export type ApplicationRegistration = {
   updatedAt: Scalars['DateTime']['output'];
 };
 
+export type ApplicationRegistrationAccess = {
+  __typename?: 'ApplicationRegistrationAccess';
+  applicationRegistrationId: Scalars['UUID']['output'];
+  availability: ApplicationRegistrationAvailability;
+  updatedByUserId?: Maybe<Scalars['UUID']['output']>;
+};
+
+export enum ApplicationRegistrationAvailability {
+  ALL = 'ALL',
+  GRANTED = 'GRANTED',
+  NONE = 'NONE'
+}
+
 export enum ApplicationRegistrationConfigurationIssue {
   MISSING_OWNER_WORKSPACE = 'MISSING_OWNER_WORKSPACE',
   MISSING_REQUIRED_SERVER_VARIABLES = 'MISSING_REQUIRED_SERVER_VARIABLES',
   NOT_INSTALLED_ON_OWNER_WORKSPACE = 'NOT_INSTALLED_ON_OWNER_WORKSPACE'
 }
+
+export type ApplicationRegistrationGrant = {
+  __typename?: 'ApplicationRegistrationGrant';
+  applicationRegistrationId: Scalars['UUID']['output'];
+  createdAt: Scalars['DateTime']['output'];
+  grantedByUserId?: Maybe<Scalars['UUID']['output']>;
+  id: Scalars['UUID']['output'];
+  workspaceId: Scalars['UUID']['output'];
+  workspaceName?: Maybe<Scalars['String']['output']>;
+  workspaceSubdomain: Scalars['String']['output'];
+};
 
 export type ApplicationRegistrationInstalledWorkspaces = {
   __typename?: 'ApplicationRegistrationInstalledWorkspaces';
@@ -669,18 +693,21 @@ export type Mutation = {
   deleteJobs: DeleteJobsResponse;
   deleteWorkspaceUsageLimit: Scalars['Boolean']['output'];
   generateTwoFactorAuthenticationRecoveryCodeAsServerAdmin: TwoFactorAuthenticationRecoveryCode;
+  grantApplicationRegistrationToWorkspace: ApplicationRegistrationGrant;
   grantWorkspaceCredits: AdminPanelWorkspaceCreditGrant;
   refreshUpgradeStatus: InstanceAndAllWorkspacesUpgradeStatus;
   removeAiProvider: Scalars['Boolean']['output'];
   removeModelFromProvider: Scalars['Boolean']['output'];
   resendSignUpInvitation: SignUpInvitation;
   retryJobs: RetryJobsResponse;
+  revokeApplicationRegistrationFromWorkspace: Scalars['Boolean']['output'];
   revokeSignUpInvitation: SignUpInvitation;
   revokeSigningKey: SigningKeyDto;
   revokeWorkspaceCreditGrant: AdminPanelWorkspaceCreditGrant;
   setAdminAiModelEnabled: Scalars['Boolean']['output'];
   setAdminAiModelsEnabled: Scalars['Boolean']['output'];
   setAdminDefaultAiModel: Scalars['Boolean']['output'];
+  setApplicationRegistrationAvailability: ApplicationRegistrationAccess;
   setMaintenanceMode: Scalars['Boolean']['output'];
   syncMarketplaceCatalog: Scalars['Boolean']['output'];
   updateAdminApplicationRegistration: ApplicationRegistration;
@@ -751,6 +778,12 @@ export type MutationGenerateTwoFactorAuthenticationRecoveryCodeAsServerAdminArgs
 };
 
 
+export type MutationGrantApplicationRegistrationToWorkspaceArgs = {
+  applicationRegistrationId: Scalars['UUID']['input'];
+  workspaceId: Scalars['UUID']['input'];
+};
+
+
 export type MutationGrantWorkspaceCreditsArgs = {
   amount: Scalars['Float']['input'];
   clientOperationId: Scalars['UUID']['input'];
@@ -781,6 +814,12 @@ export type MutationResendSignUpInvitationArgs = {
 export type MutationRetryJobsArgs = {
   jobIds: Array<Scalars['String']['input']>;
   queueName: Scalars['String']['input'];
+};
+
+
+export type MutationRevokeApplicationRegistrationFromWorkspaceArgs = {
+  applicationRegistrationId: Scalars['UUID']['input'];
+  workspaceId: Scalars['UUID']['input'];
 };
 
 
@@ -815,6 +854,12 @@ export type MutationSetAdminAiModelsEnabledArgs = {
 export type MutationSetAdminDefaultAiModelArgs = {
   modelId: Scalars['String']['input'];
   tier: AiModelTier;
+};
+
+
+export type MutationSetApplicationRegistrationAvailabilityArgs = {
+  applicationRegistrationId: Scalars['UUID']['input'];
+  availability: ApplicationRegistrationAvailability;
 };
 
 
@@ -878,6 +923,8 @@ export type Query = {
   findAdminApplicationRegistrationStats: ApplicationRegistrationStats;
   findAdminApplicationRegistrationVariables: Array<ApplicationRegistrationVariable>;
   findAllApplicationRegistrations: PaginatedApplicationRegistrations;
+  findApplicationRegistrationAvailability: ApplicationRegistrationAccess;
+  findApplicationRegistrationGrants: Array<ApplicationRegistrationGrant>;
   findOneAdminApplicationRegistration: ApplicationRegistration;
   getAdminAiModels: AdminAiModels;
   getAdminAiUsageByWorkspace: Array<UsageBreakdownItem>;
@@ -956,6 +1003,16 @@ export type QueryFindAllApplicationRegistrationsArgs = {
   offset?: InputMaybe<Scalars['Int']['input']>;
   searchTerm?: InputMaybe<Scalars['String']['input']>;
   sourceTypes?: InputMaybe<Array<ApplicationRegistrationSourceType>>;
+};
+
+
+export type QueryFindApplicationRegistrationAvailabilityArgs = {
+  applicationRegistrationId: Scalars['UUID']['input'];
+};
+
+
+export type QueryFindApplicationRegistrationGrantsArgs = {
+  applicationRegistrationId: Scalars['UUID']['input'];
 };
 
 

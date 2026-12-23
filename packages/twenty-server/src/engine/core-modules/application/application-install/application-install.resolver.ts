@@ -363,7 +363,10 @@ export class ApplicationInstallResolver {
   }): Promise<void> {
     const registration =
       await this.marketplaceQueryService.findInstallableRegistrationByUniversalIdentifier(
-        params.universalIdentifier,
+        {
+          universalIdentifier: params.universalIdentifier,
+          workspaceId: params.workspaceId,
+        },
       );
 
     await this.applicationInstallService.installApplication({

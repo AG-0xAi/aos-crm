@@ -23,7 +23,7 @@ import {
 } from 'src/engine/core-modules/application/application-registration/application-registration.exception';
 import { ApplicationRegistrationLookupService } from 'src/engine/core-modules/application/application-registration/application-registration-lookup/application-registration-lookup.service';
 import { getApplicationAuthorDisplayName } from 'src/engine/core-modules/application/application-registration/utils/get-application-author-display-name.util';
-import { isRegistrationVisibleToUsers } from 'src/engine/core-modules/application/application-marketplace/utils/is-registration-visible-to-users.util';
+import { canWorkspaceAccessRegistration } from 'src/engine/core-modules/application/application-marketplace/utils/can-workspace-access-registration.util';
 import { ApplicationService } from 'src/engine/core-modules/application/application.service';
 
 @Injectable()
@@ -38,9 +38,11 @@ export class MarketplaceQueryService {
   async findManyMarketplaceApps({
     universalIdentifiers,
     isVetted,
+    workspaceId,
   }: {
     universalIdentifiers?: string[];
     isVetted?: boolean;
+    workspaceId?: string;
   } = {}): Promise<MarketplaceAppDTO[]> {
     const appsByUniversalIdentifier =
       (await this.coreEntityCacheService.get(
@@ -48,7 +50,7 @@ export class MarketplaceQueryService {
         MARKETPLACE_CATALOG_CACHE_ENTITY_ID,
       )) ?? {};
 
-    const apps = isNonEmptyArray(universalIdentifiers)
+    const cachedApps = isNonEmptyArray(universalIdentifiers)
       ? universalIdentifiers
           .map(
             (universalIdentifier) =>
@@ -56,6 +58,23 @@ export class MarketplaceQueryService {
           )
           .filter(isDefined)
       : Object.values(appsByUniversalIdentifier);
+
+    const accessibleRegistrations = await this.filterAccessibleRegistrations({
+      registrations:
+        await this.applicationRegistrationLookupService.findManyAccessInfoByUniversalIdentifiers(
+          cachedApps.map((app) => app.id),
+        ),
+      workspaceId,
+    });
+    const accessibleUniversalIdentifiers = new Set(
+      accessibleRegistrations.map(
+        (registration) => registration.universalIdentifier,
+      ),
+    );
+
+    const apps = cachedApps.filter((app) =>
+      accessibleUniversalIdentifiers.has(app.id),
+    );
 
     if (!isDefined(isVetted)) {
       return apps;
@@ -68,36 +87,12 @@ export class MarketplaceQueryService {
     universalIdentifier: string,
     workspaceId?: string,
   ): Promise<MarketplaceAppDetailDTO> {
-    const registration =
-      await this.findRegistrationByUniversalIdentifier(universalIdentifier);
-
-    if (
-      !isRegistrationVisibleToUsers(registration) &&
-      !(await this.isInstalledInWorkspace(registration, workspaceId))
-    ) {
-      throw new ApplicationRegistrationException(
-        `No application registration found for identifier "${universalIdentifier}"`,
-        ApplicationRegistrationExceptionCode.APPLICATION_REGISTRATION_NOT_FOUND,
-      );
-    }
+    const registration = await this.findAccessibleRegistrationOrThrow({
+      universalIdentifier,
+      workspaceId,
+    });
 
     return this.toMarketplaceAppDetailDTO(registration);
-  }
-
-  private async isInstalledInWorkspace(
-    registration: ApplicationRegistrationEntity,
-    workspaceId?: string,
-  ): Promise<boolean> {
-    if (!isDefined(workspaceId)) {
-      return false;
-    }
-
-    return isDefined(
-      await this.applicationService.findOneApplication({
-        universalIdentifier: registration.universalIdentifier,
-        workspaceId,
-      }),
-    );
   }
 
   async findRegistrationByUniversalIdentifier(
@@ -119,13 +114,35 @@ export class MarketplaceQueryService {
     return registration;
   }
 
-  async findInstallableRegistrationByUniversalIdentifier(
-    universalIdentifier: string,
-  ): Promise<ApplicationRegistrationEntity> {
+  async findInstallableRegistrationByUniversalIdentifier({
+    universalIdentifier,
+    workspaceId,
+  }: {
+    universalIdentifier: string;
+    workspaceId: string;
+  }): Promise<ApplicationRegistrationEntity> {
+    return this.findAccessibleRegistrationOrThrow({
+      universalIdentifier,
+      workspaceId,
+    });
+  }
+
+  private async findAccessibleRegistrationOrThrow({
+    universalIdentifier,
+    workspaceId,
+  }: {
+    universalIdentifier: string;
+    workspaceId?: string;
+  }): Promise<ApplicationRegistrationEntity> {
     const registration =
       await this.findRegistrationByUniversalIdentifier(universalIdentifier);
 
-    if (!isRegistrationVisibleToUsers(registration)) {
+    const [accessible] = await this.filterAccessibleRegistrations({
+      registrations: [registration],
+      workspaceId,
+    });
+
+    if (!isDefined(accessible)) {
       throw new ApplicationRegistrationException(
         `No application registration found for identifier "${universalIdentifier}"`,
         ApplicationRegistrationExceptionCode.APPLICATION_REGISTRATION_NOT_FOUND,
@@ -133,6 +150,60 @@ export class MarketplaceQueryService {
     }
 
     return registration;
+  }
+
+  private async filterAccessibleRegistrations<
+    T extends Pick<
+      ApplicationRegistrationEntity,
+      'id' | 'universalIdentifier' | 'sourceType' | 'isListed'
+    >,
+  >({
+    registrations,
+    workspaceId,
+  }: {
+    registrations: T[];
+    workspaceId?: string;
+  }): Promise<T[]> {
+    const availabilityByRegistrationId =
+      await this.applicationRegistrationLookupService.findAvailabilityByRegistrationIds(
+        registrations.map(({ id }) => id),
+      );
+
+    if (!isDefined(workspaceId)) {
+      return registrations.filter((registration) =>
+        canWorkspaceAccessRegistration({
+          registration,
+          availability: availabilityByRegistrationId.get(registration.id),
+        }),
+      );
+    }
+
+    const [grantedRegistrationIds, installedApplications] = await Promise.all([
+      this.applicationRegistrationLookupService.findGrantedRegistrationIds({
+        workspaceId,
+        applicationRegistrationIds: registrations.map(({ id }) => id),
+      }),
+      this.applicationService.findManyInstalledFlatApplications(workspaceId),
+    ]);
+    const installedUniversalIdentifiers = new Set(
+      installedApplications
+        .filter(({ version }) => isDefined(version))
+        .map(({ universalIdentifier }) => universalIdentifier),
+    );
+
+    return registrations.filter((registration) =>
+      canWorkspaceAccessRegistration({
+        registration,
+        availability: availabilityByRegistrationId.get(registration.id),
+        workspaceId,
+        grantedWorkspaceIds: grantedRegistrationIds.has(registration.id)
+          ? [workspaceId]
+          : [],
+        isInstalled: installedUniversalIdentifiers.has(
+          registration.universalIdentifier,
+        ),
+      }),
+    );
   }
 
   private async toMarketplaceAppDetailDTO(

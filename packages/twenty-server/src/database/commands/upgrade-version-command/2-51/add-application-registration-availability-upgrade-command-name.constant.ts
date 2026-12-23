@@ -1,0 +1,2 @@
+export const ADD_APPLICATION_REGISTRATION_AVAILABILITY_UPGRADE_COMMAND_NAME =
+  '2.51.0_AddApplicationRegistrationAvailabilityFastInstanceCommand_1795300000000';

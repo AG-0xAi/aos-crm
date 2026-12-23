@@ -2,7 +2,7 @@ import { BETTY_TEMPLATES } from 'src/engine/api/mcp/constants/betty-template-cat
 import { createInstallTemplateTool } from 'src/engine/api/mcp/tools/install-template.tool';
 import { createListTemplatesTool } from 'src/engine/api/mcp/tools/list-templates.tool';
 
-import { MarketplaceQueryService } from 'src/engine/core-modules/application/application-marketplace/marketplace-query.service';
+import { ApplicationRegistrationAvailability } from 'src/engine/core-modules/application/application-registration/enums/application-registration-availability.enum';
 import { ApplicationRegistrationSourceType } from 'src/engine/core-modules/application/application-registration/enums/application-registration-source-type.enum';
 
 const FINANZAS = BETTY_TEMPLATES[0];
@@ -14,12 +14,16 @@ type World = {
   installedIn: Set<string>;
   adminOf: Set<string>;
   installFails?: boolean;
+  availability: ApplicationRegistrationAvailability;
+  grantedTo: Set<string>;
 };
 
 const buildWorld = (overrides: Partial<World> = {}): World => ({
   registered: true,
   installedIn: new Set(),
   adminOf: new Set([WORKSPACE_A, WORKSPACE_B]),
+  availability: ApplicationRegistrationAvailability.ALL,
+  grantedTo: new Set(),
   ...overrides,
 });
 
@@ -39,7 +43,20 @@ const buildServices = (world: World) => {
     install,
     applicationRegistrationLookupService: {
       findOneByUniversalIdentifierGlobal: jest.fn(async () =>
-        world.registered ? { id: 'registration-1' } : null,
+        world.registered
+          ? {
+              id: 'registration-1',
+              sourceType: ApplicationRegistrationSourceType.TARBALL,
+              isListed: false,
+            }
+          : null,
+      ),
+      findAvailabilityByRegistrationIds: jest.fn(
+        async () => new Map([['registration-1', world.availability]]),
+      ),
+      findGrantedRegistrationIds: jest.fn(
+        async ({ workspaceId }: { workspaceId: string }) =>
+          new Set(world.grantedTo.has(workspaceId) ? ['registration-1'] : []),
       ),
     } as never,
     applicationLookupService: {
@@ -107,6 +124,29 @@ describe('list_templates', () => {
   });
 });
 
+describe('list_templates access', () => {
+  it('lists a GRANTED template only for the workspace holding the grant', async () => {
+    const services = buildServices(
+      buildWorld({
+        availability: ApplicationRegistrationAvailability.GRANTED,
+        grantedTo: new Set([WORKSPACE_A]),
+      }),
+    );
+
+    const fromA = await createListTemplatesTool({
+      workspaceId: WORKSPACE_A,
+      ...services,
+    }).execute();
+    const fromB = await createListTemplatesTool({
+      workspaceId: WORKSPACE_B,
+      ...services,
+    }).execute();
+
+    expect(fromA.templates).toHaveLength(1);
+    expect(fromB.templates).toEqual([]);
+  });
+});
+
 describe('install_template', () => {
   it('installs once and answers already_installed on the second call without installing again', async () => {
     const world = buildWorld();
@@ -130,48 +170,55 @@ describe('install_template', () => {
     expect(install).toHaveBeenCalledTimes(1);
   });
 
-  it('installs a TARBALL registration that is unlisted and absent from the marketplace catalog', async () => {
-    const world = buildWorld();
-    const services = buildServices(world);
-    const unlistedTarball = {
-      id: 'registration-1',
-      sourceType: ApplicationRegistrationSourceType.TARBALL,
-      isListed: false,
-    };
-    const catalogService = new MarketplaceQueryService(
-      {} as never,
-      {} as never,
-      { get: jest.fn().mockResolvedValue({}) } as never,
-      {} as never,
-    );
-
-    await expect(catalogService.findManyMarketplaceApps()).resolves.toEqual([]);
-
-    const tool = createInstallTemplateTool({
-      caller: {
-        workspaceId: WORKSPACE_A,
-        userWorkspaceId: 'user-workspace-1',
-        apiKeyId: undefined,
-        applicationId: undefined,
-        agentId: undefined,
-      },
-      ...services,
-      applicationRegistrationLookupService: {
-        findOneByUniversalIdentifierGlobal: jest
-          .fn()
-          .mockResolvedValue(unlistedTarball),
-      } as never,
-    });
+  it('installs a TARBALL registration that is unlisted when it is available to every workspace', async () => {
+    const { tool, install } = buildInstallTool(buildWorld(), WORKSPACE_A);
 
     await expect(
       tool.execute({ templateId: 'finanzas' }),
     ).resolves.toMatchObject({ success: true, status: 'installed' });
-    expect(services.install).toHaveBeenCalledWith(
+    expect(install).toHaveBeenCalledWith(
       expect.objectContaining({
         appRegistrationId: 'registration-1',
         workspaceId: WORKSPACE_A,
       }),
     );
+  });
+
+  it('refuses a GRANTED template to a workspace without the grant and installs it for the one with it', async () => {
+    const world = buildWorld({
+      availability: ApplicationRegistrationAvailability.GRANTED,
+      grantedTo: new Set([WORKSPACE_A]),
+    });
+    const fromB = buildInstallTool(world, WORKSPACE_B);
+    const fromA = buildInstallTool(world, WORKSPACE_A);
+
+    await expect(
+      fromB.tool.execute({ templateId: 'finanzas' }),
+    ).resolves.toMatchObject({ success: false, status: 'unknown_template' });
+    expect(fromB.install).not.toHaveBeenCalled();
+
+    await expect(
+      fromA.tool.execute({ templateId: 'finanzas' }),
+    ).resolves.toMatchObject({ success: true, status: 'installed' });
+    expect(fromA.install).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a NONE template and lists nothing for it', async () => {
+    const world = buildWorld({
+      availability: ApplicationRegistrationAvailability.NONE,
+    });
+    const { tool, install } = buildInstallTool(world, WORKSPACE_A);
+
+    await expect(
+      tool.execute({ templateId: 'finanzas' }),
+    ).resolves.toMatchObject({ success: false, status: 'unknown_template' });
+    expect(install).not.toHaveBeenCalled();
+    await expect(
+      createListTemplatesTool({
+        workspaceId: WORKSPACE_A,
+        ...buildServices(world),
+      }).execute(),
+    ).resolves.toEqual({ templates: [] });
   });
 
   it('never installs in another workspace: the workspace comes from the caller, not from input', async () => {

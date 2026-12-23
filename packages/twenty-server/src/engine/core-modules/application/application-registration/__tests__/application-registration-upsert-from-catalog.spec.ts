@@ -7,6 +7,8 @@ import {
 } from 'twenty-shared/application';
 
 import { ApplicationRegistrationAssetUrlService } from 'src/engine/core-modules/application/application-registration/application-registration-asset-url.service';
+import { ApplicationRegistrationAccessEntity } from 'src/engine/core-modules/application/application-registration/application-registration-access.entity';
+import { ApplicationRegistrationGrantEntity } from 'src/engine/core-modules/application/application-registration/application-registration-grant.entity';
 import { ApplicationRegistrationEntity } from 'src/engine/core-modules/application/application-registration/application-registration.entity';
 import { ApplicationRegistrationExceptionCode } from 'src/engine/core-modules/application/application-registration/application-registration.exception';
 import { ApplicationRegistrationLookupService } from 'src/engine/core-modules/application/application-registration/application-registration-lookup/application-registration-lookup.service';
@@ -81,6 +83,14 @@ describe('ApplicationRegistrationService - upsertFromCatalog', () => {
         {
           provide: getRepositoryToken(ApplicationRegistrationEntity),
           useValue: applicationRegistrationRepository,
+        },
+        {
+          provide: getRepositoryToken(ApplicationRegistrationAccessEntity),
+          useValue: {},
+        },
+        {
+          provide: getRepositoryToken(ApplicationRegistrationGrantEntity),
+          useValue: {},
         },
         {
           provide: getRepositoryToken(ApplicationEntity),
@@ -279,12 +289,23 @@ describe('ApplicationRegistrationService - upsertFromCatalog', () => {
     );
   });
 
-  it('should read the user catalog from listed NPM and TARBALL registrations only', async () => {
-    await service.findManyListedCatalogCards();
+  it('should create catalog registrations without an availability: access lives in its own table', async () => {
+    applicationRegistrationRepository.findOne.mockResolvedValue(null);
+
+    await service.upsertFromCatalog(catalogParams);
+    await service.upsertFromCatalog({ ...catalogParams, isListed: false });
+
+    for (const [entity] of applicationRegistrationRepository.save.mock.calls) {
+      expect(entity).not.toHaveProperty('availability');
+    }
+  });
+
+  it('should read the catalog candidates from NPM and TARBALL registrations, whoever may see them', async () => {
+    await service.findManyCatalogCards();
 
     const { where } = applicationRegistrationRepository.find.mock.calls[0][0];
 
-    expect(where.isListed).toBe(true);
+    expect(where.isListed).toBeUndefined();
     expect(where.sourceType.value).toEqual([
       ApplicationRegistrationSourceType.NPM,
       ApplicationRegistrationSourceType.TARBALL,

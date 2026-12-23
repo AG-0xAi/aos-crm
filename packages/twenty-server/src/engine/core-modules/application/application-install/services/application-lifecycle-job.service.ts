@@ -91,7 +91,7 @@ export class ApplicationLifecycleJobService {
   }: LifecycleJobTarget): Promise<{ jobId: string }> {
     const registration =
       await this.marketplaceQueryService.findInstallableRegistrationByUniversalIdentifier(
-        universalIdentifier,
+        { universalIdentifier, workspaceId },
       );
 
     return this.triggerLifecycleJob<TriggerInstallApplicationJobData>({

@@ -1114,9 +1114,9 @@ export class ApplicationRegistrationService {
     return registration;
   }
 
-  async findManyListedCatalogCards(): Promise<
-    ApplicationRegistrationCatalogCard[]
-  > {
+  // Every NPM or TARBALL registration: who may see each one is decided per
+  // workspace after the cache, by canWorkspaceAccessRegistration.
+  async findManyCatalogCards(): Promise<ApplicationRegistrationCatalogCard[]> {
     const registrations = await this.applicationRegistrationRepository.find({
       select: [
         'id',
@@ -1133,10 +1133,7 @@ export class ApplicationRegistrationService {
         'category',
         'manifest',
       ],
-      where: {
-        isListed: true,
-        sourceType: In(MARKETPLACE_CATALOG_SOURCE_TYPES),
-      },
+      where: { sourceType: In(MARKETPLACE_CATALOG_SOURCE_TYPES) },
     });
 
     return registrations.map((registration) => ({
