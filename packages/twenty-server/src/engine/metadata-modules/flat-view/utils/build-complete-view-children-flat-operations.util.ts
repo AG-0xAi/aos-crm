@@ -137,8 +137,10 @@ export const buildCompleteViewChildrenFlatOperations = ({
       .filter(isDefined)
       .filter((flatViewSort) => flatViewSort.viewId === viewId);
 
-    const flatViewSortsToCreate = sorts.map((sort) =>
-      fromCreateViewSortInputToFlatViewSortToCreate({
+    // Sort priority is read back by creation date, so each one needs its own
+    const firstSortCreatedAt = Date.now();
+    const flatViewSortsToCreate = sorts.map((sort, index) => ({
+      ...fromCreateViewSortInputToFlatViewSortToCreate({
         createViewSortInput: {
           viewId,
           fieldMetadataId: sort.fieldMetadataId,
@@ -148,7 +150,8 @@ export const buildCompleteViewChildrenFlatOperations = ({
         flatFieldMetadataMaps,
         flatViewMaps,
       }),
-    );
+      createdAt: new Date(firstSortCreatedAt + index).toISOString(),
+    }));
 
     operations.viewSort = {
       flatEntityToCreate: flatViewSortsToCreate,

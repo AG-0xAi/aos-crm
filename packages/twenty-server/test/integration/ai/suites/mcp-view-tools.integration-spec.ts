@@ -7,6 +7,7 @@ import { type ToolOutput } from 'src/engine/core-modules/tool/types/tool-output.
 
 const VIEW_READ_TOOL_NAMES = [
   'get_views',
+  'get_view',
   'get_view_query_parameters',
   'get_view_fields',
   'get_view_filters',
@@ -383,9 +384,9 @@ describe('MCP view tools (integration)', () => {
     ).toMatchObject({
       id: viewId,
       name: renamedViewName,
-      fieldCount: 2,
-      filterCount: 1,
-      sortCount: 0,
+      fields: [expect.any(Object), expect.any(Object)],
+      filters: [expect.any(Object)],
+      sorts: [],
     });
 
     expect(

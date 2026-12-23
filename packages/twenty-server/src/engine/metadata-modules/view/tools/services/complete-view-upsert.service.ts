@@ -22,6 +22,7 @@ import {
 } from 'src/engine/metadata-modules/flat-view/utils/build-complete-view-children-flat-operations.util';
 import { fromCreateViewInputToFlatViewToCreate } from 'src/engine/metadata-modules/flat-view/utils/from-create-view-input-to-flat-view-to-create.util';
 import { fromUpdateViewInputToFlatViewToUpdateOrThrow } from 'src/engine/metadata-modules/flat-view/utils/from-update-view-input-to-flat-view-to-update-or-throw.util';
+import { type UpdateViewInput } from 'src/engine/metadata-modules/view/dtos/inputs/update-view.input';
 import { ViewDTO } from 'src/engine/metadata-modules/view/dtos/view.dto';
 import {
   ViewException,
@@ -135,12 +136,22 @@ export class CompleteViewUpsertService {
 
     const isCreatingView = !isDefined(existingViewId);
 
+    const viewProperties = {
+      name,
+      icon,
+      type,
+      visibility,
+      mainGroupByFieldMetadataId,
+      kanbanAggregateOperation,
+      kanbanAggregateOperationFieldMetadataId,
+      calendarLayout,
+      calendarFieldMetadataId,
+      calendarEndFieldMetadataId,
+    };
+
     const rootOperations = isDefined(existingViewId)
       ? this.buildUpdateViewRootOperationsOrThrow({
-          existingViewId,
-          name,
-          icon,
-          calendarEndFieldMetadataId,
+          updateViewInput: { id: existingViewId, ...viewProperties },
           userWorkspaceId,
           applicationUniversalIdentifier,
           flatViewMaps,
@@ -149,16 +160,7 @@ export class CompleteViewUpsertService {
         })
       : this.buildCreateViewRootOperationsOrThrow({
           objectMetadataId,
-          name,
-          icon,
-          type,
-          visibility,
-          mainGroupByFieldMetadataId,
-          kanbanAggregateOperation,
-          kanbanAggregateOperationFieldMetadataId,
-          calendarLayout,
-          calendarFieldMetadataId,
-          calendarEndFieldMetadataId,
+          ...viewProperties,
           userWorkspaceId,
           flatApplication: workspaceCustomFlatApplication,
           flatFieldMetadataMaps,
@@ -326,42 +328,23 @@ export class CompleteViewUpsertService {
   }
 
   private buildUpdateViewRootOperationsOrThrow({
-    existingViewId,
-    name,
-    icon,
-    calendarEndFieldMetadataId,
+    updateViewInput,
     userWorkspaceId,
     applicationUniversalIdentifier,
     flatViewMaps,
     flatViewGroupMaps,
     flatFieldMetadataMaps,
   }: {
-    existingViewId: string;
-    name?: string;
-    icon?: string;
-    calendarEndFieldMetadataId?: string;
+    updateViewInput: UpdateViewInput;
     userWorkspaceId?: string;
     applicationUniversalIdentifier: string;
     flatViewMaps: AllFlatEntityMaps['flatViewMaps'];
     flatViewGroupMaps: AllFlatEntityMaps['flatViewGroupMaps'];
     flatFieldMetadataMaps: AllFlatEntityMaps['flatFieldMetadataMaps'];
   }): ViewUpsertRootOperations {
-    if (
-      !isDefined(name) &&
-      !isDefined(icon) &&
-      !isDefined(calendarEndFieldMetadataId)
-    ) {
-      return { viewId: existingViewId };
-    }
-
     const { flatViewToUpdate, flatViewGroupsToDelete, flatViewGroupsToCreate } =
       fromUpdateViewInputToFlatViewToUpdateOrThrow({
-        updateViewInput: {
-          id: existingViewId,
-          name,
-          icon,
-          calendarEndFieldMetadataId,
-        },
+        updateViewInput,
         flatViewMaps,
         flatViewGroupMaps,
         flatFieldMetadataMaps,
@@ -372,7 +355,7 @@ export class CompleteViewUpsertService {
       });
 
     return {
-      viewId: existingViewId,
+      viewId: updateViewInput.id,
       view: {
         flatEntityToCreate: [],
         flatEntityToDelete: [],
