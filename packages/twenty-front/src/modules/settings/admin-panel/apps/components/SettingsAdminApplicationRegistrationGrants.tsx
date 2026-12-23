@@ -91,6 +91,8 @@ export const SettingsAdminApplicationRegistrationGrants = ({
     mutationOptions,
   );
 
+  // The plain "Remove" message is already translated as "delete" elsewhere
+  const removeLabel = t({ message: 'Remove', context: 'client access' });
   const grants = grantsQuery.data?.findApplicationRegistrationGrants;
   const searchResults = searchQuery.data?.adminPanelTopWorkspaces;
 
@@ -273,7 +275,9 @@ export const SettingsAdminApplicationRegistrationGrants = ({
                       });
                       openDialog(REVOKE_GRANT_DIALOG_ID);
                     }}
-                  >{t`Remove`}</Button>
+                  >
+                    {removeLabel}
+                  </Button>
                 </TableCell>
               </TableRow>
             );
@@ -316,7 +320,7 @@ export const SettingsAdminApplicationRegistrationGrants = ({
         title={t`Remove client`}
         subtitle={t`${revokedClientName} will no longer be enabled for this app. Copies already installed stay: nothing is uninstalled.`}
         onConfirmClick={handleRevoke}
-        confirmButtonText={t`Remove`}
+        confirmButtonText={removeLabel}
       />
     </Section.Root>
   );
