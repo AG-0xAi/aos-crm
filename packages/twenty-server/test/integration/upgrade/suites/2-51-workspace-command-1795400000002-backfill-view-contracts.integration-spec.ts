@@ -1,8 +1,18 @@
 import { randomUUID } from 'node:crypto';
 
-import { makeRestApiRequest } from 'test/integration/rest/utils/make-rest-api-request.util';
+import { buildViewContract } from 'test/integration/ai/utils/build-view-contract.util';
+import { executeToolThroughMcp } from 'test/integration/ai/utils/execute-tool-through-mcp.util';
+import { destroyManyOperationFactory } from 'test/integration/graphql/utils/destroy-many-operation-factory.util';
+import { findManyApplications } from 'test/integration/graphql/utils/find-many-applications.util';
+import { findManyOperationFactory } from 'test/integration/graphql/utils/find-many-operation-factory.util';
+import { makeGraphqlApiRequest } from 'test/integration/graphql/utils/make-graphql-api-request.util';
 import { createOneView } from 'test/integration/metadata/suites/view/utils/create-one-view.util';
+import { destroyOneView } from 'test/integration/metadata/suites/view/utils/destroy-one-view.util';
+import { findViews } from 'test/integration/metadata/suites/view/utils/find-views.util';
+import { generateYCombinatorAdminAccessToken } from 'test/integration/utils/generate-ycombinator-admin-access-token.util';
 import { getAppProviderByClassName } from 'test/integration/utils/get-app-provider-by-class-name.util';
+import { jestExpectToBeDefined } from 'test/utils/jest-expect-to-be-defined.util.test';
+import { ViewVisibility } from 'twenty-shared/types';
 import { type DataSource } from 'typeorm';
 
 import { type AddViewContractFastInstanceCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-instance-command-fast-1795400000000-add-view-contract';
@@ -12,7 +22,6 @@ import {
   type UpgradeSequenceReaderService,
   type WorkspaceUpgradeStep,
 } from 'src/engine/core-modules/upgrade/services/upgrade-sequence-reader.service';
-import { getWorkspaceSchemaName } from 'src/engine/workspace-datasource/utils/get-workspace-schema-name.util';
 import {
   SEED_APPLE_WORKSPACE_ID,
   SEED_YCOMBINATOR_WORKSPACE_ID,
@@ -22,7 +31,30 @@ import { WORKSPACE_MEMBER_DATA_SEED_IDS } from 'src/engine/workspace-manager/dev
 const PREFIX = `Backfill ${randomUUID().slice(0, 8)}`;
 const TASK_TITLE_PREFIX =
   'Esta vista no tiene contrato: decláralo o se archivará';
-const APPLE_SCHEMA = getWorkspaceSchemaName(SEED_APPLE_WORKSPACE_ID);
+const TASK_FILTER = { title: { like: `${TASK_TITLE_PREFIX}%` } };
+
+type ListedView = {
+  viewId: string;
+  viewName: string;
+  contractStatus: string | null;
+  ownerWorkspaceMemberId: string | null;
+};
+
+type ViewContractOutput = {
+  viewName: string;
+  contract: {
+    status: string;
+    purpose: string | null;
+    ownerWorkspaceMemberId: string | null;
+  } | null;
+};
+
+type TaskRecord = {
+  id: string;
+  title: string;
+  status: string;
+  assigneeId: string | null;
+};
 
 const buildArgs = (workspaceId: string, dryRun = false) => ({
   workspaceId,
@@ -31,39 +63,106 @@ const buildArgs = (workspaceId: string, dryRun = false) => ({
   total: 1,
 });
 
-const query = (sql: string, parameters: unknown[] = []) =>
-  global.testDataSource.query(sql, parameters);
+const run = async <TResult>(
+  toolName: string,
+  toolArguments: Record<string, unknown> = {},
+  token?: string,
+): Promise<TResult> => {
+  const output = await executeToolThroughMcp<TResult>({
+    toolName,
+    toolArguments,
+    token,
+  });
 
-const tableExists = async () => {
-  const [{ exists }] = await query(
-    `SELECT to_regclass('core."viewContract"') IS NOT NULL AS "exists"`,
-  );
+  expect(output.error).toBeUndefined();
+  jestExpectToBeDefined(output.result);
 
-  return exists;
+  return output.result;
 };
 
-const findContracts = (workspaceId: string) =>
-  query(
-    `SELECT c."viewId", c."status", c."purpose", c."ownerWorkspaceMemberId", a."name" AS "application", v."isSystemSideEffect", v."visibility"
-     FROM core."viewContract" c
-     JOIN core."view" v ON v."id" = c."viewId"
-     JOIN core."application" a ON a."id" = v."applicationId"
-     WHERE c."workspaceId" = $1`,
-    [workspaceId],
+const listViews = async (token?: string) =>
+  (await run<{ views: ListedView[] }>('list_view_contracts', {}, token)).views;
+
+const getContract = async (viewId: string, token?: string) =>
+  (await run<ViewContractOutput>('get_view_contract', { viewId }, token))
+    .contract;
+
+const canReadContracts = async () =>
+  (
+    await executeToolThroughMcp({
+      toolName: 'list_view_contracts',
+      toolArguments: {},
+    })
+  ).success;
+
+const findTasks = async (): Promise<TaskRecord[]> => {
+  const response = await makeGraphqlApiRequest(
+    findManyOperationFactory({
+      objectMetadataSingularName: 'task',
+      objectMetadataPluralName: 'tasks',
+      gqlFields: 'id title status assigneeId',
+      filter: TASK_FILTER,
+      first: 200,
+    }),
   );
 
-const findTasks = () =>
-  query(
-    `SELECT "title", "assigneeId", "status" FROM "${APPLE_SCHEMA}"."task" WHERE "title" LIKE $1`,
-    [`${TASK_TITLE_PREFIX}%`],
+  expect(response.body.errors).toBeUndefined();
+
+  return response.body.data.tasks.edges.map(
+    ({ node }: { node: TaskRecord }) => node,
   );
+};
+
+const destroyTasks = async () => {
+  const response = await makeGraphqlApiRequest(
+    destroyManyOperationFactory({
+      objectMetadataSingularName: 'task',
+      objectMetadataPluralName: 'tasks',
+      gqlFields: 'id',
+      filter: TASK_FILTER,
+    }),
+  );
+
+  expect(response.body.errors).toBeUndefined();
+};
 
 describe('2-51 view contract steps (integration)', () => {
   let instanceCommand: AddViewContractFastInstanceCommand;
   let tableCommand: AddViewContractTableCommand;
   let backfillCommand: BackfillViewContractsCommand;
   let objectMetadataId: string;
-  const viewIds: string[] = [];
+  let standardViewId: string;
+  let unlistedViewId: string;
+  let exemptViewIds: string[];
+  let handMadeViews: { id: string; name: string; owner: string }[];
+  const createdViewIds: string[] = [];
+
+  const createView = async ({
+    name,
+    token,
+    visibility,
+  }: {
+    name: string;
+    token?: string;
+    visibility?: ViewVisibility;
+  }): Promise<string> => {
+    const { data, errors } = await createOneView({
+      expectToFail: false,
+      input: {
+        name: `${PREFIX} ${name}`,
+        icon: 'IconList',
+        objectMetadataId,
+        visibility,
+      },
+      gqlFields: 'id',
+      token,
+    });
+
+    expect(errors).toBeUndefined();
+    createdViewIds.push(data.createView.id);
+
+    return data.createView.id;
+  };
 
   const runDown = async () => {
     const queryRunner =
@@ -76,6 +175,57 @@ describe('2-51 view contract steps (integration)', () => {
     }
   };
 
+  // down() also clears the markers, so the backfill can run again
+  const resetContracts = async () => {
+    await runDown();
+    await tableCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID));
+    await destroyTasks();
+  };
+
+  const expectOneContractAndTaskPerHandMadeView = async () => {
+    const listedViews = await listViews();
+    const tasks = await findTasks();
+
+    for (const { id, name, owner } of handMadeViews) {
+      expect(listedViews.filter(({ viewId }) => viewId === id)).toEqual([
+        {
+          viewId: id,
+          viewName: name,
+          contractStatus: 'INCOMPLETE',
+          ownerWorkspaceMemberId: owner,
+        },
+      ]);
+      expect(await getContract(id)).toMatchObject({
+        status: 'INCOMPLETE',
+        purpose: null,
+        ownerWorkspaceMemberId: owner,
+      });
+      expect(
+        tasks.filter(
+          ({ title }) => title === `${TASK_TITLE_PREFIX} («${name}»)`,
+        ),
+      ).toEqual([
+        {
+          id: expect.any(String),
+          title: expect.any(String),
+          status: 'TODO',
+          assigneeId: owner,
+        },
+      ]);
+    }
+
+    expect(tasks).toHaveLength(listedViews.length);
+    expect(await getContract(standardViewId)).toBeNull();
+    expect(
+      await getContract(unlistedViewId, APPLE_JANE_ADMIN_ACCESS_TOKEN),
+    ).toBeNull();
+    expect(
+      listedViews.filter(({ viewId }) => exemptViewIds.includes(viewId)),
+    ).toEqual([]);
+
+    return { listedViews, tasks };
+  };
+
   beforeAll(async () => {
     instanceCommand = getAppProviderByClassName(
       'AddViewContractFastInstanceCommand',
@@ -83,75 +233,82 @@ describe('2-51 view contract steps (integration)', () => {
     tableCommand = getAppProviderByClassName('AddViewContractTableCommand');
     backfillCommand = getAppProviderByClassName('BackfillViewContractsCommand');
 
-    [{ id: objectMetadataId }] = await query(
-      `SELECT "id" FROM core."objectMetadata" WHERE "workspaceId" = $1 AND "nameSingular" = 'opportunity'`,
-      [SEED_APPLE_WORKSPACE_ID],
+    const { data: applicationData } = await findManyApplications({
+      expectToFail: false,
+      accessToken: APPLE_JANE_ADMIN_ACCESS_TOKEN,
+    });
+    const standardApplicationId = applicationData.findManyApplications.find(
+      ({ name }) => name === 'Standard',
+    )?.id;
+
+    jestExpectToBeDefined(standardApplicationId);
+
+    const { data: viewData } = await findViews({
+      expectToFail: false,
+      gqlFields:
+        'id type visibility applicationId isSystemSideEffect objectMetadataId',
+    });
+    const exemptViews = viewData.getViews.filter(
+      ({ applicationId, isSystemSideEffect }) =>
+        applicationId === standardApplicationId || isSystemSideEffect,
+    );
+    const { views: opportunityViews } = await run<{ views: { id: string }[] }>(
+      'get_views',
+      { objectNameSingular: 'opportunity' },
+    );
+    const standardView = exemptViews.find(
+      ({ id, applicationId, type, visibility }) =>
+        applicationId === standardApplicationId &&
+        type === 'TABLE' &&
+        visibility === 'WORKSPACE' &&
+        opportunityViews.some((view) => view.id === id),
     );
 
-    for (const name of ['by a member', 'also by a member']) {
-      const { data } = await createOneView({
-        expectToFail: false,
-        input: {
-          name: `${PREFIX} ${name}`,
-          icon: 'IconList',
-          objectMetadataId,
-        },
-        gqlFields: 'id',
-      });
+    jestExpectToBeDefined(standardView);
+    exemptViewIds = exemptViews.map(({ id }) => id);
+    standardViewId = standardView.id;
+    objectMetadataId = standardView.objectMetadataId;
 
-      viewIds.push(data.createView.id);
+    handMadeViews = [];
+
+    for (const { name, token, owner } of [
+      {
+        name: 'by the admin',
+        token: APPLE_JANE_ADMIN_ACCESS_TOKEN,
+        owner: WORKSPACE_MEMBER_DATA_SEED_IDS.JANE,
+      },
+      {
+        name: 'by a member',
+        token: APPLE_JONY_MEMBER_ACCESS_TOKEN,
+        owner: WORKSPACE_MEMBER_DATA_SEED_IDS.JONY,
+      },
+      // An API key is not a member, so the first admin gets the view
+      {
+        name: 'by an API key',
+        token: API_KEY_ACCESS_TOKEN,
+        owner: WORKSPACE_MEMBER_DATA_SEED_IDS.JANE,
+      },
+    ]) {
+      handMadeViews.push({
+        id: await createView({ name, token }),
+        name: `${PREFIX} ${name}`,
+        owner,
+      });
     }
 
-    // REST does not record a creator, as when the creator has left
-    const { body } = await makeRestApiRequest({
-      method: 'post',
-      path: '/metadata/views',
-      body: {
-        name: `${PREFIX} without a creator`,
-        icon: 'IconList',
-        objectMetadataId,
-      },
+    unlistedViewId = await createView({
+      name: 'unlisted',
+      visibility: ViewVisibility.UNLISTED,
     });
-
-    viewIds.push(body.id);
-
-    await query(
-      `UPDATE core."view" SET "createdByUserWorkspaceId" = (
-         SELECT "id" FROM core."userWorkspace" WHERE "workspaceId" = $2
-         AND "userId" = (SELECT "userId" FROM "${APPLE_SCHEMA}"."workspaceMember" WHERE "id" = $3))
-       WHERE "id" = $1`,
-      [
-        viewIds[1],
-        SEED_APPLE_WORKSPACE_ID,
-        WORKSPACE_MEMBER_DATA_SEED_IDS.JONY,
-      ],
-    );
-    await getAppProviderByClassName<{
-      invalidateAndRecompute: (
-        workspaceId: string,
-        keys: string[],
-      ) => Promise<void>;
-    }>('WorkspaceCacheService').invalidateAndRecompute(
-      SEED_APPLE_WORKSPACE_ID,
-      ['flatViewMaps'],
-    );
   });
 
-  afterAll(async () => {
-    await tableCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID));
-    await query(`DELETE FROM core."viewContract"`);
-    await query(
-      `DELETE FROM core."keyValuePair" WHERE "key" = 'betty.backfill-view-contracts'`,
-    );
-    await query(`DELETE FROM "${APPLE_SCHEMA}"."task" WHERE "title" LIKE $1`, [
-      `${TASK_TITLE_PREFIX}%`,
-    ]);
+  beforeEach(resetContracts);
 
-    for (const id of viewIds) {
-      await makeRestApiRequest({
-        method: 'delete',
-        path: `/metadata/views/${id}`,
-      });
+  afterAll(async () => {
+    await resetContracts();
+
+    for (const viewId of createdViewIds) {
+      await destroyOneView({ viewId, expectToFail: false });
     }
   });
 
@@ -182,106 +339,83 @@ describe('2-51 view contract steps (integration)', () => {
   });
 
   it('R1.1: creates the table, changes nothing the second time and is reversible', async () => {
+    const [{ id: viewId }] = handMadeViews;
+
     await runDown();
-    expect(await tableExists()).toBe(false);
+    expect(await canReadContracts()).toBe(false);
 
     await tableCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID, true));
-    expect(await tableExists()).toBe(false);
+    expect(await canReadContracts()).toBe(false);
 
     await Promise.all(
       [SEED_APPLE_WORKSPACE_ID, SEED_YCOMBINATOR_WORKSPACE_ID].map(
         (workspaceId) => tableCommand.runOnWorkspace(buildArgs(workspaceId)),
       ),
     );
-    expect(await tableExists()).toBe(true);
+    expect(await canReadContracts()).toBe(true);
 
-    await query(
-      `INSERT INTO core."viewContract" ("workspaceId", "viewId", "status") VALUES ($1, $2, 'VALID')`,
-      [SEED_APPLE_WORKSPACE_ID, viewIds[0]],
-    );
+    await run('set_view_contract', { viewId, contract: buildViewContract() });
+
+    const contract = await getContract(viewId);
+
+    expect(contract).toMatchObject({ status: 'VALID' });
     await tableCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID));
-    expect(await findContracts(SEED_APPLE_WORKSPACE_ID)).toHaveLength(1);
+    expect(await getContract(viewId)).toEqual(contract);
 
     await runDown();
-    expect(await tableExists()).toBe(false);
-    await tableCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID));
+    expect(await canReadContracts()).toBe(false);
   });
 
-  it('R4.1: gives each hand-made team view one INCOMPLETE contract and one task', async () => {
-    const args = buildArgs(SEED_APPLE_WORKSPACE_ID);
+  it('R4.1: gives each hand-made team view one INCOMPLETE contract and one task, and nothing new the second time', async () => {
+    const ycombinatorToken = await generateYCombinatorAdminAccessToken();
+    const viewsBefore = await listViews();
+    const ycombinatorViewsBefore = await listViews(ycombinatorToken);
+
+    expect(viewsBefore.map(({ viewId }) => viewId)).toEqual(
+      expect.arrayContaining(handMadeViews.map(({ id }) => id)),
+    );
+    expect(
+      viewsBefore.filter(({ contractStatus }) => contractStatus !== null),
+    ).toEqual([]);
 
     await backfillCommand.runOnWorkspace(
       buildArgs(SEED_APPLE_WORKSPACE_ID, true),
     );
-    expect(await findContracts(SEED_APPLE_WORKSPACE_ID)).toEqual([]);
+    expect(await listViews()).toEqual(viewsBefore);
+    expect(await findTasks()).toEqual([]);
+
+    await backfillCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID));
+
+    const afterFirstRun = await expectOneContractAndTaskPerHandMadeView();
+
+    await backfillCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID));
+
+    expect(await expectOneContractAndTaskPerHandMadeView()).toEqual(
+      afterFirstRun,
+    );
+    expect(await listViews(ycombinatorToken)).toEqual(ycombinatorViewsBefore);
+  });
+
+  it('R4.1: writes one contract and one task per view when two runs overlap', async () => {
+    const args = buildArgs(SEED_APPLE_WORKSPACE_ID);
 
     await Promise.all([
       backfillCommand.runOnWorkspace(args),
       backfillCommand.runOnWorkspace(args),
     ]);
-    await backfillCommand.runOnWorkspace(args);
 
-    const contracts = await findContracts(SEED_APPLE_WORKSPACE_ID);
-    const tasks = await findTasks();
-
-    const expectedOwners = [
-      { name: 'by a member', owner: WORKSPACE_MEMBER_DATA_SEED_IDS.JANE },
-      { name: 'also by a member', owner: WORKSPACE_MEMBER_DATA_SEED_IDS.JONY },
-      { name: 'without a creator', owner: WORKSPACE_MEMBER_DATA_SEED_IDS.JANE },
-    ];
-
-    for (const [index, { name, owner }] of expectedOwners.entries()) {
-      expect(
-        contracts.filter(
-          ({ viewId }: { viewId: string }) => viewId === viewIds[index],
-        ),
-      ).toEqual([
-        expect.objectContaining({
-          status: 'INCOMPLETE',
-          purpose: null,
-          ownerWorkspaceMemberId: owner,
-        }),
-      ]);
-      expect(
-        tasks.filter(
-          ({ title }: { title: string }) =>
-            title === `${TASK_TITLE_PREFIX} («${PREFIX} ${name}»)`,
-        ),
-      ).toEqual([
-        { title: expect.any(String), assigneeId: owner, status: 'TODO' },
-      ]);
-    }
-
-    expect(tasks).toHaveLength(contracts.length);
-    expect(
-      contracts.filter(
-        ({
-          application,
-          isSystemSideEffect,
-          visibility,
-        }: {
-          application: string;
-          isSystemSideEffect: boolean;
-          visibility: string;
-        }) =>
-          application === 'Standard' ||
-          isSystemSideEffect ||
-          visibility !== 'WORKSPACE',
-      ),
-    ).toEqual([]);
-    expect(await findContracts(SEED_YCOMBINATOR_WORKSPACE_ID)).toEqual([]);
+    await expectOneContractAndTaskPerHandMadeView();
   });
 
   it('R4.1: does not come back for a view created after it ran', async () => {
-    await query(`DELETE FROM core."viewContract" WHERE "viewId" = $1`, [
-      viewIds[0],
-    ]);
     await backfillCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID));
 
-    expect(
-      (await findContracts(SEED_APPLE_WORKSPACE_ID)).map(
-        ({ viewId }: { viewId: string }) => viewId,
-      ),
-    ).not.toContain(viewIds[0]);
+    const lateViewId = await createView({ name: 'after the backfill' });
+    const tasks = await findTasks();
+
+    await backfillCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID));
+
+    expect(await getContract(lateViewId)).toBeNull();
+    expect(await findTasks()).toEqual(tasks);
   });
 });

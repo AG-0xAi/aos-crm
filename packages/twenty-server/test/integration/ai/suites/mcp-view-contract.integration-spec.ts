@@ -331,6 +331,52 @@ describe('View contract (integration)', () => {
       ).toEqual({ viewId: id, status: 'VALID', missingTriggers: [] });
     });
 
+    it('should reuse the open task while the same triggers are missing', async () => {
+      const name = `${PREFIX} saved twice`;
+      const buildContract = (ownerWorkspaceMemberId: string) =>
+        buildViewContract({
+          ownerWorkspaceMemberId,
+          events: [{ eventName: 'proposal sent', fieldNames: ['stage'] }],
+        });
+      const { id } = await createView('saved twice', {
+        contract: buildContract(WORKSPACE_MEMBER_DATA_SEED_IDS.JANE),
+      });
+      const [task, ...otherTasks] = await findTasksNaming(name);
+
+      expect(task.assigneeId).toBe(WORKSPACE_MEMBER_DATA_SEED_IDS.JANE);
+      expect(otherTasks).toEqual([]);
+
+      const saveFor = (ownerWorkspaceMemberId: string) =>
+        run('set_view_contract', {
+          viewId: id,
+          contract: buildContract(ownerWorkspaceMemberId),
+        });
+
+      await saveFor(WORKSPACE_MEMBER_DATA_SEED_IDS.JANE);
+      expect(await findTasksNaming(name)).toEqual([task]);
+
+      await saveFor(WORKSPACE_MEMBER_DATA_SEED_IDS.TIM);
+      expect(await findTasksNaming(name)).toEqual([
+        { ...task, assigneeId: WORKSPACE_MEMBER_DATA_SEED_IDS.TIM },
+      ]);
+
+      const response = await makeGraphqlApiRequest({
+        query: gql`
+          mutation FinishTask($id: UUID!) {
+            updateTask(id: $id, data: { status: DONE }) {
+              id
+            }
+          }
+        `,
+        variables: { id: task.id },
+      });
+
+      expect(response.body.errors).toBeUndefined();
+
+      await saveFor(WORKSPACE_MEMBER_DATA_SEED_IDS.TIM);
+      expect(await findTasksNaming(name)).toHaveLength(2);
+    });
+
     it('should accept the active workflow of the event and only that one', async () => {
       const { id } = await createView('people', {
         objectNameSingular: 'person',
