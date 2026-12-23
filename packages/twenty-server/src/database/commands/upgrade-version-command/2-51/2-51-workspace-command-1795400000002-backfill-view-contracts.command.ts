@@ -41,16 +41,43 @@ export class BackfillViewContractsCommand extends ProvisionedWorkspaceCommandRun
       await this.applicationService.findWorkspaceTwentyStandardAndCustomApplicationOrThrow(
         { workspaceId },
       );
-    const { flatViewMaps, flatPageLayoutWidgetMaps } =
+    const { flatViewMaps, flatPageLayoutWidgetMaps, flatObjectMetadataMaps } =
       await this.workspaceCacheService.getOrRecompute(workspaceId, [
         'flatViewMaps',
         'flatPageLayoutWidgetMaps',
+        'flatObjectMetadataMaps',
       ]);
     const handMadeViews = findHandMadeTeamFlatViews({
       flatViewMaps,
       flatPageLayoutWidgetMaps,
       workspaceCustomApplicationId: workspaceCustomFlatApplication.id,
     });
+
+    if (handMadeViews.length === 0) {
+      this.logger.log(
+        `Workspace ${workspaceId}: no hand-made team view without a contract, skipping`,
+      );
+
+      return;
+    }
+
+    const existingObjectNames = new Set(
+      Object.values(flatObjectMetadataMaps.byUniversalIdentifier)
+        .filter(isDefined)
+        .map(({ nameSingular }) => nameSingular),
+    );
+    const missingObjectNames = ['workspaceMember', 'task'].filter(
+      (nameSingular) => !existingObjectNames.has(nameSingular),
+    );
+
+    // Old or partly provisioned workspaces can lack these objects; leave them alone
+    if (missingObjectNames.length > 0) {
+      this.logger.warn(
+        `Workspace ${workspaceId}: missing ${missingObjectNames.join(', ')}, skipping ${handMadeViews.length} hand-made team view(s)`,
+      );
+
+      return;
+    }
 
     if (options.dryRun) {
       this.logger.log(
