@@ -31,7 +31,9 @@ The server sets `status`, `lastReviewedAt` (each time the contract is saved) and
 
 A business label such as `proposal sent` is not a record event, so only the last two can cover it.
 
-If an event has none, the view is saved, the contract is `INCOMPLETE` and the owner gets a task that names the view and the events. The contract and the task are written in one transaction. Each save that leaves events without a trigger creates a task. The status is computed when the contract is saved: activating a trigger later does not change it until the contract is saved again.
+If an event has none, the view is saved, the contract is `INCOMPLETE` and the owner gets a task that names the view and the events. The contract and the task are written in one transaction. Saving again with the same events uncovered reuses the open task of that view, and hands it to the new owner if the owner changed. The task is recognised by the line of its body that names the view and the events. A finished or deleted task does not count. The status is computed when the contract is saved: activating a trigger later does not change it until the contract is saved again.
+
+**If storing the contract fails** after the view was written, a new view is removed and a view being published goes back to its previous visibility. Its other edits in the same call stay.
 
 **Exempt.**
 

@@ -3,6 +3,7 @@ import { Injectable } from '@nestjs/common';
 import { msg } from '@lingui/core/macro';
 import { ViewVisibility } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
+import { Like } from 'typeorm';
 
 import { findFlatEntityByIdInFlatEntityMaps } from 'src/engine/metadata-modules/flat-entity/utils/find-flat-entity-by-id-in-flat-entity-maps.util';
 import { type FlatView } from 'src/engine/metadata-modules/flat-view/types/flat-view.type';
@@ -20,6 +21,7 @@ import { findMissingViewContractItems } from 'src/engine/metadata-modules/view/u
 import { findTeamFlatViews } from 'src/engine/metadata-modules/view/utils/find-team-flat-views.util';
 import { findViewContractEventsWithoutTrigger } from 'src/engine/metadata-modules/view/utils/find-view-contract-events-without-trigger.util';
 import { isViewContractExempt } from 'src/engine/metadata-modules/view/utils/is-view-contract-exempt.util';
+import { type WorkspaceTransactionScope } from 'src/engine/twenty-orm/types/workspace-transaction-scope.type';
 import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system-auth-context.util';
 import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager';
 import { InjectWorkspaceScopedRepository } from 'src/engine/twenty-orm/workspace-scoped-repository/inject-workspace-scoped-repository.decorator';
@@ -189,6 +191,7 @@ export class ViewContractService {
       missingTriggers.length > 0
         ? ViewContractStatus.INCOMPLETE
         : ViewContractStatus.VALID;
+    const previousContract = await this.findByViewId(viewId, { workspaceId });
 
     await this.workspaceOrmManager.executeInWorkspaceContext(
       () =>
@@ -209,10 +212,13 @@ export class ViewContractService {
             ]);
 
             if (missingTriggers.length > 0) {
-              await createViewContractTask({
+              await this.createOrReuseMissingTriggersTask({
                 transactionScope,
-                title: `Completa el contrato de la vista «${view.name}»: sin disparador activo para ${missingTriggers.join(', ')}`,
+                view,
+                missingTriggers,
                 ownerWorkspaceMemberId: completeContract.ownerWorkspaceMemberId,
+                previousOwnerWorkspaceMemberId:
+                  previousContract?.ownerWorkspaceMemberId,
               });
             }
           },
@@ -221,6 +227,58 @@ export class ViewContractService {
     );
 
     return { status, missingTriggers };
+  }
+
+  // The upsert of the contract locks its row first, so two saves of the same
+  // view cannot both miss the open task.
+  private async createOrReuseMissingTriggersTask({
+    transactionScope,
+    view,
+    missingTriggers,
+    ownerWorkspaceMemberId,
+    previousOwnerWorkspaceMemberId,
+  }: {
+    transactionScope: WorkspaceTransactionScope;
+    view: FlatView;
+    missingTriggers: string[];
+    ownerWorkspaceMemberId: string;
+    previousOwnerWorkspaceMemberId?: string | null;
+  }): Promise<void> {
+    // LEAN-DEBT: the task is recognised by this line of its body, so removing
+    // it allows a second task. Upgrade path: a task id on the contract.
+    const reference = `Vista ${view.id}, sin disparador activo para ${[
+      ...missingTriggers,
+    ]
+      .sort()
+      .map((eventName) => `«${eventName}»`)
+      .join(', ')}.`;
+    const taskRepository = transactionScope.getRepository('task', {
+      shouldBypassPermissionChecks: true,
+    });
+    const viewTasks = await taskRepository.find({
+      where: { bodyV2: { markdown: Like(`%${view.id}%`) } },
+    });
+    const openTask = viewTasks.find(
+      ({ status, bodyV2 }) =>
+        status !== 'DONE' && bodyV2?.markdown?.includes(reference),
+    );
+
+    if (!isDefined(openTask)) {
+      await createViewContractTask({
+        transactionScope,
+        title: `Completa el contrato de la vista «${view.name}»: sin disparador activo para ${missingTriggers.join(', ')}`,
+        body: reference,
+        ownerWorkspaceMemberId,
+      });
+
+      return;
+    }
+
+    if (previousOwnerWorkspaceMemberId !== ownerWorkspaceMemberId) {
+      await taskRepository.update(openTask.id, {
+        assigneeId: ownerWorkspaceMemberId,
+      });
+    }
   }
 
   private async findTeamViews(workspaceId: string): Promise<FlatView[]> {

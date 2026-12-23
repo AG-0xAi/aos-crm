@@ -14,6 +14,7 @@ import { type FlatApplication } from 'src/engine/core-modules/application/types/
 import { WorkspaceManyOrAllFlatEntityMapsCacheService } from 'src/engine/metadata-modules/flat-entity/services/workspace-many-or-all-flat-entity-maps-cache.service';
 import { type AllFlatEntityMaps } from 'src/engine/metadata-modules/flat-entity/types/all-flat-entity-maps.type';
 import { type FlatEntityToCreateDeleteUpdate } from 'src/engine/metadata-modules/flat-entity/types/flat-entity-to-create-delete-update.type';
+import { findFlatEntityByIdInFlatEntityMapsOrThrow } from 'src/engine/metadata-modules/flat-entity/utils/find-flat-entity-by-id-in-flat-entity-maps-or-throw.util';
 import {
   buildCompleteViewChildrenFlatOperations,
   type CompleteViewFieldSpec,
@@ -22,6 +23,7 @@ import {
 } from 'src/engine/metadata-modules/flat-view/utils/build-complete-view-children-flat-operations.util';
 import { fromCreateViewInputToFlatViewToCreate } from 'src/engine/metadata-modules/flat-view/utils/from-create-view-input-to-flat-view-to-create.util';
 import { fromUpdateViewInputToFlatViewToUpdateOrThrow } from 'src/engine/metadata-modules/flat-view/utils/from-update-view-input-to-flat-view-to-update-or-throw.util';
+import { resolveEffectiveFlatEntity } from 'src/engine/metadata-modules/overrides/utils/resolve-effective-flat-entity.util';
 import { type UpdateViewInput } from 'src/engine/metadata-modules/view/dtos/inputs/update-view.input';
 import { ViewDTO } from 'src/engine/metadata-modules/view/dtos/view.dto';
 import {
@@ -150,6 +152,16 @@ export class CompleteViewUpsertService {
 
     const isCreatingView = !isDefined(existingViewId);
 
+    const previousVisibility = isDefined(existingViewId)
+      ? resolveEffectiveFlatEntity({
+          metadataName: 'view',
+          flatEntity: findFlatEntityByIdInFlatEntityMapsOrThrow({
+            flatEntityId: existingViewId,
+            flatEntityMaps: flatViewMaps,
+          }),
+        }).visibility
+      : ViewVisibility.WORKSPACE;
+
     const viewProperties = {
       name,
       icon,
@@ -252,12 +264,19 @@ export class CompleteViewUpsertService {
           contract,
           workspaceId,
         });
-      } else {
-        // LEAN-DEBT: if storing the contract fails here, the view keeps its
-        // edit and the caller gets the error; a retry repairs it. Upgrade path:
-        // let the workspace migration runner share its transaction.
+      } else if (previousVisibility === ViewVisibility.WORKSPACE) {
         await this.viewContractService.validateAndUpsert(viewId, contract, {
           workspaceId,
+        });
+      } else {
+        // LEAN-DEBT: if storing the contract fails here, only the visibility
+        // goes back; the view keeps its other edits. Upgrade path: let the
+        // workspace migration runner share its transaction.
+        await this.viewService.saveContractOfPublishedView({
+          viewId,
+          contract,
+          workspaceId,
+          previousVisibility,
         });
       }
     }

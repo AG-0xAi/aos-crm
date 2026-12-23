@@ -980,7 +980,7 @@ RESULT: the full resulting configuration, in the same shape as get_view. A chang
     "name": "create_view",
   },
   {
-    "description": "Update an existing view. Accepts the same properties as upsert_complete_view (name, icon, type, visibility, group-by, kanban aggregate, calendar, fields, filters, sorts) and returns the resulting configuration. Omitted properties are left untouched.",
+    "description": "Update an existing view. Accepts the same properties as upsert_complete_view (name, icon, type, visibility, group-by, kanban aggregate, calendar, fields, filters, sorts, contract) and returns the resulting configuration. Omitted properties are left untouched. Publishing a view as WORKSPACE requires a contract: send it in the same call unless the view already has one, or the call fails with VIEW_CONTRACT_REQUIRED.",
     "inputSchema": {
       "$defs": {
         "__schema0": {

@@ -1,6 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 
-import { ViewType } from 'twenty-shared/types';
+import { ViewType, type ViewVisibility } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
 
 import { ApplicationService } from 'src/engine/core-modules/application/application.service';
@@ -42,6 +42,8 @@ import { dispatchIsActiveUpdateToAuthoredOverride } from 'src/engine/metadata-mo
 
 @Injectable()
 export class ViewService {
+  private readonly logger = new Logger(ViewService.name);
+
   constructor(
     @InjectWorkspaceScopedRepository(ViewEntity)
     private readonly viewRepository: WorkspaceScopedRepository<ViewEntity>,
@@ -167,13 +169,66 @@ export class ViewService {
     contract: ViewContractInput;
     workspaceId: string;
   }): Promise<void> {
+    await this.saveContractOrUndo({
+      viewId,
+      contract,
+      workspaceId,
+      undo: () =>
+        this.destroyOne({ destroyViewInput: { id: viewId }, workspaceId }),
+    });
+  }
+
+  // Same for a view that has just become a team view: it goes back to its
+  // previous visibility, and keeps its creator
+  async saveContractOfPublishedView({
+    viewId,
+    contract,
+    workspaceId,
+    previousVisibility,
+  }: {
+    viewId: string;
+    contract: ViewContractInput;
+    workspaceId: string;
+    previousVisibility: ViewVisibility;
+  }): Promise<void> {
+    await this.saveContractOrUndo({
+      viewId,
+      contract,
+      workspaceId,
+      undo: () =>
+        this.updateOne({
+          updateViewInput: { id: viewId, visibility: previousVisibility },
+          workspaceId,
+        }),
+    });
+  }
+
+  private async saveContractOrUndo({
+    viewId,
+    contract,
+    workspaceId,
+    undo,
+  }: {
+    viewId: string;
+    contract: ViewContractInput;
+    workspaceId: string;
+    undo: () => Promise<unknown>;
+  }): Promise<void> {
     try {
       await this.viewContractService.validateAndUpsert(viewId, contract, {
         workspaceId,
       });
-    } catch (error) {
-      await this.destroyOne({ destroyViewInput: { id: viewId }, workspaceId });
-      throw error;
+    } catch (contractError) {
+      try {
+        await undo();
+      } catch (undoError) {
+        this.logger.error(
+          `Could not store the contract of view ${viewId} (workspace ${workspaceId}): ${contractError}. Undoing the view write also failed: ${undoError}`,
+          contractError instanceof Error ? contractError.stack : undefined,
+        );
+      }
+
+      throw contractError;
     }
   }
 
