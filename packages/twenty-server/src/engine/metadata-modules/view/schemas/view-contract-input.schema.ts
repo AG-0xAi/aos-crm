@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { DEFAULT_VIEW_CONTRACT_FRESHNESS_DAYS } from 'src/engine/metadata-modules/view/constants/default-view-contract-freshness-days.constant';
 import { ViewContractFieldSource } from 'src/engine/metadata-modules/view/enums/view-contract-field-source.enum';
 
-const requiredText = z.string().trim().min(1);
+// One instance per use: a shared one becomes a $ref in the JSON schema sent to models
+const requiredText = () => z.string().trim().min(1);
 
 // The required items are optional here so that the service can answer with
 // VIEW_CONTRACT_REQUIRED and the full list of what is missing.
@@ -15,10 +16,10 @@ export const viewContractInputSchema = z.strictObject({
     .describe('Required. What the view is for and which decision it supports.'),
   universe: z
     .strictObject({
-      objectNameSingular: requiredText.describe(
+      objectNameSingular: requiredText().describe(
         'Object the view lists (e.g. "opportunity"). Must be the object of the view.',
       ),
-      filterDescription: requiredText.describe(
+      filterDescription: requiredText().describe(
         'Which records are in the view, in words (e.g. "open opportunities with a proposal").',
       ),
     })
@@ -27,7 +28,7 @@ export const viewContractInputSchema = z.strictObject({
   fieldSources: z
     .array(
       z.strictObject({
-        fieldName: requiredText,
+        fieldName: requiredText(),
         source: z.enum(ViewContractFieldSource),
         note: z.string().trim().optional(),
       }),
@@ -39,16 +40,16 @@ export const viewContractInputSchema = z.strictObject({
   events: z
     .array(
       z.strictObject({
-        eventName: requiredText.describe(
+        eventName: requiredText().describe(
           'Record event (e.g. "opportunity.updated") or a business event label (e.g. "proposal sent").',
         ),
         fieldNames: z
-          .array(requiredText)
+          .array(requiredText())
           .describe('Fields of the view this event writes.'),
         responsible: z
           .strictObject({
             type: z.enum(['AGENT', 'WORKFLOW', 'INTEGRATION']),
-            reference: requiredText.describe(
+            reference: requiredText().describe(
               'Id or name of the agent or workflow, or the name of the integration.',
             ),
           })
@@ -65,7 +66,7 @@ export const viewContractInputSchema = z.strictObject({
   responsible: z
     .strictObject({
       type: z.enum(['AGENT', 'SKILL', 'WORKFLOW']),
-      reference: requiredText.describe('Id or name.'),
+      reference: requiredText().describe('Id or name.'),
     })
     .optional()
     .describe('Required. Agent, skill or workflow that maintains the view.'),

@@ -1,3 +1,4 @@
+import { buildViewContract } from 'test/integration/ai/utils/build-view-contract.util';
 import { executeToolThroughMcp } from 'test/integration/ai/utils/execute-tool-through-mcp.util';
 import { createOneFieldMetadata } from 'test/integration/metadata/suites/field-metadata/utils/create-one-field-metadata.util';
 import { deleteOneFieldMetadata } from 'test/integration/metadata/suites/field-metadata/utils/delete-one-field-metadata.util';
@@ -61,6 +62,7 @@ describe('MCP view configuration (integration)', () => {
     const table = await run('upsert_complete_view', {
       objectNameSingular: 'opportunity',
       name: 'View configuration probe',
+      contract: buildViewContract(),
     });
 
     const {
@@ -92,6 +94,7 @@ describe('MCP view configuration (integration)', () => {
         type: 'KANBAN',
         mainGroupByFieldName: 'viewProbePriority',
         fields: [{ fieldName: 'name' }],
+        contract: buildViewContract(),
       })
     ).id;
   });
@@ -289,6 +292,7 @@ describe('MCP view configuration of standard and table views (integration)', () 
       await run('upsert_complete_view', {
         objectNameSingular: 'opportunity',
         name: 'View configuration table probe',
+        contract: buildViewContract(),
       })
     ).id;
   });
