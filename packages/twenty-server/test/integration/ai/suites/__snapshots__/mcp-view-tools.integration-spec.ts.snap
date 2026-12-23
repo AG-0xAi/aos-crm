@@ -111,12 +111,6 @@ exports[`MCP view tools (integration) should describe the view tools to the mode
   {
     "description": "Set or replace the contract of an existing team view. Returns its status: VALID, or INCOMPLETE with the events that have no active trigger, in which case the owner gets a task.",
     "inputSchema": {
-      "$defs": {
-        "__schema0": {
-          "minLength": 1,
-          "type": "string",
-        },
-      },
       "properties": {
         "contract": {
           "additionalProperties": false,
@@ -128,13 +122,15 @@ exports[`MCP view tools (integration) should describe the view tools to the mode
                 "additionalProperties": false,
                 "properties": {
                   "eventName": {
-                    "$ref": "#/$defs/__schema0",
                     "description": "Record event (e.g. "opportunity.updated") or a business event label (e.g. "proposal sent").",
+                    "minLength": 1,
+                    "type": "string",
                   },
                   "fieldNames": {
                     "description": "Fields of the view this event writes.",
                     "items": {
-                      "$ref": "#/$defs/__schema0",
+                      "minLength": 1,
+                      "type": "string",
                     },
                     "type": "array",
                   },
@@ -143,8 +139,9 @@ exports[`MCP view tools (integration) should describe the view tools to the mode
                     "description": "Who reacts to the event. An agent or workflow needs an active trigger on this event, or an active CRON trigger. An integration is accepted as declared. Omit to accept any active trigger on the event.",
                     "properties": {
                       "reference": {
-                        "$ref": "#/$defs/__schema0",
                         "description": "Id or name of the agent or workflow, or the name of the integration.",
+                        "minLength": 1,
+                        "type": "string",
                       },
                       "type": {
                         "enum": [
@@ -186,7 +183,8 @@ exports[`MCP view tools (integration) should describe the view tools to the mode
                 "additionalProperties": false,
                 "properties": {
                   "fieldName": {
-                    "$ref": "#/$defs/__schema0",
+                    "minLength": 1,
+                    "type": "string",
                   },
                   "note": {
                     "type": "string",
@@ -224,8 +222,9 @@ exports[`MCP view tools (integration) should describe the view tools to the mode
               "description": "Required. Agent, skill or workflow that maintains the view.",
               "properties": {
                 "reference": {
-                  "$ref": "#/$defs/__schema0",
                   "description": "Id or name.",
+                  "minLength": 1,
+                  "type": "string",
                 },
                 "type": {
                   "enum": [
@@ -247,12 +246,14 @@ exports[`MCP view tools (integration) should describe the view tools to the mode
               "description": "Required. Base object and a description of its filter.",
               "properties": {
                 "filterDescription": {
-                  "$ref": "#/$defs/__schema0",
                   "description": "Which records are in the view, in words (e.g. "open opportunities with a proposal").",
+                  "minLength": 1,
+                  "type": "string",
                 },
                 "objectNameSingular": {
-                  "$ref": "#/$defs/__schema0",
                   "description": "Object the view lists (e.g. "opportunity"). Must be the object of the view.",
+                  "minLength": 1,
+                  "type": "string",
                 },
               },
               "required": [
@@ -358,10 +359,6 @@ RESULT: the full resulting configuration, in the same shape as get_view. A chang
           "format": "uuid",
           "type": "string",
         },
-        "__schema2": {
-          "minLength": 1,
-          "type": "string",
-        },
       },
       "additionalProperties": false,
       "properties": {
@@ -392,13 +389,15 @@ RESULT: the full resulting configuration, in the same shape as get_view. A chang
                 "additionalProperties": false,
                 "properties": {
                   "eventName": {
-                    "$ref": "#/$defs/__schema2",
                     "description": "Record event (e.g. "opportunity.updated") or a business event label (e.g. "proposal sent").",
+                    "minLength": 1,
+                    "type": "string",
                   },
                   "fieldNames": {
                     "description": "Fields of the view this event writes.",
                     "items": {
-                      "$ref": "#/$defs/__schema2",
+                      "minLength": 1,
+                      "type": "string",
                     },
                     "type": "array",
                   },
@@ -407,8 +406,9 @@ RESULT: the full resulting configuration, in the same shape as get_view. A chang
                     "description": "Who reacts to the event. An agent or workflow needs an active trigger on this event, or an active CRON trigger. An integration is accepted as declared. Omit to accept any active trigger on the event.",
                     "properties": {
                       "reference": {
-                        "$ref": "#/$defs/__schema2",
                         "description": "Id or name of the agent or workflow, or the name of the integration.",
+                        "minLength": 1,
+                        "type": "string",
                       },
                       "type": {
                         "enum": [
@@ -450,7 +450,8 @@ RESULT: the full resulting configuration, in the same shape as get_view. A chang
                 "additionalProperties": false,
                 "properties": {
                   "fieldName": {
-                    "$ref": "#/$defs/__schema2",
+                    "minLength": 1,
+                    "type": "string",
                   },
                   "note": {
                     "type": "string",
@@ -488,8 +489,9 @@ RESULT: the full resulting configuration, in the same shape as get_view. A chang
               "description": "Required. Agent, skill or workflow that maintains the view.",
               "properties": {
                 "reference": {
-                  "$ref": "#/$defs/__schema2",
                   "description": "Id or name.",
+                  "minLength": 1,
+                  "type": "string",
                 },
                 "type": {
                   "enum": [
@@ -511,12 +513,14 @@ RESULT: the full resulting configuration, in the same shape as get_view. A chang
               "description": "Required. Base object and a description of its filter.",
               "properties": {
                 "filterDescription": {
-                  "$ref": "#/$defs/__schema2",
                   "description": "Which records are in the view, in words (e.g. "open opportunities with a proposal").",
+                  "minLength": 1,
+                  "type": "string",
                 },
                 "objectNameSingular": {
-                  "$ref": "#/$defs/__schema2",
                   "description": "Object the view lists (e.g. "opportunity"). Must be the object of the view.",
+                  "minLength": 1,
+                  "type": "string",
                 },
               },
               "required": [
@@ -725,12 +729,6 @@ RESULT: the full resulting configuration, in the same shape as get_view. A chang
   {
     "description": "Create a new view for an object. Views define how records are displayed. For KANBAN views, mainGroupByFieldName is required and must be a SELECT field (e.g., "stage", "status"). For CALENDAR views, calendarFieldName and calendarLayout are required. WORKSPACE views need a contract, otherwise the call fails with VIEW_CONTRACT_REQUIRED and lists what is missing.",
     "inputSchema": {
-      "$defs": {
-        "__schema0": {
-          "minLength": 1,
-          "type": "string",
-        },
-      },
       "properties": {
         "calendarEndFieldName": {
           "description": "Optional end date field name for the calendar. It must have the same DATE or DATE_TIME type as calendarFieldName.",
@@ -759,13 +757,15 @@ RESULT: the full resulting configuration, in the same shape as get_view. A chang
                 "additionalProperties": false,
                 "properties": {
                   "eventName": {
-                    "$ref": "#/$defs/__schema0",
                     "description": "Record event (e.g. "opportunity.updated") or a business event label (e.g. "proposal sent").",
+                    "minLength": 1,
+                    "type": "string",
                   },
                   "fieldNames": {
                     "description": "Fields of the view this event writes.",
                     "items": {
-                      "$ref": "#/$defs/__schema0",
+                      "minLength": 1,
+                      "type": "string",
                     },
                     "type": "array",
                   },
@@ -774,8 +774,9 @@ RESULT: the full resulting configuration, in the same shape as get_view. A chang
                     "description": "Who reacts to the event. An agent or workflow needs an active trigger on this event, or an active CRON trigger. An integration is accepted as declared. Omit to accept any active trigger on the event.",
                     "properties": {
                       "reference": {
-                        "$ref": "#/$defs/__schema0",
                         "description": "Id or name of the agent or workflow, or the name of the integration.",
+                        "minLength": 1,
+                        "type": "string",
                       },
                       "type": {
                         "enum": [
@@ -817,7 +818,8 @@ RESULT: the full resulting configuration, in the same shape as get_view. A chang
                 "additionalProperties": false,
                 "properties": {
                   "fieldName": {
-                    "$ref": "#/$defs/__schema0",
+                    "minLength": 1,
+                    "type": "string",
                   },
                   "note": {
                     "type": "string",
@@ -855,8 +857,9 @@ RESULT: the full resulting configuration, in the same shape as get_view. A chang
               "description": "Required. Agent, skill or workflow that maintains the view.",
               "properties": {
                 "reference": {
-                  "$ref": "#/$defs/__schema0",
                   "description": "Id or name.",
+                  "minLength": 1,
+                  "type": "string",
                 },
                 "type": {
                   "enum": [
@@ -878,12 +881,14 @@ RESULT: the full resulting configuration, in the same shape as get_view. A chang
               "description": "Required. Base object and a description of its filter.",
               "properties": {
                 "filterDescription": {
-                  "$ref": "#/$defs/__schema0",
                   "description": "Which records are in the view, in words (e.g. "open opportunities with a proposal").",
+                  "minLength": 1,
+                  "type": "string",
                 },
                 "objectNameSingular": {
-                  "$ref": "#/$defs/__schema0",
                   "description": "Object the view lists (e.g. "opportunity"). Must be the object of the view.",
+                  "minLength": 1,
+                  "type": "string",
                 },
               },
               "required": [
@@ -987,10 +992,6 @@ RESULT: the full resulting configuration, in the same shape as get_view. A chang
           "format": "uuid",
           "type": "string",
         },
-        "__schema2": {
-          "minLength": 1,
-          "type": "string",
-        },
       },
       "additionalProperties": false,
       "properties": {
@@ -1021,13 +1022,15 @@ RESULT: the full resulting configuration, in the same shape as get_view. A chang
                 "additionalProperties": false,
                 "properties": {
                   "eventName": {
-                    "$ref": "#/$defs/__schema2",
                     "description": "Record event (e.g. "opportunity.updated") or a business event label (e.g. "proposal sent").",
+                    "minLength": 1,
+                    "type": "string",
                   },
                   "fieldNames": {
                     "description": "Fields of the view this event writes.",
                     "items": {
-                      "$ref": "#/$defs/__schema2",
+                      "minLength": 1,
+                      "type": "string",
                     },
                     "type": "array",
                   },
@@ -1036,8 +1039,9 @@ RESULT: the full resulting configuration, in the same shape as get_view. A chang
                     "description": "Who reacts to the event. An agent or workflow needs an active trigger on this event, or an active CRON trigger. An integration is accepted as declared. Omit to accept any active trigger on the event.",
                     "properties": {
                       "reference": {
-                        "$ref": "#/$defs/__schema2",
                         "description": "Id or name of the agent or workflow, or the name of the integration.",
+                        "minLength": 1,
+                        "type": "string",
                       },
                       "type": {
                         "enum": [
@@ -1079,7 +1083,8 @@ RESULT: the full resulting configuration, in the same shape as get_view. A chang
                 "additionalProperties": false,
                 "properties": {
                   "fieldName": {
-                    "$ref": "#/$defs/__schema2",
+                    "minLength": 1,
+                    "type": "string",
                   },
                   "note": {
                     "type": "string",
@@ -1117,8 +1122,9 @@ RESULT: the full resulting configuration, in the same shape as get_view. A chang
               "description": "Required. Agent, skill or workflow that maintains the view.",
               "properties": {
                 "reference": {
-                  "$ref": "#/$defs/__schema2",
                   "description": "Id or name.",
+                  "minLength": 1,
+                  "type": "string",
                 },
                 "type": {
                   "enum": [
@@ -1140,12 +1146,14 @@ RESULT: the full resulting configuration, in the same shape as get_view. A chang
               "description": "Required. Base object and a description of its filter.",
               "properties": {
                 "filterDescription": {
-                  "$ref": "#/$defs/__schema2",
                   "description": "Which records are in the view, in words (e.g. "open opportunities with a proposal").",
+                  "minLength": 1,
+                  "type": "string",
                 },
                 "objectNameSingular": {
-                  "$ref": "#/$defs/__schema2",
                   "description": "Object the view lists (e.g. "opportunity"). Must be the object of the view.",
+                  "minLength": 1,
+                  "type": "string",
                 },
               },
               "required": [

@@ -414,6 +414,7 @@ describe('View tools', () => {
           },
           workspaceId: mockWorkspaceId,
           createdByUserWorkspaceId: mockUserWorkspaceId,
+          isContractRequired: true,
         });
         expect(result).toEqual({
           id: 'new-view-id',
@@ -583,6 +584,7 @@ describe('View tools', () => {
           },
           workspaceId: mockWorkspaceId,
           createdByUserWorkspaceId: mockUserWorkspaceId,
+          isContractRequired: true,
         });
         expect(result).toEqual({
           id: 'new-calendar-view-id',

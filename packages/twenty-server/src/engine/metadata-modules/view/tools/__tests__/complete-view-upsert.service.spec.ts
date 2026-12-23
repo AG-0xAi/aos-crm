@@ -69,6 +69,7 @@ const buildService = () => {
           workspaceCustomFlatApplication: { universalIdentifier: APPLICATION },
         }),
     } as never,
+    { assertViewCanBeSaved: jest.fn() } as never,
   );
 
   const operations = () =>

@@ -253,6 +253,9 @@ export class CompleteViewUpsertService {
           workspaceId,
         });
       } else {
+        // LEAN-DEBT: if storing the contract fails here, the view keeps its
+        // edit and the caller gets the error; a retry repairs it. Upgrade path:
+        // let the workspace migration runner share its transaction.
         await this.viewContractService.validateAndUpsert(viewId, contract, {
           workspaceId,
         });
