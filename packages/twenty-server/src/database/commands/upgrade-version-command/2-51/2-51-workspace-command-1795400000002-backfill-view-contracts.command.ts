@@ -5,12 +5,12 @@ import { ProvisionedWorkspaceCommandRunner } from 'src/database/commands/command
 import { WorkspaceIteratorService } from 'src/database/commands/command-runners/workspace-iterator.service';
 import { type RunOnWorkspaceArgs } from 'src/database/commands/command-runners/workspace.command-runner';
 import { BACKFILL_VIEW_CONTRACTS_MARKER_KEY } from 'src/database/commands/upgrade-version-command/2-51/constants/backfill-view-contracts-marker-key.constant';
+import { findHandMadeTeamFlatViews } from 'src/database/commands/upgrade-version-command/2-51/utils/find-hand-made-team-flat-views.util';
+import { ApplicationService } from 'src/engine/core-modules/application/application.service';
 import { RegisteredWorkspaceCommand } from 'src/engine/core-modules/upgrade/decorators/registered-workspace-command.decorator';
 import { type FlatView } from 'src/engine/metadata-modules/flat-view/types/flat-view.type';
 import { ViewContractStatus } from 'src/engine/metadata-modules/view/enums/view-contract-status.enum';
 import { createViewContractTask } from 'src/engine/metadata-modules/view/utils/create-view-contract-task.util';
-import { findTeamFlatViews } from 'src/engine/metadata-modules/view/utils/find-team-flat-views.util';
-import { isViewContractExempt } from 'src/engine/metadata-modules/view/utils/is-view-contract-exempt.util';
 import { type WorkspaceTransactionScope } from 'src/engine/twenty-orm/types/workspace-transaction-scope.type';
 import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system-auth-context.util';
 import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager';
@@ -21,11 +21,12 @@ import { STANDARD_ROLE } from 'src/engine/workspace-manager/twenty-standard-appl
 @Command({
   name: 'upgrade:2-51:backfill-view-contracts',
   description:
-    'Once per workspace, give every team view without a contract an INCOMPLETE one and a task for its owner',
+    'Once per workspace, give every hand-made team view without a contract an INCOMPLETE one and a task for its owner',
 })
 export class BackfillViewContractsCommand extends ProvisionedWorkspaceCommandRunner {
   constructor(
     protected readonly workspaceIteratorService: WorkspaceIteratorService,
+    private readonly applicationService: ApplicationService,
     private readonly workspaceCacheService: WorkspaceCacheService,
     private readonly workspaceOrmManager: WorkspaceOrmManager,
   ) {
@@ -36,17 +37,24 @@ export class BackfillViewContractsCommand extends ProvisionedWorkspaceCommandRun
     workspaceId,
     options,
   }: RunOnWorkspaceArgs): Promise<void> {
-    const { flatViewMaps } = await this.workspaceCacheService.getOrRecompute(
-      workspaceId,
-      ['flatViewMaps'],
-    );
-    const teamViews = findTeamFlatViews(flatViewMaps).filter(
-      (view) => !isViewContractExempt(view),
-    );
+    const { workspaceCustomFlatApplication } =
+      await this.applicationService.findWorkspaceTwentyStandardAndCustomApplicationOrThrow(
+        { workspaceId },
+      );
+    const { flatViewMaps, flatPageLayoutWidgetMaps } =
+      await this.workspaceCacheService.getOrRecompute(workspaceId, [
+        'flatViewMaps',
+        'flatPageLayoutWidgetMaps',
+      ]);
+    const handMadeViews = findHandMadeTeamFlatViews({
+      flatViewMaps,
+      flatPageLayoutWidgetMaps,
+      workspaceCustomApplicationId: workspaceCustomFlatApplication.id,
+    });
 
     if (options.dryRun) {
       this.logger.log(
-        `[DRY RUN] Workspace ${workspaceId}: would review ${teamViews.length} team view(s) once`,
+        `[DRY RUN] Workspace ${workspaceId}: would review ${handMadeViews.length} hand-made team view(s) once`,
       );
 
       return;
@@ -55,7 +63,7 @@ export class BackfillViewContractsCommand extends ProvisionedWorkspaceCommandRun
     await this.workspaceOrmManager.executeInWorkspaceContext(
       () =>
         this.workspaceOrmManager.runInWorkspaceTransaction((transactionScope) =>
-          this.backfill({ transactionScope, teamViews }),
+          this.backfill({ transactionScope, handMadeViews }),
         ),
       buildSystemAuthContext(workspaceId),
     );
@@ -63,10 +71,10 @@ export class BackfillViewContractsCommand extends ProvisionedWorkspaceCommandRun
 
   private async backfill({
     transactionScope,
-    teamViews,
+    handMadeViews,
   }: {
     transactionScope: WorkspaceTransactionScope;
-    teamViews: FlatView[];
+    handMadeViews: FlatView[];
   }): Promise<void> {
     const { workspaceId } = transactionScope;
 
@@ -86,7 +94,7 @@ export class BackfillViewContractsCommand extends ProvisionedWorkspaceCommandRun
     const findOwnerId = await this.buildOwnerFinder(transactionScope);
     let contractCount = 0;
 
-    for (const view of teamViews) {
+    for (const view of handMadeViews) {
       const ownerWorkspaceMemberId = findOwnerId(view.createdByUserWorkspaceId);
 
       const insertedContracts = await transactionScope.executeRawQuery(

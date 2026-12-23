@@ -6,13 +6,31 @@ import { destroyManyOperationFactory } from 'test/integration/graphql/utils/dest
 import { findManyApplications } from 'test/integration/graphql/utils/find-many-applications.util';
 import { findManyOperationFactory } from 'test/integration/graphql/utils/find-many-operation-factory.util';
 import { makeGraphqlApiRequest } from 'test/integration/graphql/utils/make-graphql-api-request.util';
+import { buildBaseManifest } from 'test/integration/metadata/suites/application/utils/build-base-manifest.util';
+import { cleanupApplicationAndAppRegistration } from 'test/integration/metadata/suites/application/utils/cleanup-application-and-app-registration.util';
+import { createAppTarball } from 'test/integration/metadata/suites/application/utils/create-app-tarball.util';
+import { grantWorkspaceAccessToRegistration } from 'test/integration/metadata/suites/application/utils/grant-workspace-access-to-registration.util';
+import { installApplication } from 'test/integration/metadata/suites/application/utils/install-application.util';
+import { uploadAppTarball } from 'test/integration/metadata/suites/application/utils/upload-app-tarball.util';
+import {
+  createTestDashboardWithGraphQL,
+  destroyDashboardWithGraphQL,
+} from 'test/integration/metadata/suites/dashboard/utils/dashboard-graphql.util';
+import { createOnePageLayoutTab } from 'test/integration/metadata/suites/page-layout-tab/utils/create-one-page-layout-tab.util';
+import { createOnePageLayoutWidget } from 'test/integration/metadata/suites/page-layout-widget/utils/create-one-page-layout-widget.util';
 import { createOneView } from 'test/integration/metadata/suites/view/utils/create-one-view.util';
 import { destroyOneView } from 'test/integration/metadata/suites/view/utils/destroy-one-view.util';
 import { findViews } from 'test/integration/metadata/suites/view/utils/find-views.util';
 import { generateYCombinatorAdminAccessToken } from 'test/integration/utils/generate-ycombinator-admin-access-token.util';
 import { getAppProviderByClassName } from 'test/integration/utils/get-app-provider-by-class-name.util';
 import { jestExpectToBeDefined } from 'test/utils/jest-expect-to-be-defined.util.test';
-import { ViewVisibility } from 'twenty-shared/types';
+import { STANDARD_OBJECTS } from 'twenty-shared/metadata';
+import {
+  PageLayoutTabLayoutMode,
+  ViewType,
+  ViewVisibility,
+  WidgetType,
+} from 'twenty-shared/types';
 import { type DataSource } from 'typeorm';
 
 import { type AddViewContractFastInstanceCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-instance-command-fast-1795400000000-add-view-contract';
@@ -22,6 +40,7 @@ import {
   type UpgradeSequenceReaderService,
   type WorkspaceUpgradeStep,
 } from 'src/engine/core-modules/upgrade/services/upgrade-sequence-reader.service';
+import { WidgetConfigurationType } from 'src/engine/metadata-modules/page-layout-widget/enums/widget-configuration-type.type';
 import {
   SEED_APPLE_WORKSPACE_ID,
   SEED_YCOMBINATOR_WORKSPACE_ID,
@@ -29,6 +48,8 @@ import {
 import { WORKSPACE_MEMBER_DATA_SEED_IDS } from 'src/engine/workspace-manager/dev-seeder/data/constants/workspace-member-data-seeds.constant';
 
 const PREFIX = `Backfill ${randomUUID().slice(0, 8)}`;
+const APP_ID = randomUUID();
+const APP_VIEW_NAME = `${PREFIX} of an installed app`;
 const TASK_TITLE_PREFIX =
   'Esta vista no tiene contrato: decláralo o se archivará';
 const TASK_FILTER = { title: { like: `${TASK_TITLE_PREFIX}%` } };
@@ -134,6 +155,9 @@ describe('2-51 view contract steps (integration)', () => {
   let standardViewId: string;
   let unlistedViewId: string;
   let exemptViewIds: string[];
+  let appViewId: string;
+  let widgetViewId: string;
+  let dashboardId: string;
   let handMadeViews: { id: string; name: string; owner: string }[];
   const createdViewIds: string[] = [];
 
@@ -162,6 +186,91 @@ describe('2-51 view contract steps (integration)', () => {
     createdViewIds.push(data.createView.id);
 
     return data.createView.id;
+  };
+
+  const installAppWithTeamView = async (): Promise<string> => {
+    const manifest = buildBaseManifest({
+      appId: APP_ID,
+      roleId: randomUUID(),
+      overrides: {
+        views: [
+          {
+            universalIdentifier: randomUUID(),
+            name: APP_VIEW_NAME,
+            objectUniversalIdentifier:
+              STANDARD_OBJECTS.opportunity.universalIdentifier,
+            type: ViewType.TABLE,
+            icon: 'IconList',
+            position: 0,
+            visibility: ViewVisibility.WORKSPACE,
+          },
+        ],
+      },
+    });
+    const { errors: uploadErrors } = await uploadAppTarball({
+      tarballBuffer: await createAppTarball({
+        'manifest.json': JSON.stringify(manifest),
+        'package.json': JSON.stringify({
+          name: 'test-app-with-team-view',
+          version: '1.0.0',
+        }),
+      }),
+      universalIdentifier: APP_ID,
+    });
+
+    expect(uploadErrors).toBeUndefined();
+    await grantWorkspaceAccessToRegistration({ universalIdentifier: APP_ID });
+
+    const { errors: installErrors } = await installApplication({
+      input: { universalIdentifier: APP_ID },
+    });
+
+    expect(installErrors).toBeUndefined();
+
+    const appView = (await listViews()).find(
+      ({ viewName }) => viewName === APP_VIEW_NAME,
+    );
+
+    jestExpectToBeDefined(appView);
+
+    return appView.viewId;
+  };
+
+  const showViewInDashboard = async (viewId: string): Promise<string> => {
+    const { id, pageLayoutId } = await createTestDashboardWithGraphQL({
+      title: `${PREFIX} dashboard`,
+    });
+
+    jestExpectToBeDefined(pageLayoutId);
+
+    const { data: tabData } = await createOnePageLayoutTab({
+      expectToFail: false,
+      input: { title: 'Tables', pageLayoutId },
+    });
+    const { errors } = await createOnePageLayoutWidget({
+      expectToFail: false,
+      input: {
+        title: 'Opportunities',
+        type: WidgetType.RECORD_TABLE,
+        pageLayoutTabId: tabData.createPageLayoutTab.id,
+        objectMetadataId,
+        position: {
+          layoutMode: PageLayoutTabLayoutMode.GRID,
+          row: 0,
+          column: 0,
+          rowSpan: 4,
+          columnSpan: 6,
+        },
+        configuration: {
+          configurationType: WidgetConfigurationType.RECORD_TABLE,
+          viewId,
+        },
+      },
+    });
+
+    expect(errors).toBeUndefined();
+
+    return id;
   };
 
   const runDown = async () => {
@@ -214,7 +323,23 @@ describe('2-51 view contract steps (integration)', () => {
       ]);
     }
 
-    expect(tasks).toHaveLength(listedViews.length);
+    for (const viewId of [appViewId, widgetViewId]) {
+      expect(listedViews).toContainEqual(
+        expect.objectContaining({ viewId, contractStatus: null }),
+      );
+      expect(await getContract(viewId)).toBeNull();
+    }
+
+    expect(tasks).toHaveLength(
+      listedViews.filter(({ contractStatus }) => contractStatus !== null)
+        .length,
+    );
+    for (const excludedName of [APP_VIEW_NAME, `${PREFIX} of a widget`]) {
+      expect(tasks.filter(({ title }) => title.includes(excludedName))).toEqual(
+        [],
+      );
+    }
+
     expect(await getContract(standardViewId)).toBeNull();
     expect(
       await getContract(unlistedViewId, APPLE_JANE_ADMIN_ACCESS_TOKEN),
@@ -300,12 +425,22 @@ describe('2-51 view contract steps (integration)', () => {
       name: 'unlisted',
       visibility: ViewVisibility.UNLISTED,
     });
-  });
+    widgetViewId = await createView({
+      name: 'of a widget',
+      visibility: ViewVisibility.WORKSPACE,
+    });
+    dashboardId = await showViewInDashboard(widgetViewId);
+    appViewId = await installAppWithTeamView();
+  }, 120000);
 
   beforeEach(resetContracts);
 
   afterAll(async () => {
     await resetContracts();
+    await destroyDashboardWithGraphQL(dashboardId);
+    await cleanupApplicationAndAppRegistration({
+      applicationUniversalIdentifier: APP_ID,
+    });
 
     for (const viewId of createdViewIds) {
       await destroyOneView({ viewId, expectToFail: false });
@@ -366,7 +501,7 @@ describe('2-51 view contract steps (integration)', () => {
     expect(await canReadContracts()).toBe(false);
   });
 
-  it('R4.1: gives each hand-made team view one INCOMPLETE contract and one task, and nothing new the second time', async () => {
+  it('R4.1: gives each hand-made team view one INCOMPLETE contract and one task, leaves out app and widget views, and adds nothing the second time', async () => {
     const ycombinatorToken = await generateYCombinatorAdminAccessToken();
     const viewsBefore = await listViews();
     const ycombinatorViewsBefore = await listViews(ycombinatorToken);
