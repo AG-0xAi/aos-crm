@@ -29,10 +29,12 @@ const buildExchange = (
     sourceType = ApplicationRegistrationSourceType.TARBALL,
     accessLookupError,
     installError,
+    existingApplication = null,
   }: {
     sourceType?: ApplicationRegistrationSourceType;
     accessLookupError?: Error;
     installError?: Error;
+    existingApplication?: { id: string; version: string | null } | null;
   } = {},
 ) => {
   const registration = { ...baseRegistration, sourceType };
@@ -45,12 +47,18 @@ const buildExchange = (
     applicationRefreshToken: { token: 'refresh' },
   });
   const applicationService = { create: jest.fn() };
-  const applicationRepository = { findOne: jest.fn().mockResolvedValue(null) };
+  const applicationRepository = {
+    findOne: jest.fn().mockResolvedValue(existingApplication),
+  };
 
   const installService = new ApplicationInstallService(
     { findOne: jest.fn().mockResolvedValue(registration) } as never,
     {} as never,
-    { findByUniversalIdentifier: jest.fn().mockResolvedValue(null) } as never,
+    {
+      findByUniversalIdentifier: jest
+        .fn()
+        .mockResolvedValue(existingApplication),
+    } as never,
     {
       findGrantedRegistrationIds:
         accessLookupError === undefined
@@ -200,6 +208,84 @@ describe('OAuth authorization-code exchange and the install access rule', () => 
     expect(await exchange()).toMatchObject({ access_token: 'access' });
     expect(applicationService.create).toHaveBeenCalledWith(
       expect.objectContaining({ version: '3.0.0' }),
+    );
+  });
+
+  describe('when the workspace already has an application row', () => {
+    const versionlessRow = { id: 'application-id', version: null };
+    const versionedRow = { id: 'application-id', version: '1.0.0' };
+
+    it.each([
+      ApplicationRegistrationSourceType.TARBALL,
+      ApplicationRegistrationSourceType.NPM,
+    ])(
+      'refuses a versionless row of a %s registration without a grant',
+      async (sourceType) => {
+        const { exchange, withLock, generateApplicationTokenPair } =
+          buildExchange(WORKSPACE_B, {
+            sourceType,
+            existingApplication: versionlessRow,
+          });
+
+        const result = await exchange();
+
+        expect(result).toMatchObject({ error: 'access_denied' });
+        expect(result).not.toHaveProperty('access_token');
+        expect(generateApplicationTokenPair).not.toHaveBeenCalled();
+        expect(withLock).not.toHaveBeenCalled();
+      },
+    );
+
+    it('fails closed when the access lookup fails', async () => {
+      const { exchange, generateApplicationTokenPair } = buildExchange(
+        WORKSPACE_A,
+        {
+          existingApplication: versionlessRow,
+          accessLookupError: new Error('db down'),
+        },
+      );
+
+      expect(await exchange()).toMatchObject({ error: 'access_denied' });
+      expect(generateApplicationTokenPair).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [
+        'an installed app whose grant is gone',
+        WORKSPACE_B,
+        ApplicationRegistrationSourceType.TARBALL,
+        versionedRow,
+      ],
+      [
+        'a versionless row of a granted workspace',
+        WORKSPACE_A,
+        ApplicationRegistrationSourceType.TARBALL,
+        versionlessRow,
+      ],
+      [
+        'a versionless OAUTH_ONLY row',
+        WORKSPACE_B,
+        ApplicationRegistrationSourceType.OAUTH_ONLY,
+        versionlessRow,
+      ],
+      [
+        'a versionless LOCAL row',
+        WORKSPACE_B,
+        ApplicationRegistrationSourceType.LOCAL,
+        versionlessRow,
+      ],
+    ])(
+      'keeps issuing tokens for %s',
+      async (_title, workspaceId, sourceType, existingApplication) => {
+        const { exchange, withLock, applicationService } = buildExchange(
+          workspaceId,
+          { sourceType, existingApplication },
+        );
+
+        expect(await exchange()).toMatchObject({ access_token: 'access' });
+        expect(withLock).not.toHaveBeenCalled();
+        expect(applicationService.create).not.toHaveBeenCalled();
+      },
     );
   });
 });

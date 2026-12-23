@@ -745,10 +745,11 @@ describe('marketplace permissions per workspace (CRM-065)', () => {
 
   describe('R2.2 the OAuth code exchange never opens an app to a workspace', () => {
     it('does not count a dev app authorized from B as installed once it becomes a NONE tarball', async () => {
-      const { universalIdentifier, clientId, clientSecret } =
+      const { id, universalIdentifier, clientId, clientSecret } =
         await registerDevelopmentApp();
 
-      for (const token of [tokenA, tokenB]) {
+      // Twice each: the second exchange finds the row the first one left
+      for (const token of [tokenA, tokenB, tokenA, tokenB]) {
         const exchange = await exchangeOAuthCode({
           clientId,
           clientSecret,
@@ -765,6 +766,58 @@ describe('marketplace permissions per workspace (CRM-065)', () => {
 
       expect(await catalogIds(tokenB)).not.toContain(universalIdentifier);
       await expectEveryInstallPathRefused(universalIdentifier, tokenB);
+
+      const expectExchangeRefusedForB = async () => {
+        const refused = await exchangeOAuthCode({
+          clientId,
+          clientSecret,
+          token: tokenB,
+        });
+
+        expect(refused.status).toBe(400);
+        expect(refused.body.error).toBe('access_denied');
+        expect(refused.body.access_token).toBeUndefined();
+      };
+
+      await expectExchangeRefusedForB();
+
+      await setAvailability(id, ApplicationRegistrationAvailability.GRANTED);
+      await grant(id, SEED_APPLE_WORKSPACE_ID);
+      await expectExchangeRefusedForB();
+
+      const fromA = await exchangeOAuthCode({
+        clientId,
+        clientSecret,
+        token: tokenA,
+      });
+
+      expect(fromA.body.access_token).toEqual(expect.any(String));
+    });
+
+    it('keeps the exchange of a workspace that really installed the app after its grant is revoked', async () => {
+      const { id, universalIdentifier, clientId, clientSecret } =
+        await registerDevelopmentApp();
+
+      await registerTarballApp({ universalIdentifier });
+      await setAvailability(id, ApplicationRegistrationAvailability.GRANTED);
+      await grant(id, SEED_YCOMBINATOR_WORKSPACE_ID);
+
+      for (const revokeFirst of [false, true]) {
+        if (revokeFirst) {
+          await revoke(id, SEED_YCOMBINATOR_WORKSPACE_ID);
+        }
+
+        const exchange = await exchangeOAuthCode({
+          clientId,
+          clientSecret,
+          token: tokenB,
+        });
+
+        expect(exchange.body.access_token).toEqual(expect.any(String));
+        expect(await applicationRowsOf(universalIdentifier, tokenB)).toEqual([
+          { version: '1.0.0' },
+        ]);
+      }
     });
 
     it('issues no token and creates no row when the access lookup fails, then follows the rule again', async () => {
@@ -842,6 +895,10 @@ describe('marketplace permissions per workspace (CRM-065)', () => {
       const exchange = await exchangeOAuthCode({ clientId, token: tokenB });
 
       expect(exchange.body.access_token).toEqual(expect.any(String));
+
+      const repeated = await exchangeOAuthCode({ clientId, token: tokenB });
+
+      expect(repeated.body.access_token).toEqual(expect.any(String));
 
       const found = await makeMetadataApiRequest(
         { query: registrationByClientIdQuery, variables: { clientId } },

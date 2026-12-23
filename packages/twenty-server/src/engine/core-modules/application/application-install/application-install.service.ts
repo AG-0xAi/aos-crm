@@ -173,7 +173,7 @@ export class ApplicationInstallService {
     );
   }
 
-  private async assertWorkspaceCanAccessRegistration({
+  async assertWorkspaceCanAccessRegistration({
     appRegistration,
     workspaceId,
   }: {
@@ -207,7 +207,7 @@ export class ApplicationInstallService {
 
     if (!canAccess) {
       throw new ApplicationException(
-        `Workspace ${workspaceId} cannot install application registration ${appRegistration.id}`,
+        `Workspace ${workspaceId} cannot access application registration ${appRegistration.id}`,
         ApplicationExceptionCode.FORBIDDEN,
       );
     }

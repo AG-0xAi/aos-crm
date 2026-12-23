@@ -45,7 +45,9 @@ bandera explícita `bypassAccessCheck`: el comando `application:install` y la pr
 (`isPreInstalled`, incluido el backfill). Las apps LOCAL (watcher de desarrollo) y los registros OAUTH_ONLY
 no instalan código. En una LOCAL el intercambio OAuth funciona desde cualquier espacio, pero crea la fila de
 aplicación **sin versión**, así que no cuenta como instalada si la app pasa después a TARBALL y queda en
-`NONE`. Solo un registro OAUTH_ONLY recibe una fila con versión, como en el original. Una plantilla cuya fila de aplicación no tiene versión
+`NONE`. Tener ya una fila de aplicación tampoco abre la puerta: en una app NPM o TARBALL, cada intercambio de
+código vuelve a comprobar la regla, y un espacio con una fila sin versión y sin acceso recibe `access_denied`.
+El que la tiene instalada de verdad (fila con versión) sigue entrando aunque se le revoque. Solo un registro OAUTH_ONLY recibe una fila con versión, como en el original. Una plantilla cuya fila de aplicación no tiene versión
 no cuenta como instalada.
 
 ## 2. Valores iniciales

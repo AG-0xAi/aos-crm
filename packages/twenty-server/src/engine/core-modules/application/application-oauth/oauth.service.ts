@@ -786,15 +786,26 @@ export class OAuthService {
       },
     );
 
-    if (existingApplication) {
-      return existingApplication;
-    }
-
     const isOAuthOnly =
       applicationRegistration.sourceType ===
       ApplicationRegistrationSourceType.OAUTH_ONLY;
+    const isLocal =
+      applicationRegistration.sourceType ===
+      ApplicationRegistrationSourceType.LOCAL;
 
     try {
+      if (existingApplication) {
+        // The row may predate a change of source type or availability.
+        // OAUTH_ONLY and LOCAL have no access rule, same as installApplication
+        if (!isOAuthOnly && !isLocal) {
+          await this.applicationInstallService.assertWorkspaceCanAccessRegistration(
+            { appRegistration: applicationRegistration, workspaceId },
+          );
+        }
+
+        return existingApplication;
+      }
+
       await this.applicationInstallService.installApplication({
         appRegistrationId: applicationRegistration.id,
         workspaceId,
@@ -819,12 +830,12 @@ export class OAuthService {
     } catch (error) {
       if (!isOAuthOnly) {
         this.logger.warn(
-          `Auto-install failed for ${applicationRegistration.name}, refusing the code exchange`,
+          `Access check or auto-install failed for ${applicationRegistration.name}, refusing the code exchange`,
           error,
         );
 
         throw new ApplicationException(
-          `Application registration ${applicationRegistration.id} could not be installed in workspace ${workspaceId}`,
+          `Application registration ${applicationRegistration.id} is not available to workspace ${workspaceId}`,
           ApplicationExceptionCode.FORBIDDEN,
         );
       }
