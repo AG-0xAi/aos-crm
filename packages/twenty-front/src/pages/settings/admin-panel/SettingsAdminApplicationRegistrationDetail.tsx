@@ -1,4 +1,4 @@
-import { useParams } from 'react-router-dom';
+import { Navigate, useParams } from 'react-router-dom';
 import { useQuery } from '@apollo/client/react';
 import { FindOneAdminApplicationRegistrationDocument } from '~/generated-admin/graphql';
 import { getSettingsPath, isDefined } from 'twenty-shared/utils';
@@ -6,7 +6,10 @@ import { SettingsPath } from 'twenty-shared/types';
 import { useLingui } from '@lingui/react/macro';
 import { SettingsPageLayout } from '@/settings/components/layout/SettingsPageLayout';
 import { SettingsTabBar } from '@/settings/components/layout/SettingsTabBar';
+import { currentUserState } from '@/auth/states/currentUserState';
 import { useApolloAdminClient } from '@/settings/admin-panel/apollo/hooks/useApolloAdminClient';
+import { SettingsAdminApplicationRegistrationAccess } from '@/settings/admin-panel/apps/components/SettingsAdminApplicationRegistrationAccess';
+import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { APPLICATION_REGISTRATION_ADMIN_PATH } from '@/settings/admin-panel/apps/constants/ApplicationRegistrationAdminPath';
 import { SettingsPageContainer } from '@/settings/components/SettingsPageContainer';
 import { Avatar } from 'twenty-ui/primitives/data-display';
@@ -31,6 +34,8 @@ const REGISTRATION_DETAIL_TAB_LIST_ID =
 export const SettingsAdminApplicationRegistrationDetail = () => {
   const { t } = useLingui();
   const apolloAdminClient = useApolloAdminClient();
+  const currentUser = useAtomStateValue(currentUserState);
+  const canAccessFullAdminPanel = currentUser?.canAccessFullAdminPanel === true;
 
   const activeTabId = useAtomComponentStateValue(
     activeTabIdComponentState,
@@ -44,10 +49,14 @@ export const SettingsAdminApplicationRegistrationDetail = () => {
   const { data } = useQuery(FindOneAdminApplicationRegistrationDocument, {
     client: apolloAdminClient,
     variables: { id: applicationRegistrationId },
-    skip: !applicationRegistrationId,
+    skip: !applicationRegistrationId || !canAccessFullAdminPanel,
   });
 
   const registration = data?.findOneAdminApplicationRegistration;
+
+  if (!canAccessFullAdminPanel) {
+    return <Navigate to={getSettingsPath(SettingsPath.ProfilePage)} replace />;
+  }
 
   if (!isDefined(registration)) {
     return null;
@@ -87,6 +96,9 @@ export const SettingsAdminApplicationRegistrationDetail = () => {
         return (
           <>
             <SettingsAdminApplicationRegistrationConfigurationIssues
+              registration={registration}
+            />
+            <SettingsAdminApplicationRegistrationAccess
               registration={registration}
             />
             <SettingsApplicationRegistrationGeneralTab

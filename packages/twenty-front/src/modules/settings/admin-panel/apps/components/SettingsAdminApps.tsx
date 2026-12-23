@@ -1,5 +1,6 @@
 import { ApplicationDisplay } from '@/applications/components/ApplicationDisplay';
 import { useApolloAdminClient } from '@/settings/admin-panel/apollo/hooks/useApolloAdminClient';
+import { SettingsAdminAppAvailability } from '@/settings/admin-panel/apps/components/SettingsAdminAppAvailability';
 import { SettingsEmptyPlaceholder } from '@/settings/components/SettingsEmptyPlaceholder';
 import { StyledNameTableCell } from '@/settings/data-model/object-details/components/SettingsObjectItemTableRowStyledComponents';
 import { DropdownContent } from '@/ui/layout/dropdown/components/DropdownContent';
@@ -55,8 +56,8 @@ const StyledShowMoreContainer = styled.div`
   margin-top: ${themeCssVariables.spacing[2]};
 `;
 
-const TABLE_GRID = '1fr 120px 100px 120px 100px 40px';
-const TABLE_GRID_MOBILE = '3fr 2fr 2fr 2fr 2fr 40px';
+const TABLE_GRID = '1fr 120px 180px 80px 80px 100px 40px';
+const TABLE_GRID_MOBILE = '3fr 2fr 2fr 2fr 2fr 2fr 40px';
 const PAGE_SIZE = 25;
 
 const SOURCE_TYPE_FILTER_OPTIONS: {
@@ -86,7 +87,7 @@ export const SettingsAdminApps = () => {
   const [showPreInstalledOnly, setShowPreInstalledOnly] = useState(false);
   const [sourceTypeFilters, setSourceTypeFilters] = useState<
     ApplicationRegistrationSourceType[]
-  >([ApplicationRegistrationSourceType.NPM]);
+  >([]);
   const [isListedFilter, setIsListedFilter] = useState<boolean | undefined>(
     undefined,
   );
@@ -283,6 +284,7 @@ export const SettingsAdminApps = () => {
               >
                 <TableHeader>{t`Name`}</TableHeader>
                 <TableHeader>{t`Author`}</TableHeader>
+                <TableHeader>{t`Availability`}</TableHeader>
                 <TableHeader align="right">{t`Vetted`}</TableHeader>
                 <TableHeader align="right">{t`Installs`}</TableHeader>
                 <TableHeader align="right">{t`Configured`}</TableHeader>
@@ -343,6 +345,12 @@ const SettingsAdminAppsTableRow = ({
         />
       </StyledNameTableCell>
       <TableCell overflow="hidden">{registration.author ?? '—'}</TableCell>
+      <TableCell minWidth="0" overflow="hidden">
+        <SettingsAdminAppAvailability
+          applicationRegistrationId={registration.id}
+          sourceType={registration.sourceType}
+        />
+      </TableCell>
       <TableCell align="right">
         {registration.isVetted ? t`Yes` : t`No`}
       </TableCell>
