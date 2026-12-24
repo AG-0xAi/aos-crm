@@ -9,6 +9,7 @@ import { FeatureFlagModule } from 'src/engine/core-modules/feature-flag/feature-
 import { DerivedFieldMetadataIdsModule } from 'src/engine/metadata-modules/derived-field-metadata-ids/derived-field-metadata-ids.module';
 import { FieldMetadataController } from 'src/engine/metadata-modules/field-metadata/controllers/field-metadata.controller';
 import { FieldMetadataResolver } from 'src/engine/metadata-modules/field-metadata/field-metadata.resolver';
+import { SelectOptionsChangeListener } from 'src/engine/metadata-modules/field-metadata/listeners/select-options-change.listener';
 import { FieldMetadataService } from 'src/engine/metadata-modules/field-metadata/services/field-metadata.service';
 import { FieldMetadataToolsFactory } from 'src/engine/metadata-modules/field-metadata/tools/field-metadata-tools.factory';
 import { WorkspaceManyOrAllFlatEntityMapsCacheModule } from 'src/engine/metadata-modules/flat-entity/services/workspace-many-or-all-flat-entity-maps-cache.module';
@@ -45,6 +46,7 @@ import { FieldMetadataEntity } from './field-metadata.entity';
     FieldMetadataService,
     FieldMetadataResolver,
     FieldMetadataToolsFactory,
+    SelectOptionsChangeListener,
     provideWorkspaceScopedRepository(FieldMetadataEntity),
   ],
   exports: [FieldMetadataService, FieldMetadataToolsFactory],

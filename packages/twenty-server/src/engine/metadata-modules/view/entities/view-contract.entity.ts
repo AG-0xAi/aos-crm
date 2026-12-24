@@ -11,6 +11,7 @@ import {
 } from 'typeorm';
 
 import { ADD_VIEW_CONTRACT_UPGRADE_COMMAND_NAME } from 'src/database/commands/upgrade-version-command/2-51/add-view-contract-upgrade-command-name.constant';
+import { ADD_VIEW_CONTRACT_TASK_UPGRADE_COMMAND_NAME } from 'src/database/commands/upgrade-version-command/2-51/add-view-contract-task-upgrade-command-name.constant';
 import { WasIntroducedInUpgrade } from 'src/engine/core-modules/upgrade/decorators/was-introduced-in-upgrade.decorator';
 import { DEFAULT_VIEW_CONTRACT_FRESHNESS_DAYS } from 'src/engine/metadata-modules/view/constants/default-view-contract-freshness-days.constant';
 import { ViewEntity } from 'src/engine/metadata-modules/view/entities/view.entity';
@@ -75,6 +76,34 @@ export class ViewContractEntity extends WorkspaceRelatedEntity {
 
   @Column({ nullable: true, type: 'timestamptz' })
   lastReviewedAt: Date | null;
+
+  // When the contract last entered its current status
+  @WasIntroducedInUpgrade({
+    upgradeCommandName: ADD_VIEW_CONTRACT_TASK_UPGRADE_COMMAND_NAME,
+  })
+  @Column({ nullable: true, type: 'timestamptz' })
+  statusChangedAt: Date | null;
+
+  // The task of the contract, open or not
+  @WasIntroducedInUpgrade({
+    upgradeCommandName: ADD_VIEW_CONTRACT_TASK_UPGRADE_COMMAND_NAME,
+  })
+  @Column({ nullable: true, type: 'uuid' })
+  taskId: string | null;
+
+  // The text last written to that task, so what its owner adds is only
+  // replaced when there is something new to say
+  @WasIntroducedInUpgrade({
+    upgradeCommandName: ADD_VIEW_CONTRACT_TASK_UPGRADE_COMMAND_NAME,
+  })
+  @Column({ nullable: true, type: 'text' })
+  taskBody: string | null;
+
+  @WasIntroducedInUpgrade({
+    upgradeCommandName: ADD_VIEW_CONTRACT_TASK_UPGRADE_COMMAND_NAME,
+  })
+  @Column({ nullable: false, type: 'jsonb', default: [] })
+  selectWarnings: string[];
 
   @CreateDateColumn({ type: 'timestamptz' })
   createdAt: Date;

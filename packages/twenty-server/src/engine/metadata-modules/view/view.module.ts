@@ -8,6 +8,10 @@ import { PermissionsModule } from 'src/engine/metadata-modules/permissions/permi
 import { ViewFieldGroupModule } from 'src/engine/metadata-modules/view-field-group/view-field-group.module';
 import { ViewFieldModule } from 'src/engine/metadata-modules/view-field/view-field.module';
 import { ViewPermissionsModule } from 'src/engine/metadata-modules/view-permissions/view-permissions.module';
+import { WorkspaceEntity } from 'src/engine/core-modules/workspace/workspace.entity';
+import { ViewContractFreshnessCronJob } from 'src/engine/metadata-modules/view/crons/view-contract-freshness.cron.job';
+import { ViewContractFreshnessService } from 'src/engine/metadata-modules/view/services/view-contract-freshness.service';
+import { WorkspaceCacheModule } from 'src/engine/workspace-cache/workspace-cache.module';
 import { CompleteViewUpsertService } from 'src/engine/metadata-modules/view/tools/services/complete-view-upsert.service';
 import { ViewWidgetUpsertService } from 'src/engine/metadata-modules/view/services/view-widget-upsert.service';
 import { ViewController } from 'src/engine/metadata-modules/view/controllers/view.controller';
@@ -21,7 +25,7 @@ import { WorkspaceMigrationModule } from 'src/engine/workspace-manager/workspace
 @Module({
   imports: [
     ApplicationTranslationCatalogModule,
-    TypeOrmModule.forFeature([ViewEntity]),
+    TypeOrmModule.forFeature([ViewEntity, WorkspaceEntity]),
     ViewContractModule,
     ViewPermissionsModule,
     ViewFieldGroupModule,
@@ -29,11 +33,14 @@ import { WorkspaceMigrationModule } from 'src/engine/workspace-manager/workspace
     ApplicationModule,
     PermissionsModule,
     WorkspaceMigrationModule,
+    WorkspaceCacheModule,
     WorkspaceManyOrAllFlatEntityMapsCacheModule,
   ],
   controllers: [ViewController],
   providers: [
     CompleteViewUpsertService,
+    ViewContractFreshnessCronJob,
+    ViewContractFreshnessService,
     ViewResolver,
     ViewQueryParamsService,
     ViewWidgetUpsertService,
@@ -42,6 +49,7 @@ import { WorkspaceMigrationModule } from 'src/engine/workspace-manager/workspace
   exports: [
     ViewPermissionsModule,
     CompleteViewUpsertService,
+    ViewContractFreshnessService,
     ViewQueryParamsService,
     TypeOrmModule.forFeature([ViewEntity]),
   ],

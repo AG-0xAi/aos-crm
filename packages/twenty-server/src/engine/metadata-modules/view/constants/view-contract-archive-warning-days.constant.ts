@@ -1,0 +1,1 @@
+export const VIEW_CONTRACT_ARCHIVE_WARNING_DAYS = 3;

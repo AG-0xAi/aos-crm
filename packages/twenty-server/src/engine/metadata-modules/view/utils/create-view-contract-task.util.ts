@@ -1,5 +1,6 @@
 import { FieldActorSource } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
+import { v4 } from 'uuid';
 
 import { transformRichTextValue } from 'src/engine/core-modules/record-transformer/utils/transform-rich-text.util';
 import { type WorkspaceTransactionScope } from 'src/engine/twenty-orm/types/workspace-transaction-scope.type';
@@ -16,7 +17,8 @@ export const createViewContractTask = async ({
   body?: string;
   ownerWorkspaceMemberId: string | null;
   shouldSkipEventEmission?: boolean;
-}): Promise<void> => {
+}): Promise<string> => {
+  const id = v4();
   const actor = {
     source: FieldActorSource.SYSTEM,
     name: 'System',
@@ -31,6 +33,7 @@ export const createViewContractTask = async ({
       { shouldSkipEventEmission },
     )
     .insert({
+      id,
       title,
       ...(isDefined(body) && {
         bodyV2: transformRichTextValue({ markdown: body }),
@@ -40,4 +43,6 @@ export const createViewContractTask = async ({
       createdBy: actor,
       updatedBy: actor,
     });
+
+  return id;
 };
