@@ -2,6 +2,7 @@ import { type ViewContractResponsibleOption } from '@/views/view-contract/types/
 import { getViewContractResponsibleKey } from '@/views/view-contract/utils/getViewContractResponsibleKey';
 import { parseViewContractResponsibleKey } from '@/views/view-contract/utils/parseViewContractResponsibleKey';
 import { t } from '@lingui/core/macro';
+import { isNonEmptyString } from '@sniptt/guards';
 import { isDefined } from 'twenty-shared/utils';
 import { type SelectOption } from 'twenty-ui/primitives/input';
 import { ViewContractResponsibleType } from '~/generated-metadata/graphql';
@@ -23,7 +24,7 @@ export const buildViewContractResponsibleSelectOptions = ({
   };
   const selectOptions = options.map(({ type, id, label }) => ({
     value: getViewContractResponsibleKey({ type, reference: id }, options),
-    label,
+    label: isNonEmptyString(label) ? label : t`Untitled`,
     contextualText: labelByType[type],
   }));
 

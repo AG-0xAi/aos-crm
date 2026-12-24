@@ -54,11 +54,11 @@ export const ObjectOptionsDropdownVisibilityContent = () => {
   ];
 
   const handleVisibilityChange = (visibility: ViewVisibility) => {
-    if (
-      !canPersistChanges ||
-      !currentView ||
-      currentView.visibility === visibility
-    ) {
+    if (!canPersistChanges || !currentView) return;
+
+    if (currentView.visibility === visibility) {
+      resetContent();
+
       return;
     }
 

@@ -467,7 +467,7 @@ describe('View contract through GraphQL (integration)', () => {
     const viewId = await createPersonalView('without contract');
     const { errors } = await updateOneView({
       viewId,
-      input: { visibility: ViewVisibility.WORKSPACE },
+      input: { id: viewId, visibility: ViewVisibility.WORKSPACE },
       expectToFail: true,
     });
 
