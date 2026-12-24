@@ -8,11 +8,14 @@ import { updateOneViewSort } from 'test/integration/metadata/suites/view-sort/ut
 import { createOneView } from 'test/integration/metadata/suites/view/utils/create-one-view.util';
 import { destroyOneView } from 'test/integration/metadata/suites/view/utils/destroy-one-view.util';
 import { jestExpectToBeDefined } from 'test/utils/jest-expect-to-be-defined.util.test';
+import { allowTeamViewsWithoutContract } from 'test/integration/twenty-config/utils/allow-team-views-without-contract.util';
 import {
   FieldMetadataType,
   ViewSortDirection,
   ViewType,
 } from 'twenty-shared/types';
+
+allowTeamViewsWithoutContract();
 
 describe('View Sort update should succeed', () => {
   let testObjectMetadataId: string;

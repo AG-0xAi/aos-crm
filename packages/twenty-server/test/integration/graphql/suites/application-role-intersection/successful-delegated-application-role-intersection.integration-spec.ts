@@ -22,12 +22,15 @@ import { signUpInWorkspaceAndGetAccessToken } from 'test/integration/graphql/uti
 import { createOneView } from 'test/integration/metadata/suites/view/utils/create-one-view.util';
 import { destroyOneView } from 'test/integration/metadata/suites/view/utils/destroy-one-view.util';
 import { updateOneView } from 'test/integration/metadata/suites/view/utils/update-one-view.util';
+import { allowTeamViewsWithoutContract } from 'test/integration/twenty-config/utils/allow-team-views-without-contract.util';
 
 import { isDefined } from 'twenty-shared/utils';
 
 import { BillingPlanKey } from 'src/engine/core-modules/billing/enums/billing-plan-key.enum';
 import { PermissionsExceptionMessage } from 'src/engine/metadata-modules/permissions/permissions.exception';
 import { WORKSPACE_MEMBER_DATA_SEED_IDS } from 'src/engine/workspace-manager/dev-seeder/data/constants/workspace-member-data-seeds.constant';
+
+allowTeamViewsWithoutContract();
 
 const findWorkspaceMemberIdByEmail = async (
   userEmail: string,

@@ -9,7 +9,10 @@ import {
   revokeYCombinatorAdminApiKeys,
 } from 'test/integration/utils/generate-ycombinator-admin-api-key-token.util';
 import { expectNoLeak } from 'test/integration/isolation/utils/expect-no-leak.util';
+import { allowTeamViewsWithoutContract } from 'test/integration/twenty-config/utils/allow-team-views-without-contract.util';
 import { ViewType } from 'twenty-shared/types';
+
+allowTeamViewsWithoutContract();
 
 // CRM-038: object metadata, views and dashboards each belong to one
 // workspace. YCombinator's credentials must not read Apple's object

@@ -16,6 +16,7 @@ import {
 } from 'test/integration/rest/utils/view-rest-api.util';
 import { assertViewFilterGroupStructure } from 'test/integration/utils/view-test.util';
 import { jestExpectToBeDefined } from 'test/utils/jest-expect-to-be-defined.util.test';
+import { allowTeamViewsWithoutContract } from 'test/integration/twenty-config/utils/allow-team-views-without-contract.util';
 import {
   FieldMetadataType,
   ViewFilterGroupLogicalOperator,
@@ -26,6 +27,8 @@ import {
   generateViewFilterGroupExceptionMessage,
   ViewFilterGroupExceptionMessageKey,
 } from 'src/engine/metadata-modules/view-filter-group/exceptions/view-filter-group.exception';
+
+allowTeamViewsWithoutContract();
 
 describe('View Filter Group REST API', () => {
   let testObjectMetadataId: string;

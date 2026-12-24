@@ -24,6 +24,7 @@ import { findViews } from 'test/integration/metadata/suites/view/utils/find-view
 import { generateYCombinatorAdminAccessToken } from 'test/integration/utils/generate-ycombinator-admin-access-token.util';
 import { getAppProviderByClassName } from 'test/integration/utils/get-app-provider-by-class-name.util';
 import { jestExpectToBeDefined } from 'test/utils/jest-expect-to-be-defined.util.test';
+import { allowTeamViewsWithoutContract } from 'test/integration/twenty-config/utils/allow-team-views-without-contract.util';
 import { STANDARD_OBJECTS } from 'twenty-shared/metadata';
 import {
   PageLayoutTabLayoutMode,
@@ -46,6 +47,8 @@ import {
   SEED_YCOMBINATOR_WORKSPACE_ID,
 } from 'src/engine/workspace-manager/dev-seeder/core/constants/seeder-workspaces.constant';
 import { WORKSPACE_MEMBER_DATA_SEED_IDS } from 'src/engine/workspace-manager/dev-seeder/data/constants/workspace-member-data-seeds.constant';
+
+allowTeamViewsWithoutContract();
 
 const PREFIX = `Backfill ${randomUUID().slice(0, 8)}`;
 const APP_ID = randomUUID();

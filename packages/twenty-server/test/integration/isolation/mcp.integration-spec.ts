@@ -20,7 +20,10 @@ import {
   revokeYCombinatorAdminApiKeys,
 } from 'test/integration/utils/generate-ycombinator-admin-api-key-token.util';
 import { expectNoLeak } from 'test/integration/isolation/utils/expect-no-leak.util';
+import { allowTeamViewsWithoutContract } from 'test/integration/twenty-config/utils/allow-team-views-without-contract.util';
 import { ViewType } from 'twenty-shared/types';
+
+allowTeamViewsWithoutContract();
 
 // CRM-038: the MCP execute_tool surface (/mcp, tools/call) reuses the same
 // workspace-scoped services as GraphQL and REST. This checks the generic

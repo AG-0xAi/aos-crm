@@ -8,6 +8,7 @@ import { updateOneObjectMetadata } from 'test/integration/metadata/suites/object
 import { createOneViewFilter } from 'test/integration/metadata/suites/view-filter/utils/create-one-view-filter.util';
 import { createOneView } from 'test/integration/metadata/suites/view/utils/create-one-view.util';
 import { findViewFilterWithRestApi } from 'test/integration/rest/utils/view-rest-api.util';
+import { allowTeamViewsWithoutContract } from 'test/integration/twenty-config/utils/allow-team-views-without-contract.util';
 import {
   eachTestingContextFilter,
   type EachTestingContext,
@@ -23,6 +24,8 @@ import {
 import { isDefined } from 'twenty-shared/utils';
 
 import { type ViewFilterValue } from 'src/engine/metadata-modules/view-filter/types/view-filter-value.type';
+
+allowTeamViewsWithoutContract();
 
 type Option = FieldMetadataDefaultOption | FieldMetadataComplexOption;
 

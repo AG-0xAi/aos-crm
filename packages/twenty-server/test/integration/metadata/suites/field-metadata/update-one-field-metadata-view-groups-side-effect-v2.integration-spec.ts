@@ -7,12 +7,15 @@ import { getMockCreateObjectInput } from 'test/integration/metadata/suites/objec
 import { updateOneObjectMetadata } from 'test/integration/metadata/suites/object-metadata/utils/update-one-object-metadata.util';
 import { findViewGroups } from 'test/integration/metadata/suites/view-group/utils/find-view-groups.util';
 import { createOneView } from 'test/integration/metadata/suites/view/utils/create-one-view.util';
+import { allowTeamViewsWithoutContract } from 'test/integration/twenty-config/utils/allow-team-views-without-contract.util';
 import {
   type FieldMetadataComplexOption,
   type FieldMetadataDefaultOption,
   FieldMetadataType,
   ViewType,
 } from 'twenty-shared/types';
+
+allowTeamViewsWithoutContract();
 
 type Option = FieldMetadataDefaultOption | FieldMetadataComplexOption;
 

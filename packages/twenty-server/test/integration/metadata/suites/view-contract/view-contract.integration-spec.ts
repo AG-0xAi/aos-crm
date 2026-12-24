@@ -544,12 +544,17 @@ describe('View contract through GraphQL (integration)', () => {
         'El agente, la habilidad o el flujo de trabajo que mantiene la vista al día no existe. Elige otro.',
     },
   ])(
-    'tells a Spanish user what was refused: $expected',
+    'says in Spanish what was refused: $expected',
     async ({ contract, expected }) => {
-      const viewId = await createPersonalView('refused in Spanish');
+      const viewId = await createTeamView(
+        'refused in Spanish',
+        buildViewContract(),
+      );
+      // The locale of a member comes from their profile. An API key has none,
+      // so the header decides
       const { errors } = await setContract(
-        { viewId, contract, shouldPublish: true },
-        APPLE_JANE_ADMIN_ACCESS_TOKEN,
+        { viewId, contract },
+        API_KEY_ACCESS_TOKEN,
         'es-ES',
       );
 

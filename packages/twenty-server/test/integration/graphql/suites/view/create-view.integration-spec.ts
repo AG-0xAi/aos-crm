@@ -4,7 +4,10 @@ import { deleteOneObjectMetadata } from 'test/integration/metadata/suites/object
 import { updateOneObjectMetadata } from 'test/integration/metadata/suites/object-metadata/utils/update-one-object-metadata.util';
 import { createOneView } from 'test/integration/metadata/suites/view/utils/create-one-view.util';
 import { assertViewStructure } from 'test/integration/utils/view-test.util';
+import { allowTeamViewsWithoutContract } from 'test/integration/twenty-config/utils/allow-team-views-without-contract.util';
 import { ViewOpenRecordIn, ViewType } from 'twenty-shared/types';
+
+allowTeamViewsWithoutContract();
 
 describe('Create core view', () => {
   let testObjectMetadataId: string;
