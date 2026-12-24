@@ -6,9 +6,8 @@ import { transformRichTextValue } from 'src/engine/core-modules/record-transform
 import { ViewContractStatus } from 'src/engine/metadata-modules/view/enums/view-contract-status.enum';
 import { type ViewContractRow } from 'src/engine/metadata-modules/view/types/view-contract-row.type';
 import { createViewContractTask } from 'src/engine/metadata-modules/view/utils/create-view-contract-task.util';
+import { isViewContractTaskOpen } from 'src/engine/metadata-modules/view/utils/is-view-contract-task-open.util';
 import { type WorkspaceTransactionScope } from 'src/engine/twenty-orm/types/workspace-transaction-scope.type';
-
-const DONE_STATUS = 'DONE';
 
 const appendLine = (
   body: RichTextMetadata | null,
@@ -39,6 +38,7 @@ export const syncViewContractTask = async ({
   transactionScope,
   contract,
   assigneeId,
+  finalTaskStatuses,
   isTransition,
   hasOwnerChanged = false,
   shouldDropSelectWarnings = false,
@@ -52,6 +52,7 @@ export const syncViewContractTask = async ({
     'viewId' | 'status' | 'taskId' | 'taskBody' | 'selectWarnings'
   >;
   assigneeId: string | null;
+  finalTaskStatuses: string[];
   isTransition: boolean;
   hasOwnerChanged?: boolean;
   shouldDropSelectWarnings?: boolean;
@@ -66,7 +67,8 @@ export const syncViewContractTask = async ({
     ? await taskRepository.findOneBy({ id: contract.taskId })
     : null;
   const openTask =
-    isDefined(linkedTask) && linkedTask.status !== DONE_STATUS
+    isDefined(linkedTask) &&
+    isViewContractTaskOpen(linkedTask, finalTaskStatuses)
       ? linkedTask
       : null;
   // A finished task takes its warnings with it
@@ -111,7 +113,7 @@ export const syncViewContractTask = async ({
   ) {
     if (isDefined(openTask)) {
       await taskRepository.update(openTask.id, {
-        status: DONE_STATUS,
+        status: finalTaskStatuses[0],
         bodyV2: appendLine(
           openTask.bodyV2,
           `Tarea cerrada automáticamente: ${closingReason}.`,

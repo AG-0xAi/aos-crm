@@ -25,6 +25,11 @@ type ViewContractTaskContentArgs = {
   isExpired: boolean;
 };
 
+const buildSelectWarningContent = (viewName: string) => ({
+  title: `Revisa la vista «${viewName}»: han cambiado las opciones de un campo que usa`,
+  lines: [],
+});
+
 const buildStatusContent = ({
   view,
   contract,
@@ -35,6 +40,11 @@ const buildStatusContent = ({
 }: ViewContractTaskContentArgs): { title: string; lines: string[] } => {
   switch (contract.status) {
     case ViewContractStatus.INCOMPLETE: {
+      // A trigger was activated since the last check, which will make it VALID
+      if (missingItems.length === 0 && missingTriggers.length === 0) {
+        return buildSelectWarningContent(view.name);
+      }
+
       const archiveLines =
         archiveWarningDate === null
           ? []
@@ -79,13 +89,15 @@ const buildStatusContent = ({
             ? `Su contrato caducó el ${contract.expiresOn}.`
             : 'Su contrato llevaba demasiado tiempo incompleto.',
           'Ya no aparece en la lista del equipo, pero no se ha borrado. Para recuperarla, declara su contrato y vuelve a publicarla en la misma operación.',
+          ...(isExpired
+            ? [
+                'Cambia la fecha de caducidad (expiresOn) por una que no haya pasado, o quítala: con la fecha actual no se podrá publicar.',
+              ]
+            : []),
         ],
       };
     case ViewContractStatus.VALID:
-      return {
-        title: `Revisa la vista «${view.name}»: han cambiado las opciones de un campo que usa`,
-        lines: [],
-      };
+      return buildSelectWarningContent(view.name);
     default:
       return assertUnreachable(contract.status);
   }

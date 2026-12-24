@@ -64,9 +64,11 @@ const buildWorkflowTrigger = (
 const setUp = ({
   existingContract = null,
   task = null,
+  taskStatuses = [],
 }: {
   existingContract?: object | null;
   task?: object | null;
+  taskStatuses?: string[];
 } = {}) => {
   let row = existingContract as Record<string, unknown> | null;
   const executeRawQuery = jest.fn(
@@ -116,6 +118,7 @@ const setUp = ({
     ]),
     flatObjectMetadataMaps: toMaps([
       { id: 'opportunity-id', nameSingular: 'opportunity' } as never,
+      { id: 'task-id', nameSingular: 'task' } as never,
     ]),
     flatFieldMetadataMaps: toMaps([
       {
@@ -124,6 +127,12 @@ const setUp = ({
         objectMetadataId: 'opportunity-id',
       } as never,
       { id: 'city-id', name: 'city', objectMetadataId: 'company-id' } as never,
+      {
+        id: 'status-id',
+        name: 'status',
+        objectMetadataId: 'task-id',
+        options: taskStatuses.map((value, position) => ({ value, position })),
+      } as never,
     ]),
     flatWorkspaceMemberMaps: {
       byId: {
@@ -335,6 +344,32 @@ describe('ViewContractService', () => {
       expect(executeRawQuery).not.toHaveBeenCalled();
     });
 
+    it('should refuse a contract that has already expired', async () => {
+      jest.useFakeTimers({ now: new Date('2027-07-01T00:00:00.000Z') });
+
+      try {
+        const { service, executeRawQuery } = setUp();
+        const save = (expiresOn: string) =>
+          service.validateAndUpsert(
+            'team-view',
+            { ...contract, expiresOn },
+            { workspaceId },
+          );
+
+        await expect(save('2027-06-30')).rejects.toMatchObject({
+          code: ViewExceptionCode.INVALID_VIEW_DATA,
+          message:
+            'The view contract is not valid: expiresOn 2027-06-30 has already passed, move it to a later date or remove it',
+        });
+        expect(executeRawQuery).not.toHaveBeenCalled();
+        await expect(save('2027-07-01')).resolves.toMatchObject({
+          status: ViewContractStatus.VALID,
+        });
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
     it.each([
       { eventName: 'company.updated', isActive: true },
       { eventName: 'company.created', isActive: false },
@@ -435,7 +470,6 @@ describe('ViewContractService', () => {
           title:
             'Completa el contrato de la vista «Pipeline»: sin disparador activo para proposal sent, note.created',
           assigneeId: OWNER_ID,
-          status: 'TODO',
         }),
       );
     });
@@ -459,7 +493,10 @@ describe('ViewContractService', () => {
           { workspaceId },
         );
 
-      const setUpSaved = async (task: object | null = {}) => {
+      const setUpSaved = async (
+        task: object | null = {},
+        taskStatuses?: string[],
+      ) => {
         const { service, insert, getRow } = setUp();
 
         await save(service, ['proposal sent', 'note.created']);
@@ -471,6 +508,7 @@ describe('ViewContractService', () => {
           ...setUp({
             existingContract: getRow(),
             task: task === null ? null : { ...createdTask, ...task },
+            taskStatuses,
           }),
         };
       };
@@ -534,13 +572,36 @@ describe('ViewContractService', () => {
         });
       });
 
+      it('should close the task with the last status when the workspace has no DONE', async () => {
+        const { service, update, taskId } = await setUpSaved({}, [
+          'NEW',
+          'CLOSED',
+        ]);
+
+        await save(service, []);
+
+        expect(update).toHaveBeenCalledWith(
+          taskId,
+          expect.objectContaining({ status: 'CLOSED' }),
+        );
+      });
+
       it.each([
         { title: 'finished', task: { status: 'DONE' } },
+        {
+          title: 'cancelled',
+          task: { status: 'CANCELLED' },
+          taskStatuses: ['TODO', 'DONE', 'CANCELLED'],
+        },
         { title: 'deleted', task: null },
+        { title: 'soft-deleted', task: { deletedAt: new Date() } },
       ])(
         'should not reopen or replace a $title task until the contract changes status',
-        async ({ task }) => {
-          const { service, insert, update } = await setUpSaved(task);
+        async ({ task, taskStatuses }) => {
+          const { service, insert, update } = await setUpSaved(
+            task,
+            taskStatuses,
+          );
 
           await save(service, ['proposal sent']);
 

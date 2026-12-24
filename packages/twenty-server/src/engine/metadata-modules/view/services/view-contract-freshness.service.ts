@@ -15,7 +15,10 @@ import {
   buildSelectOptionsWarning,
   type SelectFieldSnapshot,
 } from 'src/engine/metadata-modules/view/utils/build-select-options-warning.util';
-import { addDaysToUtcDate } from 'src/engine/metadata-modules/view/utils/get-view-contract-archive-date.util';
+import {
+  addDaysToUtcDate,
+  isViewContractExpired,
+} from 'src/engine/metadata-modules/view/utils/get-view-contract-archive-date.util';
 import { lockViewContract } from 'src/engine/metadata-modules/view/utils/lock-view-contract.util';
 import { type WorkspaceTransactionScope } from 'src/engine/twenty-orm/types/workspace-transaction-scope.type';
 import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system-auth-context.util';
@@ -271,8 +274,7 @@ export class ViewContractFreshnessService {
     now: Date;
   }): NextState {
     const today = addDaysToUtcDate(now, 0);
-    const isExpired =
-      isDefined(contract.expiresOn) && contract.expiresOn < today;
+    const isExpired = isViewContractExpired(contract.expiresOn, now);
     const isIncomplete =
       missingTriggers.length > 0 ||
       this.viewContractService.findMissingItems(contract).length > 0;

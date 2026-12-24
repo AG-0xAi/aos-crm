@@ -19,12 +19,14 @@ import { type CompleteViewContract } from 'src/engine/metadata-modules/view/type
 import { type ViewContractInput } from 'src/engine/metadata-modules/view/types/view-contract-input.type';
 import { type ViewContractRow } from 'src/engine/metadata-modules/view/types/view-contract-row.type';
 import { buildViewContractTaskContent } from 'src/engine/metadata-modules/view/utils/build-view-contract-task-content.util';
+import { findFinalTaskStatuses } from 'src/engine/metadata-modules/view/utils/find-final-task-statuses.util';
 import { findMissingViewContractItems } from 'src/engine/metadata-modules/view/utils/find-missing-view-contract-items.util';
 import { findTeamFlatViews } from 'src/engine/metadata-modules/view/utils/find-team-flat-views.util';
 import { findViewContractEventsWithoutTrigger } from 'src/engine/metadata-modules/view/utils/find-view-contract-events-without-trigger.util';
 import {
   addDaysToUtcDate,
   getViewContractArchiveDate,
+  isViewContractExpired,
 } from 'src/engine/metadata-modules/view/utils/get-view-contract-archive-date.util';
 import { isViewContractExempt } from 'src/engine/metadata-modules/view/utils/is-view-contract-exempt.util';
 import { lockViewContract } from 'src/engine/metadata-modules/view/utils/lock-view-contract.util';
@@ -290,11 +292,18 @@ export class ViewContractService {
     newSelectWarning?: string;
     closingReason: string;
   }): Promise<void> {
-    const { flatWorkspaceMemberMaps } =
-      await this.workspaceCacheService.getOrRecompute(
-        transactionScope.workspaceId,
-        ['flatWorkspaceMemberMaps'],
-      );
+    const {
+      flatWorkspaceMemberMaps,
+      flatObjectMetadataMaps,
+      flatFieldMetadataMaps,
+    } = await this.workspaceCacheService.getOrRecompute(
+      transactionScope.workspaceId,
+      [
+        'flatWorkspaceMemberMaps',
+        'flatObjectMetadataMaps',
+        'flatFieldMetadataMaps',
+      ],
+    );
     const { ownerWorkspaceMemberId } = contract;
     const isOwnerMember =
       isDefined(ownerWorkspaceMemberId) &&
@@ -306,6 +315,10 @@ export class ViewContractService {
       transactionScope,
       contract,
       assigneeId: isOwnerMember ? ownerWorkspaceMemberId : null,
+      finalTaskStatuses: findFinalTaskStatuses({
+        flatObjectMetadataMaps,
+        flatFieldMetadataMaps,
+      }),
       buildContent: (selectWarnings) =>
         buildViewContractTaskContent({
           view,
@@ -465,6 +478,12 @@ export class ViewContractService {
     ) {
       problems.push(
         `owner ${completeContract.ownerWorkspaceMemberId} is not a member of the workspace`,
+      );
+    }
+
+    if (isViewContractExpired(completeContract.expiresOn, new Date())) {
+      problems.push(
+        `expiresOn ${completeContract.expiresOn} has already passed, move it to a later date or remove it`,
       );
     }
 
