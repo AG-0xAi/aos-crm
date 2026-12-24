@@ -110,17 +110,21 @@ Ask which views depend on an event with `list_views_by_event` and `{ "eventName"
 
 The 2.51 upgrade creates the table and then, once per workspace, gives every hand-made team view an `INCOMPLETE` contract and creates a task: «Esta vista no tiene contrato: decláralo o se archivará», followed by the view name. The owner is the creator if still a member, otherwise the first admin. With no admin, the contract has no owner and the task no assignee.
 
-A hand-made team view is one that is not exempt, belongs to the workspace's own custom application, is not shown by any page layout widget and is not the initial "All ..." view the server adds to each object. So these get neither a contract nor a task:
+A hand-made team view is one that is not exempt, belongs to the workspace's own custom application, is on an active object, is not of a widget type, is not shown by any page layout widget and is not the initial "All ..." view the server adds to each object. So these get neither a contract nor a task:
 
 - views of installed apps;
 - views behind widgets, in dashboards or record pages. A hand-made view that a widget also shows counts as a widget view;
+- views of a widget type (`TABLE_WIDGET`, `KANBAN_WIDGET`, `LIST_WIDGET`, `CALENDAR_WIDGET`, `FIELDS_WIDGET`) whose widget was deleted;
+- views of a deactivated object;
 - the initial "All ..." view of each object, even if someone edited it later.
 
-They still appear in `list_view_contracts`, with status `NONE`, and the AI tools ask for a contract when someone edits them.
+The ones that are team views still appear in `list_view_contracts`, with status `NONE`, and the AI tools ask for a contract when someone edits them.
 
-These tasks do not start workflows or webhooks.
+The tasks take the default status of the workspace, so the step also works where the `TODO` option was replaced. They do not start workflows or webhooks.
 
-`down()` of `AddViewContractFastInstanceCommand` drops the table and the markers, so the step can run again. It does not delete the tasks.
+If one task cannot be created, the step fails for that workspace and writes nothing there: no contracts, no tasks, no marker. The next `upgrade` tries again.
+
+`down()` of `AddViewContractFastInstanceCommand` deletes the tasks the step created, whatever their state, then the markers, and drops the table. The step can then run again and still leave one task per view. Each marker keeps the ids of its tasks, so tasks written by people or by a contract save are not touched.
 
 ## Not in this delivery
 
