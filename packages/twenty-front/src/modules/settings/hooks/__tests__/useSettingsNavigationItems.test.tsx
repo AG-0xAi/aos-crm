@@ -1,4 +1,5 @@
 import { useSettingsNavigationItems } from '@/settings/hooks/useSettingsNavigationItems';
+import { VIEW_CONTRACTS_SETTINGS_PATH } from '@/settings/view-contracts/constants/ViewContractsSettingsPath';
 import { MockedProvider } from '@apollo/client/testing/react';
 import { renderHook } from '@testing-library/react';
 import { type ReactNode } from 'react';
@@ -131,6 +132,21 @@ describe('useSettingsNavigationItems', () => {
     );
 
     expect(workspaceSection?.items.some((item) => !item.isHidden)).toBe(true);
+  });
+
+  it('should show the view contracts only with the views permission', () => {
+    const isViewContractsHidden = () =>
+      renderHook(() => useSettingsNavigationItems(), {
+        wrapper: Wrapper,
+      })
+        .result.current.flatMap(({ items }) => items)
+        .find(({ path }) => path === VIEW_CONTRACTS_SETTINGS_PATH)?.isHidden;
+
+    setPermissionFlags([PermissionFlagType.LAYOUTS]);
+    expect(isViewContractsHidden()).toBe(true);
+
+    setPermissionFlags([PermissionFlagType.VIEWS]);
+    expect(isViewContractsHidden()).toBe(false);
   });
 
   it('should hide billing navigation when billing is disabled', () => {

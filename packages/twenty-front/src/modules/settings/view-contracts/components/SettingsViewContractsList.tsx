@@ -32,6 +32,12 @@ const StyledToolbar = styled.div`
   padding-bottom: ${themeCssVariables.spacing[2]};
 `;
 
+const StyledEllipsis = styled.span`
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+`;
+
 const StyledViewLink = styled(Link)`
   color: ${themeCssVariables.font.color.primary};
   overflow: hidden;
@@ -107,7 +113,7 @@ export const SettingsViewContractsList = () => {
     <>
       <SettingsTableListSection<TeamViewContract>
         title={t`Team views`}
-        description={t`What each team view is for, who answers for it and whether something keeps it up to date`}
+        description={t`Who answers for each team view and whether something keeps it up to date`}
         toolbar={
           <StyledToolbar>
             <Select<ViewContractStatusFilter | ''>
@@ -165,20 +171,26 @@ export const SettingsViewContractsList = () => {
                   {view.name}
                 </StyledViewLink>
               ) : (
-                <>{view.name}</>
+                <StyledEllipsis>{view.name}</StyledEllipsis>
               );
             },
           },
           {
             label: t`Object`,
+            overflow: 'hidden',
             Cell: ({ item: { view } }) => (
-              <>{findObject(view.objectMetadataId)?.labelPlural ?? NO_DATA}</>
+              <StyledEllipsis>
+                {findObject(view.objectMetadataId)?.labelPlural ?? NO_DATA}
+              </StyledEllipsis>
             ),
           },
           {
             label: t`Owner`,
+            overflow: 'hidden',
             Cell: ({ item: { contract } }) => (
-              <>{getOwnerName(contract?.ownerWorkspaceMemberId)}</>
+              <StyledEllipsis>
+                {getOwnerName(contract?.ownerWorkspaceMemberId)}
+              </StyledEllipsis>
             ),
           },
           {
@@ -208,7 +220,7 @@ export const SettingsViewContractsList = () => {
             ),
           },
         ]}
-        gridAutoColumns="1fr 110px 120px 110px 110px 110px"
+        gridAutoColumns="1fr 110px 110px 120px 115px 105px"
       />
       {loading && <SettingsSectionSkeletonLoader />}
       {!loading && isDefined(error) && (

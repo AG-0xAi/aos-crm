@@ -15,6 +15,6 @@ export const getViewContractStatusBadge = (
     case ViewContractStatusFilter.ARCHIVED:
       return { label: t`Archived`, color: 'gray' };
     case ViewContractStatusFilter.NONE:
-      return { label: t`No contract`, color: 'red' };
+      return { label: t`No contract`, color: 'gray' };
   }
 };

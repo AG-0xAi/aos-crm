@@ -1,6 +1,6 @@
 # View contracts
 
-A team view (visibility `WORKSPACE`) carries a contract that says what it is for, where its data comes from and who keeps it up to date. This is delivery 2a, the server side. The contract lives in its own table, `core."viewContract"`, one row per view and workspace, and is deleted with the view.
+A team view (visibility `WORKSPACE`) carries a contract that says what it is for, where its data comes from and who keeps it up to date. This covers deliveries 2a, the server side, and 2b, the interface and Betty's skills. The contract lives in its own table, `core."viewContract"`, one row per view and workspace, and is deleted with the view.
 
 ## Fields
 
@@ -40,13 +40,47 @@ If an event has none, the view is saved, the contract is `INCOMPLETE` and the ow
 - `UNLISTED` views. They cannot have a contract either: publish the view and send the contract in the same call.
 - App installs and other system builds. Editing an app's team view by hand is not exempt.
 - Views of the standard application, and the views the engine creates with an object (its index and its record page fields).
-- `upsertViewWidget`, which edits the views behind dashboard widgets, in this delivery. Creating a `WORKSPACE` widget view with the AI tools does need a contract.
+- `upsertViewWidget`, which edits the views behind dashboard widgets, and the `createView` call the interface makes for each table widget when a dashboard is saved. Creating a `WORKSPACE` widget view with the AI tools does need a contract.
 
-## Interface: `VIEW_CONTRACT_ENFORCED_IN_UI`
+## Interface
 
-The AI tools always enforce the contract. The GraphQL and REST view mutations enforce it only when `VIEW_CONTRACT_ENFORCED_IN_UI` is `true` (default `false`).
+### Sharing a view
 
-Leave it `false` until delivery 2b. Those mutations do not accept a contract yet, so with `true` nobody can create a team view from the interface, and an existing one can only be edited once it has a contract. GraphQL errors carry `subCode: VIEW_CONTRACT_REQUIRED`. REST answers 400 with that `code`.
+Choosing «Equipo» in the visibility of a personal view opens the contract form. The view is shared and its contract saved in one call, `setViewContract` with `shouldPublish: true`. If the server refuses the contract, the view stays personal and the form keeps what was written. «Contrato» in the view options opens the same form for a team view. Personal views never show it.
+
+- The form asks for the source of every visible field and starts with none chosen. It also asks who maintains the view (`responsible`), because the server requires it.
+- Only agents and workflows with an active trigger can be picked for an event, plus «Integración».
+- Before saving, the form asks the server which events have no active trigger, with the rules of the save. If there are any, it says that the contract will be Incomplete and who gets the task. If the check fails, it says so and still lets the user save.
+- A new view starts personal, even when it is created from a team view. Before, it copied the visibility of that view.
+- Editing a team view that has no contract is refused and opens the form. This includes the initial "All ..." view of each object. The edit has to be made again after saving the contract.
+
+### «Contratos de vista»
+
+A screen in Settings for members with the `VIEWS` permission. It lists the team views with object, owner, status, last data change, last review and a link, and filters by status and object. "—" means there is no value: the last data change stays empty until delivery 3. «Sin contrato» marks a team view without one. Views behind dashboard widgets only appear if they have a contract.
+
+### GraphQL
+
+All of these need the `VIEWS` permission and only see the caller's workspace. The contract goes through the same schema and the same `ViewContractService` as the AI tools.
+
+| Operation | Use |
+| --- | --- |
+| `viewContracts(status, objectMetadataId)` | Team views with their contract. `status` also accepts `NONE` |
+| `viewContract(viewId)` | One contract, `null` when it has none |
+| `viewContractResponsibleOptions` | Agents, workflows and skills to choose from, and whether they have an active trigger |
+| `viewContractMissingTriggers(events)` | Events that would leave the contract Incomplete, without saving |
+| `setViewContract(viewId, contract, shouldPublish)` | Saves the contract and, with `shouldPublish`, shares the view |
+
+### `VIEW_CONTRACT_ENFORCED_IN_UI`
+
+The AI tools always enforce the contract. The GraphQL and REST view mutations enforce it while `VIEW_CONTRACT_ENFORCED_IN_UI` is `true`, the default since delivery 2b. GraphQL errors carry `subCode: VIEW_CONTRACT_REQUIRED`. REST answers 400 with that `code`.
+
+`createView` and `updateView`, in GraphQL and REST, do not take a contract. To create a team view through GraphQL, create it personal and share it with `setViewContract`. An API key cannot own a personal view and REST has no contract endpoint, so neither can create a team view while the variable is `true`: use the AI tools, or set it to `false`.
+
+The integration tests run with the variable at `false`, because most of them create team views as fixtures. The view contract suites turn it on.
+
+## Skills
+
+`view-building`, `dashboard-building` and `workflow-building` ask for the contract before a team view is published, explain the Incomplete state and check `list_views_by_event` when a workflow writes fields. Existing workspaces get the new content through the 2.51 command `1795500000001`, which rewrites only those three skills.
 
 ## Tools
 
@@ -124,5 +158,4 @@ These tasks do not start workflows or webhooks.
 
 ## Not in this delivery
 
-- 2b: the skills that teach agents to declare contracts, the registry view and the contract form.
 - 3: the daily freshness check (`STALE`, `lastDataChangeAt`), the warning when the options of a select change, and archiving (`ARCHIVED`) after 14 days.

@@ -1,7 +1,7 @@
 import { useUpdateMetadataStoreDraft } from '@/metadata-store/hooks/useUpdateMetadataStoreDraft';
 import { type FlatView } from '@/metadata-store/types/FlatView';
 import { useMutation } from '@apollo/client/react';
-import { useLingui } from '@lingui/react/macro';
+import { t } from '@lingui/core/macro';
 import { isErrorLike } from '@apollo/client/errors';
 import { useState } from 'react';
 import { useToast } from 'twenty-ui/components/feedback';
@@ -23,7 +23,6 @@ export const useSaveViewContract = ({
   shouldPublish: boolean;
   onSaved: () => void;
 }) => {
-  const { t } = useLingui();
   const { enqueueToast } = useToast();
   const { updateInDraft, applyChanges } = useUpdateMetadataStoreDraft();
   const [saveErrorMessage, setSaveErrorMessage] = useState<string>();
