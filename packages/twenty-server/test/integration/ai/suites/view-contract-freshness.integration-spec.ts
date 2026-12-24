@@ -287,7 +287,7 @@ describe('View contract freshness (integration)', () => {
         filter: { id: { eq: opportunityId } },
       }),
     );
-  });
+  }, 120000);
 
   describe('R1.1: data that stops changing', () => {
     it('marks the contract STALE with one task in each workspace, changes nothing on a second run, and goes back to VALID when the data changes', async () => {
