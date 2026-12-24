@@ -2,6 +2,7 @@ import { AddViewContractFastInstanceCommand } from 'src/database/commands/upgrad
 import { BackfillApplicationRegistrationAvailabilityCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-workspace-command-1795300000001-backfill-application-registration-availability.command';
 import { AddViewContractTableCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-workspace-command-1795400000001-add-view-contract-table.command';
 import { BackfillViewContractsCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-workspace-command-1795400000002-backfill-view-contracts.command';
+import { AskForViewContractInSkillsCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-workspace-command-1795500000001-ask-for-view-contract-in-skills.command';
 import { ADD_VIEW_CONTRACT_UPGRADE_COMMAND_NAME } from 'src/database/commands/upgrade-version-command/2-51/add-view-contract-upgrade-command-name.constant';
 import { UpgradeCommandRegistryService } from 'src/engine/core-modules/upgrade/services/upgrade-command-registry.service';
 import {
@@ -18,6 +19,12 @@ const buildReader = () => {
     ),
     new AddViewContractTableCommand({} as never, {} as never),
     new BackfillViewContractsCommand(
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    ),
+    new AskForViewContractInSkillsCommand(
       {} as never,
       {} as never,
       {} as never,
@@ -44,6 +51,7 @@ describe('view contract in the upgrade sequence', () => {
   const lastReleasedStep = findStep(1795300000001);
   const tableStep = findStep(1795400000001);
   const backfillStep = findStep(1795400000002);
+  const skillsStep = findStep(1795500000001);
 
   const getPendingNames = (cursor: WorkspaceUpgradeStep) =>
     reader
@@ -66,10 +74,11 @@ describe('view contract in the upgrade sequence', () => {
     expect(getPendingNames(lastReleasedStep)).toEqual([
       tableStep.name,
       backfillStep.name,
+      skillsStep.name,
     ]);
   });
 
   it('is not pending again once completed', () => {
-    expect(getPendingNames(backfillStep)).toEqual([]);
+    expect(getPendingNames(skillsStep)).toEqual([]);
   });
 });
