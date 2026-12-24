@@ -16,6 +16,7 @@ const agentOption: ViewContractResponsibleOption = {
   name: 'sales-agent',
   label: 'Sales agent',
   hasActiveTrigger: true,
+  isSelectable: true,
 };
 
 const contract: NonNullable<ViewContractFormQuery['viewContract']> = {
@@ -138,6 +139,7 @@ describe('view contract draft', () => {
           name: 'Follow up',
           label: 'Follow up',
           hasActiveTrigger: true,
+          isSelectable: true,
         },
       ],
     });

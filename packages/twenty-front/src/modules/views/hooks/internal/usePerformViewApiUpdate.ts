@@ -120,7 +120,7 @@ export const usePerformViewApiUpdate = () => {
         }
 
         if (isViewContractRequiredError(error)) {
-          openViewContractDialog({ viewId: variables.id });
+          openViewContractDialog({ viewId: variables.id, shouldPublish: true });
         }
 
         return {

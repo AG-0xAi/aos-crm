@@ -14,6 +14,7 @@ export const VIEW_CONTRACT_FORM = gql`
       name
       label
       hasActiveTrigger
+      isSelectable
     }
   }
 `;

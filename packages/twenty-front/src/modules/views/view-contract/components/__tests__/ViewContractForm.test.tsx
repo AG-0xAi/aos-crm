@@ -81,6 +81,7 @@ const renderForm = ({
                 name: 'view-building',
                 label: 'View Building',
                 hasActiveTrigger: false,
+                isSelectable: true,
               },
             ]}
             initialDraft={completeDraft}
@@ -205,6 +206,7 @@ describe('ViewContractForm', () => {
           name: 'Paused workflow',
           label: 'Paused workflow',
           hasActiveTrigger: false,
+          isSelectable: true,
         },
       ],
       initialDraft: {
@@ -218,6 +220,77 @@ describe('ViewContractForm', () => {
 
     expect(screen.getByText(/Paused workflow/)).toBeVisible();
     expect(screen.queryByText(/paused-id/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    { type: ViewContractResponsibleType.SKILL, label: 'Retired skill' },
+    { type: ViewContractResponsibleType.AGENT, label: 'System agent' },
+    { type: ViewContractResponsibleType.WORKFLOW, label: 'System workflow' },
+  ])('names $label in a contract that uses it', ({ type, label }) => {
+    const responsibleOptions = [
+      {
+        type,
+        id: 'hidden-id',
+        workspaceWorkflowId: null,
+        name: label,
+        label,
+        hasActiveTrigger: true,
+        isSelectable: false,
+      },
+    ];
+
+    renderForm({
+      responsibleOptions,
+      initialDraft: { ...completeDraft, responsibleKey: `${type}:hidden-id` },
+    });
+
+    expect(screen.getByText(new RegExp(label))).toBeVisible();
+    expect(screen.queryByText(/hidden-id/)).not.toBeInTheDocument();
+  });
+
+  it('does not offer a responsible that cannot be chosen', async () => {
+    renderForm({
+      responsibleOptions: [
+        {
+          type: ViewContractResponsibleType.SKILL,
+          id: 'retired-id',
+          workspaceWorkflowId: null,
+          name: 'Retired skill',
+          label: 'Retired skill',
+          hasActiveTrigger: false,
+          isSelectable: false,
+        },
+        {
+          type: ViewContractResponsibleType.SKILL,
+          id: 'active-id',
+          workspaceWorkflowId: null,
+          name: 'Active skill',
+          label: 'Active skill',
+          hasActiveTrigger: false,
+          isSelectable: true,
+        },
+      ],
+      initialDraft: { ...completeDraft, responsibleKey: null },
+    });
+
+    await userEvent.click(
+      screen.getByText('Choose an agent, skill or workflow'),
+    );
+
+    expect(await screen.findByText(/Active skill/)).toBeInTheDocument();
+    expect(screen.queryByText(/Retired skill/)).not.toBeInTheDocument();
+  });
+
+  it('says that a deleted responsible no longer exists instead of showing its id', () => {
+    const reference = '20202020-0000-4000-8000-000000000001';
+
+    renderForm({
+      responsibleOptions: [],
+      initialDraft: { ...completeDraft, responsibleKey: `AGENT:${reference}` },
+    });
+
+    expect(screen.getByText(/No longer exists/)).toBeVisible();
+    expect(screen.queryByText(new RegExp(reference))).not.toBeInTheDocument();
   });
 
   it('shows the server error and keeps what was written', () => {

@@ -17704,6 +17704,11 @@ msgstr "Ningún límite coincide con tu búsqueda."
 msgid "No list"
 msgstr "Sin lista"
 
+#. js-lingui-id: ZtpOLD
+#: src/modules/views/view-contract/utils/buildViewContractResponsibleSelectOptions.ts
+msgid "No longer exists"
+msgstr "Ya no existe"
+
 #. js-lingui-id: vV85hO
 #: src/modules/workflow/workflow-steps/workflow-actions/components/WorkflowRunStepLogsDetail.tsx
 msgid "No logs were recorded for this step."

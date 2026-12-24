@@ -65,6 +65,7 @@ export class ViewService {
   }): Promise<ViewDTO> {
     await this.viewContractService.assertViewCanBeSaved({
       workspaceId,
+      userWorkspaceId: createdByUserWorkspaceId,
       objectMetadataId: createViewInput.objectMetadataId,
       type: createViewInput.type,
       visibility: createViewInput.visibility,
@@ -240,6 +241,7 @@ export class ViewService {
   }): Promise<ViewDTO> {
     await this.viewContractService.assertViewCanBeSaved({
       workspaceId,
+      userWorkspaceId,
       viewId: updateViewInput.id,
       type: updateViewInput.type,
       visibility: updateViewInput.visibility,

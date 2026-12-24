@@ -16967,6 +16967,11 @@ msgstr "The agent, skill or workflow that keeps the view up to date does not exi
 msgid "The contract describes a different object from the one the view shows."
 msgstr "The contract describes a different object from the one the view shows."
 
+#. js-lingui-id: 4VgZS4
+#: src/engine/metadata-modules/view/services/view-contract.service.ts
+msgid "The expiry date of the contract has already passed. Choose a later one or remove it."
+msgstr "The expiry date of the contract has already passed. Choose a later one or remove it."
+
 #. js-lingui-id: oUXGNd
 #: src/engine/metadata-modules/view/utils/parse-view-contract-input-or-throw.util.ts
 msgid "The days without changes must be a whole number between 1 and 3650."

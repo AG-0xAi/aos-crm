@@ -26,4 +26,10 @@ export class ViewContractResponsibleOptionDTO {
 
   @Field()
   hasActiveTrigger: boolean;
+
+  @Field({
+    description:
+      'False for inactive skills and for system agents and workflows: a saved contract may name them, but they are not offered as new choices',
+  })
+  isSelectable: boolean;
 }

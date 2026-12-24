@@ -3895,6 +3895,8 @@ export interface ViewContractResponsible {
 export interface ViewContractResponsibleOption {
     hasActiveTrigger: Scalars['Boolean']
     id: Scalars['UUID']
+    /** False for inactive skills and for system agents and workflows: a saved contract may name them, but they are not offered as new choices */
+    isSelectable: Scalars['Boolean']
     label: Scalars['String']
     name: Scalars['String']
     type: ViewContractResponsibleType
@@ -8778,6 +8780,8 @@ export interface ViewContractResponsibleInput {reference: Scalars['String'],type
 export interface ViewContractResponsibleOptionGenqlSelection{
     hasActiveTrigger?: boolean | number
     id?: boolean | number
+    /** False for inactive skills and for system agents and workflows: a saved contract may name them, but they are not offered as new choices */
+    isSelectable?: boolean | number
     label?: boolean | number
     name?: boolean | number
     type?: boolean | number

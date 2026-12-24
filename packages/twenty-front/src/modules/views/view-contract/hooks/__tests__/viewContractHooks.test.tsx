@@ -23,6 +23,28 @@ const personalView = {
 };
 const contract = { purpose: 'Chase proposals' };
 
+const savedContractData = {
+  setViewContract: {
+    __typename: 'SetViewContractResult' as const,
+    contract: {
+      __typename: 'ViewContract' as const,
+      viewId: personalView.id,
+      status: ViewContractStatus.INCOMPLETE,
+      purpose: contract.purpose,
+      universe: null,
+      fieldSources: [],
+      events: [],
+      responsible: null,
+      ownerWorkspaceMemberId: null,
+      expectedFreshnessDays: 7,
+      expiresOn: null,
+      lastDataChangeAt: null,
+      lastReviewedAt: null,
+    },
+    missingTriggers: ['proposal sent'],
+  },
+};
+
 const buildError = (subCode: string) => ({
   result: {
     errors: [
@@ -33,11 +55,11 @@ const buildError = (subCode: string) => ({
   },
 });
 
-const buildWrapper = (mocks: MockedResponse[]) =>
+const buildWrapper = (mocks: MockedResponse[], view = personalView) =>
   getJestMetadataAndApolloMocksWrapper({
     apolloMocks: mocks,
     onInitializeJotaiStore: (store) =>
-      setTestViewsInMetadataStore(store, [personalView]),
+      setTestViewsInMetadataStore(store, [view]),
   });
 
 const renderSave = (outcome: Omit<MockedResponse, 'request'>) => {
@@ -76,29 +98,7 @@ const renderSave = (outcome: Omit<MockedResponse, 'request'>) => {
 describe('useSaveViewContract', () => {
   it('shows the view as shared once the server has saved it', async () => {
     const { result, onSaved } = renderSave({
-      result: {
-        data: {
-          setViewContract: {
-            __typename: 'SetViewContractResult',
-            contract: {
-              __typename: 'ViewContract',
-              viewId: personalView.id,
-              status: ViewContractStatus.INCOMPLETE,
-              purpose: contract.purpose,
-              universe: null,
-              fieldSources: [],
-              events: [],
-              responsible: null,
-              ownerWorkspaceMemberId: null,
-              expectedFreshnessDays: 7,
-              expiresOn: null,
-              lastDataChangeAt: null,
-              lastReviewedAt: null,
-            },
-            missingTriggers: ['proposal sent'],
-          },
-        },
-      },
+      result: { data: savedContractData },
     });
 
     expect(result.current.visibility).toBe(ViewVisibility.UNLISTED);
@@ -154,7 +154,7 @@ describe('editing a team view without a contract', () => {
   it.each([
     {
       subCode: 'VIEW_CONTRACT_REQUIRED',
-      dialog: { viewId: personalView.id, shouldPublish: false },
+      dialog: { viewId: personalView.id, shouldPublish: true },
     },
     { subCode: 'INVALID_VIEW_DATA', dialog: null },
   ])(
@@ -183,4 +183,63 @@ describe('editing a team view without a contract', () => {
       await waitFor(() => expect(result.current.dialog).toEqual(dialog));
     },
   );
+
+  it('publishes the view with its contract when a stale client renames one that another session made personal', async () => {
+    const staleTeamView = {
+      ...personalView,
+      visibility: ViewVisibility.WORKSPACE,
+    };
+    const variables = {
+      id: staleTeamView.id,
+      input: { name: 'Renamed', visibility: ViewVisibility.WORKSPACE },
+    };
+    const publish = jest.fn(() => ({ data: savedContractData }));
+    const onSaved = jest.fn();
+    const { result } = renderHook(
+      () => {
+        const dialog = useAtomStateValue(viewContractDialogState);
+
+        return {
+          ...usePerformViewApiUpdate(),
+          ...useSaveViewContract({
+            viewId: dialog?.viewId ?? '',
+            shouldPublish: dialog?.shouldPublish ?? false,
+            onSaved,
+          }),
+          dialog,
+        };
+      },
+      {
+        wrapper: buildWrapper(
+          [
+            {
+              request: { query: UpdateViewDocument, variables },
+              ...buildError('VIEW_CONTRACT_REQUIRED'),
+            },
+            {
+              request: {
+                query: SetViewContractDocument,
+                variables: {
+                  viewId: staleTeamView.id,
+                  contract,
+                  shouldPublish: true,
+                },
+              },
+              result: publish,
+            },
+          ],
+          staleTeamView,
+        ),
+      },
+    );
+
+    await act(async () => {
+      await result.current.performViewApiUpdate(variables);
+    });
+    await waitFor(() => expect(result.current.dialog).not.toBeNull());
+    await act(() => result.current.saveViewContract(contract));
+
+    expect(publish).toHaveBeenCalledTimes(1);
+    expect(onSaved).toHaveBeenCalledTimes(1);
+  });
 });

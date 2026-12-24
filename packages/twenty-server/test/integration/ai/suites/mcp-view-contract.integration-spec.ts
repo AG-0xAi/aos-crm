@@ -19,9 +19,13 @@ import { FieldMetadataType } from 'twenty-shared/types';
 import { WORKSPACE_MEMBER_DATA_SEED_IDS } from 'src/engine/workspace-manager/dev-seeder/data/constants/workspace-member-data-seeds.constant';
 
 const PREFIX = `View contract ${randomUUID().slice(0, 8)}`;
-const ALL_ITEMS =
-  'purpose, universe, fieldSources, events, responsible, ownerWorkspaceMemberId';
-const REQUIRED_ERROR = `VIEW_CONTRACT_REQUIRED: A team view (visibility WORKSPACE) needs a contract. Missing: ${ALL_ITEMS}`;
+// A member is the default owner, an API key has to name one
+const MEMBER_ITEMS = 'purpose, universe, fieldSources, events, responsible';
+const ALL_ITEMS = `${MEMBER_ITEMS}, ownerWorkspaceMemberId`;
+const REQUIRED_MESSAGE =
+  'A team view (visibility WORKSPACE) needs a contract. Missing:';
+const REQUIRED_ERROR = `VIEW_CONTRACT_REQUIRED: ${REQUIRED_MESSAGE} ${ALL_ITEMS}`;
+const MEMBER_REQUIRED_ERROR = `VIEW_CONTRACT_REQUIRED: ${REQUIRED_MESSAGE} ${MEMBER_ITEMS}`;
 
 type SavedView = {
   id: string;
@@ -214,7 +218,7 @@ describe('View contract (integration)', () => {
             { id, name: 'Renamed', visibility: 'WORKSPACE' },
             token,
           ),
-        ).toBe(REQUIRED_ERROR);
+        ).toBe(MEMBER_REQUIRED_ERROR);
       }
 
       expect(await run('get_view', { id }, token)).toEqual(before);
@@ -528,6 +532,77 @@ describe('View contract (integration)', () => {
           type: 'TABLE_WIDGET',
         }),
       ).toMatchObject({ type: 'TABLE_WIDGET', visibility: 'WORKSPACE' });
+    });
+
+    it('should ask for a contract to turn a widget view into a table, through update_view and GraphQL', async () => {
+      const { id } = await run<SavedView>('create_view', {
+        name: `${PREFIX} widget to table`,
+        objectNameSingular: 'repair',
+        type: 'TABLE_WIDGET',
+      });
+
+      expect(await runFailing('update_view', { id, type: 'TABLE' })).toBe(
+        REQUIRED_ERROR,
+      );
+
+      const response = await makeMetadataApiRequest({
+        query: gql`
+          mutation UpdateView($id: String!, $input: UpdateViewInput!) {
+            updateView(id: $id, input: $input) {
+              id
+            }
+          }
+        `,
+        variables: { id, input: { id, type: 'TABLE' } },
+      });
+
+      expect(response.body.errors[0].extensions.subCode).toBe(
+        'VIEW_CONTRACT_REQUIRED',
+      );
+      expect(await run('get_view', { id })).toMatchObject({
+        type: 'TABLE_WIDGET',
+        contract: null,
+      });
+
+      expect(
+        await run('update_view', { id, name: `${PREFIX} widget renamed` }),
+      ).toMatchObject({ type: 'TABLE_WIDGET', contract: null });
+      expect(
+        await run('update_view', {
+          id,
+          type: 'TABLE',
+          contract: buildViewContract({
+            objectNameSingular: 'repair',
+            fieldSources: [{ fieldName: 'status', source: 'MANUAL' }],
+          }),
+        }),
+      ).toMatchObject({ type: 'TABLE', contract: { status: 'VALID' } });
+    });
+
+    it('should create a team view with the contract of the demo seeding skill', async () => {
+      const [{ content }] = await global.testDataSource.query(
+        `SELECT "content" FROM core."skill" WHERE "name" = 'workspace-demo-seeding' LIMIT 1`,
+      );
+      const contract = content.match(/^\{ "purpose": .*\}$/m)?.[0];
+
+      jestExpectToBeDefined(contract);
+
+      const { id } = await run<SavedView>(
+        'create_view',
+        {
+          name: `${PREFIX} demo`,
+          objectNameSingular: 'repair',
+          contract: JSON.parse(contract),
+        },
+        APPLE_JANE_ADMIN_ACCESS_TOKEN,
+      );
+
+      expect(await run('get_view_contract', { viewId: id })).toMatchObject({
+        contract: {
+          status: 'VALID',
+          ownerWorkspaceMemberId: WORKSPACE_MEMBER_DATA_SEED_IDS.JANE,
+        },
+      });
     });
   });
 
@@ -855,7 +930,7 @@ describe('View contract (integration)', () => {
             .body.errors,
         ]) {
           expect(errors[0]).toMatchObject({
-            message: expect.stringContaining(ALL_ITEMS),
+            message: `${REQUIRED_MESSAGE} ${MEMBER_ITEMS}`,
             extensions: {
               code: 'BAD_USER_INPUT',
               subCode: 'VIEW_CONTRACT_REQUIRED',
@@ -863,23 +938,27 @@ describe('View contract (integration)', () => {
           });
         }
 
-        for (const request of [
+        for (const { items, ...request } of [
           {
             method: 'post' as const,
             path: '/metadata/views',
             body: { name: refusedName, icon: 'IconList', objectMetadataId },
+            items: ALL_ITEMS,
           },
           {
             method: 'patch' as const,
             path: `/metadata/views/${unlistedId}`,
             body: { visibility: 'WORKSPACE' },
             bearer: APPLE_JANE_ADMIN_ACCESS_TOKEN,
+            items: MEMBER_ITEMS,
           },
         ]) {
           const response = await makeRestApiRequest(request);
 
           expect(response.status).toBe(400);
-          expect(JSON.stringify(response.body)).toContain(ALL_ITEMS);
+          expect(JSON.stringify(response.body)).toContain(
+            `${REQUIRED_MESSAGE} ${items}"`,
+          );
           expect(response.body.code).toBe('VIEW_CONTRACT_REQUIRED');
         }
 

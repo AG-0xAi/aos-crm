@@ -3,7 +3,7 @@ import { getViewContractResponsibleKey } from '@/views/view-contract/utils/getVi
 import { parseViewContractResponsibleKey } from '@/views/view-contract/utils/parseViewContractResponsibleKey';
 import { t } from '@lingui/core/macro';
 import { isNonEmptyString } from '@sniptt/guards';
-import { isDefined } from 'twenty-shared/utils';
+import { isDefined, isValidUuid } from 'twenty-shared/utils';
 import { type SelectOption } from 'twenty-ui/primitives/input';
 import { ViewContractResponsibleType } from '~/generated-metadata/graphql';
 
@@ -54,7 +54,7 @@ export const buildViewContractResponsibleSelectOptions = ({
       ? toSelectOption(knownResponsible)
       : {
           value: selectedKey,
-          label: reference,
+          label: isValidUuid(reference) ? t`No longer exists` : reference,
           contextualText: labelByType[type],
         },
     ...selectOptions,

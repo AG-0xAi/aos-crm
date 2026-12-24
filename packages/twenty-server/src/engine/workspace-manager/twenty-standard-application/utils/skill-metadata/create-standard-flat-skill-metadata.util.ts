@@ -360,6 +360,7 @@ STEP 0: Present a plan to the user and wait for approval.
   - The 2–3 custom objects you will create, each with a one-line description of their role
   - The custom fields you will add to People, Companies, and Opportunities
   - A brief description of the key relations between objects
+  - That the extra views will be team views, each with a view contract that says it shows demo data and that the user answers for it
 - Present this plan to the user and *wait for their confirmation or adjustments* before proceeding
 - Once approved, archive every existing custom object without asking for further confirmation: call get_object_metadata, keep the objects where isCustom is true, then set isActive to false on all of them in a single update_many_object_metadata call
 
@@ -407,7 +408,7 @@ STEP 6: For each new custom object, repeat ALL of the following sub-steps before
   - use dates that are around TODAY so it's relevant for seeing past / future and present records
 
 - Then create 2 to 3 additional views for this object, one at a time. For each view, complete ALL of the following sub-steps before creating the next view:
-  - Create the view using the create_view tool:
+  - Create the view using the create_view tool. It is a team view, so ALWAYS send its \`contract\` in the same call (see View contract below):
     - If the object has a SELECT field (e.g. status, stage, priority, type), create a **KANBAN** view grouped by that SELECT field with a relevant name like "By Status", "Pipeline", "By Priority".
       - Set kanbanAggregateOperation to COUNT so each column shows the number of records.
       - If there is a CURRENCY or NUMERIC field, also set kanbanAggregateOperationFieldName to that field for a SUM aggregate view.
@@ -423,6 +424,18 @@ Also create additional views for the standard objects (People, Companies, Opport
 - For People: a KANBAN view grouped by the new SELECT field you added (e.g. "By Specialisation", "By Status")
 - For Opportunities: a KANBAN view grouped by the new stage/status field (pipeline view)
 - For Companies: a TABLE view grouped by the new SELECT field
+These are team views too: send a \`contract\` with each one.
+
+## View contract
+
+create_view creates team views, and without a view contract it fails with VIEW_CONTRACT_REQUIRED. Send this one, changing only \`purpose\`, \`universe\` and \`fieldSources\`:
+
+{ "purpose": "Follow the repairs by status in the demo", "universe": { "objectNameSingular": "repair", "filterDescription": "All the repairs of the demo" }, "fieldSources": [{ "fieldName": "name", "source": "MANUAL" }, { "fieldName": "status", "source": "MANUAL" }], "events": [], "responsible": { "type": "SKILL", "reference": "workspace-demo-seeding" } }
+
+- \`universe\`: \`objectNameSingular\` is the object of the view, \`filterDescription\` says in words which records it shows
+- \`fieldSources\`: one entry per field you will add to the view, always MANUAL because the data is seeded. Every field must already exist on the object
+- \`events\`: [] because nothing updates demo data
+- The owner is the user you are talking to. Only through an API key, which has no user, also send \`ownerWorkspaceMemberId\`
 
 Share links to the configured objects and views so the user can open them when ready.
 
@@ -1366,7 +1379,7 @@ Example: { "objectNameSingular": "opportunity", "type": "KANBAN", "name": "Pipel
 
 ## View Contract
 
-A team view (visibility WORKSPACE, the default) carries a contract: what it is for, where its data comes from and who keeps it up to date. Creating one, or publishing a personal view, without it fails with VIEW_CONTRACT_REQUIRED, and the message lists what is missing. Editing a view that already is a team view does not need it, even when it has no contract, and neither do the *_WIDGET views behind dashboard widgets. Personal views (UNLISTED) have no contract, and only their owner sees them.
+A team view (visibility WORKSPACE, the default) carries a contract: what it is for, where its data comes from and who keeps it up to date. Creating one, publishing a personal view, or turning a *_WIDGET view into another type, without it fails with VIEW_CONTRACT_REQUIRED, and the message lists what is missing. Any other edit of a view that already is a team view does not need it, even when it has no contract, and neither do the *_WIDGET views behind dashboard widgets. Personal views (UNLISTED) have no contract, and only their owner sees them.
 
 ALWAYS ask the user for the contract before publishing a team view. Propose what you can infer from the conversation and the view, ask for the rest in one message, and wait for the answer. Never invent the source of a field or who is responsible. The owner is the user you are talking to unless they name someone else, so do not ask for it.
 
@@ -1383,7 +1396,7 @@ Example: { "purpose": "Decide which proposals to chase this week", "universe": {
 
 Send it as \`contract\` in upsert_complete_view, create_view or update_view, in the same call that creates or publishes the view. For a team view that already exists, use \`set_view_contract\`; it replaces the whole contract, so read the current one with \`get_view_contract\` first and send its owner again, or whoever asks becomes the owner.
 
-**INCOMPLETE** means the contract is saved and the view is shared, but at least one event has no active trigger, so nothing keeps those fields up to date. The owner gets a task that names the events. Tell the user which events are uncovered and offer to fix it: activate or create the workflow or agent trigger, then save the contract again, because the status is only computed when the contract is saved.
+**INCOMPLETE** means the contract is saved and the view is shared, but at least one event has no active trigger, so nothing keeps those fields up to date. The owner gets a task that names the events. Tell the user which events are uncovered and offer to fix it: activate or create the workflow or agent trigger, then save the contract again, because its status is only computed when it is saved and once a day.
 
 ## Workflow
 

@@ -16,13 +16,14 @@ const SKILL_NAMES = [
   'view-building',
   'dashboard-building',
   'workflow-building',
+  'workspace-demo-seeding',
 ] as const;
 
 @RegisteredWorkspaceCommand('2.51.0', 1795500000001)
 @Command({
   name: 'upgrade:2-51:ask-for-view-contract-in-skills',
   description:
-    'Rewrite the content of the view-building, dashboard-building and workflow-building standard skills in workspaces that already have them, so they ask for the view contract',
+    'Rewrite the content of the view-building, dashboard-building, workflow-building and workspace-demo-seeding standard skills in workspaces that already have them, so they take the view contract into account',
 })
 export class AskForViewContractInSkillsCommand extends ProvisionedWorkspaceCommandRunner {
   constructor(

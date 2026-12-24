@@ -5906,6 +5906,11 @@ input ViewContractResponsibleInput {
 type ViewContractResponsibleOption {
   hasActiveTrigger: Boolean!
   id: UUID!
+
+  """
+  False for inactive skills and for system agents and workflows: a saved contract may name them, but they are not offered as new choices
+  """
+  isSelectable: Boolean!
   label: String!
   name: String!
   type: ViewContractResponsibleType!

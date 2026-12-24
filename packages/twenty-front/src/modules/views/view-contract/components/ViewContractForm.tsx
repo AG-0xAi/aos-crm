@@ -116,7 +116,10 @@ export const ViewContractForm = ({
     { value: ViewContractFieldSource.INTEGRATION, label: t`An integration` },
     { value: ViewContractFieldSource.FORMULA, label: t`It is calculated` },
   ];
-  const triggerResponsibleOptions = responsibleOptions.filter(
+  const selectableResponsibleOptions = responsibleOptions.filter(
+    ({ isSelectable }) => isSelectable,
+  );
+  const triggerResponsibleOptions = selectableResponsibleOptions.filter(
     ({ type, hasActiveTrigger }) =>
       type !== ViewContractResponsibleType.SKILL && hasActiveTrigger,
   );
@@ -289,7 +292,7 @@ export const ViewContractForm = ({
           }}
           value={draft.responsibleKey ?? ''}
           options={buildViewContractResponsibleSelectOptions({
-            options: responsibleOptions,
+            options: selectableResponsibleOptions,
             knownResponsibles: responsibleOptions,
             selectedKey: draft.responsibleKey,
           })}

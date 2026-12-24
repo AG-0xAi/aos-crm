@@ -115,6 +115,7 @@ const setUp = ({
         visibility: ViewVisibility.UNLISTED,
         type: ViewType.TABLE_WIDGET,
       }),
+      buildView('team-widget-view', { type: ViewType.TABLE_WIDGET }),
       buildView('standard-view', {
         applicationUniversalIdentifier:
           TWENTY_STANDARD_APPLICATION_UNIVERSAL_IDENTIFIER,
@@ -242,6 +243,10 @@ describe('ViewContractService', () => {
         },
       },
       {
+        title: 'a team widget view that becomes a table',
+        args: { viewId: 'team-widget-view', type: ViewType.TABLE },
+      },
+      {
         title: 'an unlisted view that becomes a team view',
         args: {
           viewId: 'unlisted-view',
@@ -257,8 +262,24 @@ describe('ViewContractService', () => {
       });
     });
 
+    it('should not list the owner as missing when the caller is a member', async () => {
+      await expect(
+        save({
+          objectMetadataId: 'opportunity-id',
+          userWorkspaceId: 'caller-user-workspace',
+        }),
+      ).rejects.toMatchObject({
+        code: ViewExceptionCode.VIEW_CONTRACT_REQUIRED,
+        message: expect.stringMatching(
+          /Missing: purpose, universe, fieldSources, events, responsible$/,
+        ),
+      });
+    });
+
     it.each([
       { viewId: 'team-view' },
+      { viewId: 'team-widget-view' },
+      { viewId: 'team-widget-view', type: ViewType.LIST_WIDGET },
       { viewId: 'team-view', visibility: ViewVisibility.WORKSPACE },
       { type: ViewType.TABLE_WIDGET },
       {
@@ -397,6 +418,11 @@ describe('ViewContractService', () => {
         item: 'the owner',
         overrides: { ownerWorkspaceMemberId: 'stranger' },
         text: 'The owner is not a member',
+      },
+      {
+        item: 'the expiry date',
+        overrides: { expiresOn: '2020-01-01' },
+        text: 'The expiry date of the contract has already passed',
       },
       {
         item: 'who keeps the view up to date',

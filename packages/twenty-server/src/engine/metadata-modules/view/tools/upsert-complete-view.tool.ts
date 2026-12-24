@@ -167,7 +167,7 @@ export const upsertCompleteViewInputSchema = z.strictObject({
   contract: viewContractInputSchema
     .optional()
     .describe(
-      'View contract: who keeps the view up to date and how. Required when the view is created as WORKSPACE or goes from UNLISTED to WORKSPACE and has none, except for the *_WIDGET types. Replaces the existing one. Not allowed on UNLISTED views.',
+      'View contract: who keeps the view up to date and how. Required when the view has none and is created as WORKSPACE, goes from UNLISTED to WORKSPACE or, being WORKSPACE, changes from a *_WIDGET type to another. Never for the *_WIDGET types. Replaces the existing one. Not allowed on UNLISTED views.',
     ),
 });
 
@@ -187,7 +187,7 @@ DECLARATIVE CHILDREN (replace semantics): fields, filters, and sorts each descri
 - Omitting the key leaves existing entries untouched.
 This means you never need to fetch child ids to edit a view — just pass the desired end state. For surgical single-entry edits, the granular tools (create_view_filter, update_view_sort, etc.) remain available.
 
-CONTRACT: creating a WORKSPACE view, or publishing an UNLISTED one, needs a contract. Without one the call fails with VIEW_CONTRACT_REQUIRED and lists what is missing. Editing a view that already is WORKSPACE does not need it, nor do the *_WIDGET types that back a dashboard widget. If an event of the contract has no active trigger, the view is saved, its contract is INCOMPLETE and its owner gets a task.
+CONTRACT: creating a WORKSPACE view, publishing an UNLISTED one, or turning a WORKSPACE *_WIDGET view into another type needs a contract. Without one the call fails with VIEW_CONTRACT_REQUIRED and lists what is missing. Any other edit of a view that already is WORKSPACE does not need it, nor do the *_WIDGET types that back a dashboard widget. If an event of the contract has no active trigger, the view is saved, its contract is INCOMPLETE and its owner gets a task.
 
 VIEW TYPES: TABLE (default), LIST, KANBAN (requires mainGroupByFieldName, a SELECT field), CALENDAR (requires calendarFieldName + calendarLayout).
 

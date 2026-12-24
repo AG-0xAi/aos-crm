@@ -11,6 +11,7 @@ const SKILL_NAMES = [
   'dashboard-building',
   'view-building',
   'workflow-building',
+  'workspace-demo-seeding',
 ];
 const STALE_CONTENT = 'Content from before the view contract';
 
@@ -31,7 +32,7 @@ const isRewritten = ({ name }: SkillRow) => SKILL_NAMES.includes(name);
 
 describe('2.51 workspace command 1795500000001 - ask for the view contract in skills (integration)', () => {
   it.each([SEED_APPLE_WORKSPACE_ID, SEED_YCOMBINATOR_WORKSPACE_ID])(
-    'R1.1: rewrites only the three skills of workspace %s, once',
+    'R1.1: rewrites only its four skills of workspace %s, once',
     async (workspaceId) => {
       const command =
         getAppProviderByClassName<AskForViewContractInSkillsCommand>(

@@ -15250,6 +15250,9 @@ export default {
             "id": [
                 517
             ],
+            "isSelectable": [
+                4
+            ],
             "label": [
                 1
             ],

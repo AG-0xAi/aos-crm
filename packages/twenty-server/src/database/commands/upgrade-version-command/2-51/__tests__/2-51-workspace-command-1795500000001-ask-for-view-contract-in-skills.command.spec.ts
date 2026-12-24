@@ -11,6 +11,7 @@ const SKILL_NAMES = [
   'view-building',
   'dashboard-building',
   'workflow-building',
+  'workspace-demo-seeding',
 ] as const;
 
 type SkillFixture = {
@@ -69,7 +70,7 @@ const runCommand = async (skills: SkillFixture[], dryRun = false) => {
 };
 
 describe('AskForViewContractInSkillsCommand', () => {
-  it('rewrites only the three skills, and a second run changes nothing', async () => {
+  it('rewrites only its four skills, and a second run changes nothing', async () => {
     const { updatedSkills } = await runCommand([
       ...SKILL_NAMES.map((name) => buildSkill(name)),
       buildSkill('data-manipulation'),
@@ -77,7 +78,7 @@ describe('AskForViewContractInSkillsCommand', () => {
 
     expect(updatedSkills.map(({ name }) => name)).toEqual([...SKILL_NAMES]);
 
-    const [viewBuilding, dashboardBuilding, workflowBuilding] =
+    const [viewBuilding, dashboardBuilding, workflowBuilding, demoSeeding] =
       updatedSkills.map(({ content }) => content);
 
     for (const toolName of [
@@ -98,6 +99,9 @@ describe('AskForViewContractInSkillsCommand', () => {
       'Ask for the view contract before sharing the view',
     );
     expect(workflowBuilding).toContain('list_views_by_event');
+    expect(demoSeeding).toContain(
+      'without a view contract it fails with VIEW_CONTRACT_REQUIRED',
+    );
 
     const { runMigration } = await runCommand(updatedSkills);
 

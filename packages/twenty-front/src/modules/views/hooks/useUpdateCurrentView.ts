@@ -122,7 +122,10 @@ export const useUpdateCurrentView = () => {
           });
         } catch (error) {
           if (isViewContractRequiredError(error)) {
-            openViewContractDialog({ viewId: currentViewId });
+            openViewContractDialog({
+              viewId: currentViewId,
+              shouldPublish: true,
+            });
           }
 
           throw error;

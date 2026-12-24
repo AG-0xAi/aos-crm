@@ -64,6 +64,7 @@ const RESPONSIBLE_OPTIONS_QUERY = gql`
       id
       name
       hasActiveTrigger
+      isSelectable
     }
   }
 `;
@@ -366,7 +367,11 @@ describe('View contract through GraphQL (integration)', () => {
           name: 'Quick Lead',
           hasActiveTrigger: false,
         }),
-        expect.objectContaining({ type: 'SKILL', name: 'view-building' }),
+        expect.objectContaining({
+          type: 'SKILL',
+          name: 'view-building',
+          isSelectable: true,
+        }),
       ]),
     );
   });
@@ -529,6 +534,11 @@ describe('View contract through GraphQL (integration)', () => {
     {
       contract: buildViewContract({ expiresOn: 'soon' }),
       expected: 'La fecha de caducidad no es válida.',
+    },
+    {
+      contract: buildViewContract({ expiresOn: '2020-01-01' }),
+      expected:
+        'La fecha de caducidad del contrato ya ha pasado. Elige una posterior o quítala.',
     },
     {
       contract: buildViewContract({

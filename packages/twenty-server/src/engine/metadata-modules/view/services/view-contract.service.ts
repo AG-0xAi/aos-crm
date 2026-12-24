@@ -146,8 +146,9 @@ export class ViewContractService {
   }
 
   // Called before the view is written, so a refusal leaves everything as it was.
-  // Only creating or publishing a team view requires a contract: a view that
-  // already is one can be edited without it.
+  // Only creating or publishing a team view requires a contract, and turning a
+  // widget view into a normal one publishes it: a view that already is a team
+  // view can be edited without it.
   async assertViewCanBeSaved({
     workspaceId,
     userWorkspaceId,
@@ -190,9 +191,13 @@ export class ViewContractService {
       return;
     }
 
+    const isAlreadyTeamView =
+      existingView?.visibility === ViewVisibility.WORKSPACE &&
+      !isWidgetViewType(existingView.type);
+
     if (
       !isTeamView ||
-      existingView?.visibility === ViewVisibility.WORKSPACE ||
+      isAlreadyTeamView ||
       isWidgetViewType(type ?? existingView?.type ?? ViewType.TABLE) ||
       (isDefined(existingView) && isViewContractExempt(existingView))
     ) {
@@ -211,7 +216,14 @@ export class ViewContractService {
       return;
     }
 
-    this.throwContractRequired(findMissingViewContractItems({}));
+    this.throwContractRequired(
+      findMissingViewContractItems({
+        ownerWorkspaceMemberId: await this.findDefaultOwnerId({
+          workspaceId,
+          userWorkspaceId,
+        }),
+      }),
+    );
   }
 
   async validateAndUpsert(
@@ -433,6 +445,22 @@ export class ViewContractService {
     });
   }
 
+  private async findDefaultOwnerId({
+    workspaceId,
+    userWorkspaceId,
+  }: ViewContractWriteContext): Promise<string | undefined> {
+    if (!isDefined(userWorkspaceId)) {
+      return undefined;
+    }
+
+    const { flatWorkspaceMemberMaps } =
+      await this.workspaceCacheService.getOrRecompute(workspaceId, [
+        'flatWorkspaceMemberMaps',
+      ]);
+
+    return flatWorkspaceMemberMaps.idByUserWorkspaceId[userWorkspaceId];
+  }
+
   private async validateContractOrThrow({
     contract,
     objectMetadataId,
@@ -456,9 +484,7 @@ export class ViewContractService {
       ...contract,
       ownerWorkspaceMemberId:
         contract.ownerWorkspaceMemberId ??
-        (isDefined(userWorkspaceId)
-          ? flatWorkspaceMemberMaps.idByUserWorkspaceId[userWorkspaceId]
-          : undefined),
+        (await this.findDefaultOwnerId({ workspaceId, userWorkspaceId })),
     };
     const missingItems = findMissingViewContractItems(contractWithOwner);
 
