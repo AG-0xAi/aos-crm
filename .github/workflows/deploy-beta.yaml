@@ -154,12 +154,17 @@ jobs:
             echo "value=$PUSHED_DIGEST" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Terraform plan
+      # Migrate first: only the migrate task definition (and whatever it depends
+      # on) moves to the new image here, so the server and worker keep running
+      # the previous one until the migrate task below has succeeded.
+      - name: Terraform plan (migrate task definition only)
         working-directory: deploy/aws
         env:
           DEPLOY_DIGEST: ${{ steps.deploy-digest.outputs.value }}
           TF_VAR_signup_webhook_url: ${{ secrets.SIGNUP_WEBHOOK_URL }}
-        run: terraform plan -input=false -var="image_digest=$DEPLOY_DIGEST" -out=tfplan
+        run: |
+          terraform plan -input=false -var="image_digest=$DEPLOY_DIGEST" \
+            -target=aws_ecs_task_definition.migrate -out=tfplan-migrate
 
       # The CI role's permissions boundary (github-deploy-role/policy.tf)
       # grants no `aws_iam_*` write: a plan that touches one would fail at
@@ -167,10 +172,13 @@ jobs:
       # error. Stop earlier, with a clear reason -- those two things (the
       # ECS task roles, the SES SMTP user and its key) are the founder's or
       # the infrastructure session's to apply, not CI's (BETA_RUNBOOK.md).
-      - name: Stop if the plan touches any IAM resource
+      # Runs on every plan this job applies.
+      - name: Stop if the migrate plan touches any IAM resource
         working-directory: deploy/aws
+        env:
+          PLAN_FILE: tfplan-migrate
         run: |
-          terraform show -json tfplan > tfplan.json
+          terraform show -json "$PLAN_FILE" > tfplan.json
           iam_changes=$(jq -r '
             .resource_changes[]
             | select(.mode == "managed")
@@ -184,13 +192,12 @@ jobs:
             exit 1
           fi
 
-      - name: Terraform apply
+      - name: Terraform apply (migrate task definition only)
         working-directory: deploy/aws
-        run: terraform apply -input=false -auto-approve tfplan
+        run: terraform apply -input=false -auto-approve tfplan-migrate
 
       # One-off task, never a service (AWS_DEPLOYMENT_PLAN.md CRM-013 R4 step
-      # 7): migrate before the redeployed server/worker can serve traffic
-      # with the new schema.
+      # 7): the full apply below never runs if this one fails.
       - name: Run the migrate task and wait for it
         working-directory: deploy/aws
         run: |
@@ -213,6 +220,36 @@ jobs:
             echo "migrate task exited with $exit_code, see the migrate log group"
             exit 1
           fi
+
+      - name: Terraform plan (full)
+        working-directory: deploy/aws
+        env:
+          DEPLOY_DIGEST: ${{ steps.deploy-digest.outputs.value }}
+          TF_VAR_signup_webhook_url: ${{ secrets.SIGNUP_WEBHOOK_URL }}
+        run: terraform plan -input=false -var="image_digest=$DEPLOY_DIGEST" -out=tfplan
+
+      - name: Stop if the full plan touches any IAM resource
+        working-directory: deploy/aws
+        env:
+          PLAN_FILE: tfplan
+        run: |
+          terraform show -json "$PLAN_FILE" > tfplan.json
+          iam_changes=$(jq -r '
+            .resource_changes[]
+            | select(.mode == "managed")
+            | select(.type | startswith("aws_iam_"))
+            | select(.change.actions != ["no-op"])
+            | "\(.address): \(.change.actions | join(","))"
+          ' tfplan.json)
+          if [ -n "$iam_changes" ]; then
+            echo "::error::This plan changes IAM resources; the CI role's permissions boundary forbids IAM writes. Apply this from the founder's PC or the infrastructure session instead:"
+            echo "$iam_changes"
+            exit 1
+          fi
+
+      - name: Terraform apply (full)
+        working-directory: deploy/aws
+        run: terraform apply -input=false -auto-approve tfplan
 
       - name: Wait for server and worker to be stable
         working-directory: deploy/aws

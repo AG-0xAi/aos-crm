@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { Command } from 'nest-commander';
 import { isDefined } from 'twenty-shared/utils';
 
@@ -50,6 +52,7 @@ export class BackfillViewContractsCommand extends ProvisionedWorkspaceCommandRun
     const handMadeViews = findHandMadeTeamFlatViews({
       flatViewMaps,
       flatPageLayoutWidgetMaps,
+      flatObjectMetadataMaps,
       workspaceCustomApplicationId: workspaceCustomFlatApplication.id,
     });
 
@@ -108,7 +111,7 @@ export class BackfillViewContractsCommand extends ProvisionedWorkspaceCommandRun
     // A concurrent run waits here on the unique index and then finds the marker
     const insertedMarkers = await transactionScope.executeRawQuery(
       `INSERT INTO "core"."keyValuePair" ("key", "workspaceId", "value", "type")
-       VALUES ($1, $2, 'true'::jsonb, 'CONFIG_VARIABLE')
+       VALUES ($1, $2, '[]'::jsonb, 'CONFIG_VARIABLE')
        ON CONFLICT DO NOTHING
        RETURNING "id"`,
       [BACKFILL_VIEW_CONTRACTS_MARKER_KEY, workspaceId],
@@ -119,7 +122,7 @@ export class BackfillViewContractsCommand extends ProvisionedWorkspaceCommandRun
     }
 
     const findOwnerId = await this.buildOwnerFinder(transactionScope);
-    let contractCount = 0;
+    const createdTaskIds: string[] = [];
 
     for (const view of handMadeViews) {
       const ownerWorkspaceMemberId = findOwnerId(view.createdByUserWorkspaceId);
@@ -141,19 +144,27 @@ export class BackfillViewContractsCommand extends ProvisionedWorkspaceCommandRun
         continue;
       }
 
-      contractCount++;
+      const taskId = randomUUID();
 
       await createViewContractTask({
         transactionScope,
+        id: taskId,
         title: `Esta vista no tiene contrato: decláralo o se archivará («${view.name}»)`,
         ownerWorkspaceMemberId,
         // An upgrade must not start the workspace's own task automations
         shouldSkipEventEmission: true,
       });
+      createdTaskIds.push(taskId);
     }
 
+    // down() deletes exactly these tasks
+    await transactionScope.executeRawQuery(
+      `UPDATE "core"."keyValuePair" SET "value" = $1::jsonb WHERE "id" = $2`,
+      [JSON.stringify(createdTaskIds), insertedMarkers[0].id],
+    );
+
     this.logger.log(
-      `Workspace ${workspaceId}: wrote ${contractCount} INCOMPLETE contract(s)`,
+      `Workspace ${workspaceId}: wrote ${createdTaskIds.length} INCOMPLETE contract(s)`,
     );
   }
 

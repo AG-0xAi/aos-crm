@@ -472,6 +472,8 @@ describe('ViewContractService', () => {
           assigneeId: OWNER_ID,
         }),
       );
+      // The workspace can have replaced the status options, so the column default decides
+      expect(insert.mock.calls[0][0]).not.toHaveProperty('status');
     });
 
     describe('the task of the contract', () => {

@@ -7,18 +7,20 @@ import { type WorkspaceTransactionScope } from 'src/engine/twenty-orm/types/work
 
 export const createViewContractTask = async ({
   transactionScope,
+  id,
   title,
   body,
   ownerWorkspaceMemberId,
   shouldSkipEventEmission = false,
 }: {
   transactionScope: WorkspaceTransactionScope;
+  id?: string;
   title: string;
   body?: string;
   ownerWorkspaceMemberId: string | null;
   shouldSkipEventEmission?: boolean;
 }): Promise<string> => {
-  const id = v4();
+  const taskId = id ?? v4();
   const actor = {
     source: FieldActorSource.SYSTEM,
     name: 'System',
@@ -33,16 +35,15 @@ export const createViewContractTask = async ({
       { shouldSkipEventEmission },
     )
     .insert({
-      id,
+      id: taskId,
       title,
       ...(isDefined(body) && {
         bodyV2: transformRichTextValue({ markdown: body }),
       }),
-      status: 'TODO',
       assigneeId: ownerWorkspaceMemberId,
       createdBy: actor,
       updatedBy: actor,
     });
 
-  return id;
+  return taskId;
 };
