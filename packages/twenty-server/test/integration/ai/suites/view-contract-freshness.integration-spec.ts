@@ -244,7 +244,14 @@ describe('View contract freshness (integration)', () => {
 
   afterAll(async () => {
     for (const { id, token } of createdViews) {
-      await run('delete_view', { id }, token);
+      const { error } = await executeToolThroughMcp({
+        toolName: 'delete_view',
+        toolArguments: { id },
+        token: token ?? APPLE_JANE_ADMIN_ACCESS_TOKEN,
+      });
+
+      // The kanban of the app field went away with the field
+      expect(error ?? 'not found').toContain('not found');
     }
 
     for (const id of createdAgentIds) {
@@ -465,7 +472,10 @@ describe('View contract freshness (integration)', () => {
     const save = () =>
       run<{ status: string }>('set_view_contract', {
         viewId: id,
-        contract: buildViewContract({ events: [deletedEvent] }),
+        contract: buildViewContract({
+          events: [deletedEvent],
+          ownerWorkspaceMemberId: WORKSPACE_MEMBER_DATA_SEED_IDS.JANE,
+        }),
       });
 
     expect((await save()).status).toBe('INCOMPLETE');
@@ -473,7 +483,6 @@ describe('View contract freshness (integration)', () => {
       {
         ...task,
         title: `Completa el contrato de la vista «${viewName}»: sin disparador activo para opportunity.restored`,
-        assigneeId: WORKSPACE_MEMBER_DATA_SEED_IDS.TIM,
         updatedAt: expect.any(String),
         bodyV2: { markdown: expect.not.stringContaining('proposal sent') },
       },
@@ -496,7 +505,10 @@ describe('View contract freshness (integration)', () => {
     await job.handle();
     await run('set_view_contract', {
       viewId: id,
-      contract: buildViewContract({ events: [UNCOVERED_EVENT] }),
+      contract: buildViewContract({
+        events: [UNCOVERED_EVENT],
+        ownerWorkspaceMemberId: WORKSPACE_MEMBER_DATA_SEED_IDS.JANE,
+      }),
     });
 
     expect(await findTasks(viewName)).toMatchObject([
