@@ -143,6 +143,7 @@ Saving a contract gives `VALID` or `INCOMPLETE`, as before. `STALE` only comes f
 
 - While the contract needs attention, the open task is updated in place. Its title and body are rewritten only when there is something new to say, and then what the owner wrote in the body is lost. The assignee changes only when the owner of the contract does.
 - When the contract becomes `VALID`, or is saved as `VALID`, the open task is marked done with a last line that says why.
+- A task is open while it is not deleted and its status is not final. Select options carry no "final" mark, so the order decides: `DONE` and every option placed after it are final. If the workspace removed `DONE`, only its last option is. The first final status is the one used to close a task. Keep statuses that still need work before `DONE`.
 - A task the owner finished or deleted is not reopened. A new one is created when the contract next changes to `INCOMPLETE`, `STALE` or `ARCHIVED`, or when the options of a select change.
 - If the owner is no longer a member, the task has no assignee.
 
@@ -155,11 +156,11 @@ Saving a contract gives `VALID` or `INCOMPLETE`, as before. `STALE` only comes f
 
 The view becomes `UNLISTED` and is not deleted. Only its creator can see an unlisted view, so the owner of the contract becomes its creator. A standard view that someone gave a contract is archived too.
 
-**Restoring.** The owner publishes the view and sends a contract in the same call: `update_view` with `visibility: "WORKSPACE"` and `contract`. The contract goes back to `VALID` or `INCOMPLETE`. The AI tools refuse to publish an archived view without one. The interface accepts it while `VIEW_CONTRACT_ENFORCED_IN_UI` is `false`: the view is back in the team list, but its contract stays `ARCHIVED`.
+**Restoring.** The owner publishes the view and sends a contract in the same call: `update_view` with `visibility: "WORKSPACE"` and `contract`. The contract goes back to `VALID` or `INCOMPLETE`. A contract whose `expiresOn` has already passed is refused with `INVALID_VIEW_DATA`, on this and on any other save, so an expired view needs a later date or none, and its task says so. The day of `expiresOn` itself still counts as valid. The AI tools refuse to publish an archived view without a contract. The interface accepts it while `VIEW_CONTRACT_ENFORCED_IN_UI` is `false`: the view is back in the team list, but its contract stays `ARCHIVED`.
 
 **Before deploying.** The contracts written by the 2a backfill are archived 14 days after they became `INCOMPLETE`, that is, 14 days after the 2a deploy unless someone declares them. If this delivery is deployed later than that, the first check archives them at once, without the three days of warning. To avoid it, set `VIEW_CONTRACT_ARCHIVE_AFTER_DAYS` to `0` or a higher number first.
 
-**Upgrade.** The 2.51 step `1795600000001` adds the columns to `core."viewContract"` and links each `INCOMPLETE` contract to its open task, once. Tasks written by a save are found by their body line. Those of the backfill have no body, so they are found by their exact title, and one whose view was renamed since is not linked. If a contract had several open tasks, the newest is linked and the others stay open. `down()` of `AddViewContractTaskFastInstanceCommand` drops the columns.
+**Upgrade.** The 2.51 step `1795600000001` adds the columns to `core."viewContract"` and links each `INCOMPLETE` contract to its open task, once. Tasks written by a save are found by their body line. Those of the backfill have no body, so they are found by their exact title, and one whose view was renamed since is not linked. If a contract had several open tasks, the newest is linked and the others stay open. A linked task is not rewritten, so the notes of its owner stay, until there is something it does not say yet: other events without a trigger, or the archive date. `down()` of `AddViewContractTaskFastInstanceCommand` drops the columns.
 
 ## Not in this delivery
 
