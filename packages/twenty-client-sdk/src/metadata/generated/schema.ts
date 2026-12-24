@@ -2371,6 +2371,7 @@ export interface Mutation {
     setRecordGeneralAccess: RecordSharingDTO
     setRecordShare: RecordSharingDTO
     setResourceCreditSubscriptionPrice: BillingUpdate
+    setViewContract: SetViewContractResult
     signIn: AvailableWorkspacesAndAccessTokens
     signOut: Scalars['Boolean']
     signUp: AvailableWorkspacesAndAccessTokens
@@ -3043,6 +3044,11 @@ export interface Query {
     usageQuotasWithConsumption: UsageQuotaWithConsumption[]
     validatePasswordResetToken: ValidatePasswordResetToken
     validationRules: ValidationRule[]
+    viewContract?: ViewContract
+    /** Events that would leave a contract incomplete, without saving it */
+    viewContractMissingTriggers: Scalars['String'][]
+    viewContractResponsibleOptions: ViewContractResponsibleOption[]
+    viewContracts: TeamViewContract[]
     webhook?: Webhook
     webhooks: Webhook[]
     __typename: 'Query'
@@ -3324,6 +3330,12 @@ export interface Sentry {
     __typename: 'Sentry'
 }
 
+export interface SetViewContractResult {
+    contract: ViewContract
+    missingTriggers: Scalars['String'][]
+    __typename: 'SetViewContractResult'
+}
+
 export interface SettingsMenuItem {
     applicationId: Scalars['UUID']
     createdAt: Scalars['DateTime']
@@ -3420,6 +3432,12 @@ export type SupportDriver = 'FRONT' | 'NONE'
 export interface TasksConfiguration {
     configurationType: WidgetConfigurationType
     __typename: 'TasksConfiguration'
+}
+
+export interface TeamViewContract {
+    contract?: ViewContract
+    view: View
+    __typename: 'TeamViewContract'
 }
 
 export interface TimelineActivityType {
@@ -3834,6 +3852,65 @@ export type ViewCalendarLayout = 'DAY' | 'MONTH' | 'WEEK'
 export interface ViewConfiguration {
     configurationType: WidgetConfigurationType
     __typename: 'ViewConfiguration'
+}
+
+export interface ViewContract {
+    events: ViewContractEvent[]
+    expectedFreshnessDays: Scalars['Int']
+    expiresOn?: Scalars['String']
+    fieldSources: ViewContractFieldSourceEntry[]
+    lastDataChangeAt?: Scalars['DateTime']
+    lastReviewedAt?: Scalars['DateTime']
+    ownerWorkspaceMemberId?: Scalars['UUID']
+    purpose?: Scalars['String']
+    responsible?: ViewContractResponsible
+    status: ViewContractStatus
+    universe?: ViewContractUniverse
+    viewId: Scalars['UUID']
+    __typename: 'ViewContract'
+}
+
+export interface ViewContractEvent {
+    eventName: Scalars['String']
+    fieldNames: Scalars['String'][]
+    responsible?: ViewContractResponsible
+    __typename: 'ViewContractEvent'
+}
+
+export type ViewContractFieldSource = 'AGENT' | 'FORMULA' | 'INTEGRATION' | 'MANUAL' | 'WORKFLOW'
+
+export interface ViewContractFieldSourceEntry {
+    fieldName: Scalars['String']
+    note?: Scalars['String']
+    source: ViewContractFieldSource
+    __typename: 'ViewContractFieldSourceEntry'
+}
+
+export interface ViewContractResponsible {
+    reference: Scalars['String']
+    type: ViewContractResponsibleType
+    __typename: 'ViewContractResponsible'
+}
+
+export interface ViewContractResponsibleOption {
+    hasActiveTrigger: Scalars['Boolean']
+    id: Scalars['UUID']
+    label: Scalars['String']
+    name: Scalars['String']
+    type: ViewContractResponsibleType
+    __typename: 'ViewContractResponsibleOption'
+}
+
+export type ViewContractResponsibleType = 'AGENT' | 'INTEGRATION' | 'SKILL' | 'WORKFLOW'
+
+export type ViewContractStatus = 'ARCHIVED' | 'INCOMPLETE' | 'STALE' | 'VALID'
+
+export type ViewContractStatusFilter = 'ARCHIVED' | 'INCOMPLETE' | 'NONE' | 'STALE' | 'VALID'
+
+export interface ViewContractUniverse {
+    filterDescription: Scalars['String']
+    objectNameSingular: Scalars['String']
+    __typename: 'ViewContractUniverse'
 }
 
 export interface ViewField {
@@ -6791,6 +6868,9 @@ export interface MutationGenqlSelection{
     setRecordGeneralAccess?: (RecordSharingDTOGenqlSelection & { __args: {accessLevel: RecordShareAccessLevel, target: RecordTargetInput} })
     setRecordShare?: (RecordSharingDTOGenqlSelection & { __args: {accessLevel: RecordShareAccessLevel, principal: RecordSharePrincipalInput, target: RecordTargetInput} })
     setResourceCreditSubscriptionPrice?: (BillingUpdateGenqlSelection & { __args: {priceId: Scalars['String']} })
+    setViewContract?: (SetViewContractResultGenqlSelection & { __args: {contract: ViewContractInput, 
+    /** Also turns a personal view into a team view. If the contract cannot be saved, the view stays personal. */
+    shouldPublish: Scalars['Boolean'], viewId: Scalars['UUID']} })
     signIn?: (AvailableWorkspacesAndAccessTokensGenqlSelection & { __args: {captchaToken?: (Scalars['String'] | null), email: Scalars['String'], locale?: (Scalars['String'] | null), password: Scalars['String'], verifyEmailRedirectPath?: (Scalars['String'] | null)} })
     signOut?: { __args: {refreshToken?: (Scalars['String'] | null)} } | boolean | number
     signUp?: (AvailableWorkspacesAndAccessTokensGenqlSelection & { __args: {captchaToken?: (Scalars['String'] | null), email: Scalars['String'], locale?: (Scalars['String'] | null), password: Scalars['String'], signUpInvitationToken?: (Scalars['String'] | null), verifyEmailRedirectPath?: (Scalars['String'] | null)} })
@@ -7513,6 +7593,11 @@ export interface QueryGenqlSelection{
     usageQuotasWithConsumption?: UsageQuotaWithConsumptionGenqlSelection
     validatePasswordResetToken?: (ValidatePasswordResetTokenGenqlSelection & { __args: {passwordResetToken: Scalars['String']} })
     validationRules?: (ValidationRuleGenqlSelection & { __args: {objectMetadataId: Scalars['UUID']} })
+    viewContract?: (ViewContractGenqlSelection & { __args: {viewId: Scalars['UUID']} })
+    /** Events that would leave a contract incomplete, without saving it */
+    viewContractMissingTriggers?: { __args: {events: ViewContractEventInput[]} }
+    viewContractResponsibleOptions?: ViewContractResponsibleOptionGenqlSelection
+    viewContracts?: (TeamViewContractGenqlSelection & { __args?: {objectMetadataId?: (Scalars['UUID'] | null), status?: (ViewContractStatusFilter | null)} })
     webhook?: (WebhookGenqlSelection & { __args: {id: Scalars['UUID']} })
     webhooks?: WebhookGenqlSelection
     __typename?: boolean | number
@@ -7836,6 +7921,13 @@ export interface SentryGenqlSelection{
 
 export interface SetAppKeyValueInput {key: Scalars['String'],scope?: (AppKeyValueScope | null),value?: (Scalars['JSON'] | null)}
 
+export interface SetViewContractResultGenqlSelection{
+    contract?: ViewContractGenqlSelection
+    missingTriggers?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
 export interface SettingsMenuItemGenqlSelection{
     applicationId?: boolean | number
     createdAt?: boolean | number
@@ -7939,6 +8031,13 @@ export interface SupportGenqlSelection{
 
 export interface TasksConfigurationGenqlSelection{
     configurationType?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+export interface TeamViewContractGenqlSelection{
+    contract?: ViewContractGenqlSelection
+    view?: ViewGenqlSelection
     __typename?: boolean | number
     __scalar?: boolean | number
 }
@@ -8625,6 +8724,73 @@ export interface ViewConfigurationGenqlSelection{
     __typename?: boolean | number
     __scalar?: boolean | number
 }
+
+export interface ViewContractGenqlSelection{
+    events?: ViewContractEventGenqlSelection
+    expectedFreshnessDays?: boolean | number
+    expiresOn?: boolean | number
+    fieldSources?: ViewContractFieldSourceEntryGenqlSelection
+    lastDataChangeAt?: boolean | number
+    lastReviewedAt?: boolean | number
+    ownerWorkspaceMemberId?: boolean | number
+    purpose?: boolean | number
+    responsible?: ViewContractResponsibleGenqlSelection
+    status?: boolean | number
+    universe?: ViewContractUniverseGenqlSelection
+    viewId?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+export interface ViewContractEventGenqlSelection{
+    eventName?: boolean | number
+    fieldNames?: boolean | number
+    responsible?: ViewContractResponsibleGenqlSelection
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+export interface ViewContractEventInput {eventName: Scalars['String'],fieldNames: Scalars['String'][],responsible?: (ViewContractResponsibleInput | null)}
+
+export interface ViewContractFieldSourceEntryGenqlSelection{
+    fieldName?: boolean | number
+    note?: boolean | number
+    source?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+export interface ViewContractFieldSourceEntryInput {fieldName: Scalars['String'],note?: (Scalars['String'] | null),source: ViewContractFieldSource}
+
+export interface ViewContractInput {events?: (ViewContractEventInput[] | null),expectedFreshnessDays?: (Scalars['Int'] | null),expiresOn?: (Scalars['String'] | null),fieldSources?: (ViewContractFieldSourceEntryInput[] | null),ownerWorkspaceMemberId?: (Scalars['UUID'] | null),purpose?: (Scalars['String'] | null),responsible?: (ViewContractResponsibleInput | null),universe?: (ViewContractUniverseInput | null)}
+
+export interface ViewContractResponsibleGenqlSelection{
+    reference?: boolean | number
+    type?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+export interface ViewContractResponsibleInput {reference: Scalars['String'],type: ViewContractResponsibleType}
+
+export interface ViewContractResponsibleOptionGenqlSelection{
+    hasActiveTrigger?: boolean | number
+    id?: boolean | number
+    label?: boolean | number
+    name?: boolean | number
+    type?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+export interface ViewContractUniverseGenqlSelection{
+    filterDescription?: boolean | number
+    objectNameSingular?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+export interface ViewContractUniverseInput {filterDescription: Scalars['String'],objectNameSingular: Scalars['String']}
 
 export interface ViewFieldGenqlSelection{
     aggregateOperation?: boolean | number
@@ -11120,6 +11286,14 @@ export interface WorkspaceUrlsAndIdGenqlSelection{
     
 
 
+    const SetViewContractResult_possibleTypes: string[] = ['SetViewContractResult']
+    export const isSetViewContractResult = (obj?: { __typename?: any } | null): obj is SetViewContractResult => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isSetViewContractResult"')
+      return SetViewContractResult_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
     const SettingsMenuItem_possibleTypes: string[] = ['SettingsMenuItem']
     export const isSettingsMenuItem = (obj?: { __typename?: any } | null): obj is SettingsMenuItem => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isSettingsMenuItem"')
@@ -11204,6 +11378,14 @@ export interface WorkspaceUrlsAndIdGenqlSelection{
     export const isTasksConfiguration = (obj?: { __typename?: any } | null): obj is TasksConfiguration => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isTasksConfiguration"')
       return TasksConfiguration_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const TeamViewContract_possibleTypes: string[] = ['TeamViewContract']
+    export const isTeamViewContract = (obj?: { __typename?: any } | null): obj is TeamViewContract => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isTeamViewContract"')
+      return TeamViewContract_possibleTypes.includes(obj.__typename)
     }
     
 
@@ -11532,6 +11714,54 @@ export interface WorkspaceUrlsAndIdGenqlSelection{
     export const isViewConfiguration = (obj?: { __typename?: any } | null): obj is ViewConfiguration => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isViewConfiguration"')
       return ViewConfiguration_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const ViewContract_possibleTypes: string[] = ['ViewContract']
+    export const isViewContract = (obj?: { __typename?: any } | null): obj is ViewContract => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isViewContract"')
+      return ViewContract_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const ViewContractEvent_possibleTypes: string[] = ['ViewContractEvent']
+    export const isViewContractEvent = (obj?: { __typename?: any } | null): obj is ViewContractEvent => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isViewContractEvent"')
+      return ViewContractEvent_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const ViewContractFieldSourceEntry_possibleTypes: string[] = ['ViewContractFieldSourceEntry']
+    export const isViewContractFieldSourceEntry = (obj?: { __typename?: any } | null): obj is ViewContractFieldSourceEntry => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isViewContractFieldSourceEntry"')
+      return ViewContractFieldSourceEntry_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const ViewContractResponsible_possibleTypes: string[] = ['ViewContractResponsible']
+    export const isViewContractResponsible = (obj?: { __typename?: any } | null): obj is ViewContractResponsible => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isViewContractResponsible"')
+      return ViewContractResponsible_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const ViewContractResponsibleOption_possibleTypes: string[] = ['ViewContractResponsibleOption']
+    export const isViewContractResponsibleOption = (obj?: { __typename?: any } | null): obj is ViewContractResponsibleOption => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isViewContractResponsibleOption"')
+      return ViewContractResponsibleOption_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const ViewContractUniverse_possibleTypes: string[] = ['ViewContractUniverse']
+    export const isViewContractUniverse = (obj?: { __typename?: any } | null): obj is ViewContractUniverse => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isViewContractUniverse"')
+      return ViewContractUniverse_possibleTypes.includes(obj.__typename)
     }
     
 
@@ -12566,6 +12796,36 @@ export const enumViewCalendarLayout = {
    DAY: 'DAY' as const,
    MONTH: 'MONTH' as const,
    WEEK: 'WEEK' as const
+}
+
+export const enumViewContractFieldSource = {
+   AGENT: 'AGENT' as const,
+   FORMULA: 'FORMULA' as const,
+   INTEGRATION: 'INTEGRATION' as const,
+   MANUAL: 'MANUAL' as const,
+   WORKFLOW: 'WORKFLOW' as const
+}
+
+export const enumViewContractResponsibleType = {
+   AGENT: 'AGENT' as const,
+   INTEGRATION: 'INTEGRATION' as const,
+   SKILL: 'SKILL' as const,
+   WORKFLOW: 'WORKFLOW' as const
+}
+
+export const enumViewContractStatus = {
+   ARCHIVED: 'ARCHIVED' as const,
+   INCOMPLETE: 'INCOMPLETE' as const,
+   STALE: 'STALE' as const,
+   VALID: 'VALID' as const
+}
+
+export const enumViewContractStatusFilter = {
+   ARCHIVED: 'ARCHIVED' as const,
+   INCOMPLETE: 'INCOMPLETE' as const,
+   NONE: 'NONE' as const,
+   STALE: 'STALE' as const,
+   VALID: 'VALID' as const
 }
 
 export const enumViewFilterGroupLogicalOperator = {

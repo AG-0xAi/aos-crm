@@ -17,6 +17,7 @@ import {
 import { SETTINGS_AI_TABS } from '@/settings/ai/constants/SettingsAiTabs';
 import { SettingsProtectedRouteWrapper } from '@/settings/components/SettingsProtectedRouteWrapper';
 import { SettingsSkeletonLoader } from '@/settings/components/SettingsSkeletonLoader';
+import { VIEW_CONTRACTS_SETTINGS_PATH } from '@/settings/view-contracts/constants/ViewContractsSettingsPath';
 import { SettingPublicDomain } from '@/settings/domains/components/SettingPublicDomain';
 import { SettingsPath } from 'twenty-shared/types';
 import { getSettingsPath } from 'twenty-shared/utils';
@@ -232,6 +233,14 @@ const SettingsWorkspaceUnsubscribeTopicDetail = lazy(() =>
   import('~/pages/settings/communications/SettingsWorkspaceUnsubscribeTopicDetail').then(
     (module) => ({
       default: module.SettingsWorkspaceUnsubscribeTopicDetail,
+    }),
+  ),
+);
+
+const SettingsViewContracts = lazy(() =>
+  import('~/pages/settings/view-contracts/SettingsViewContracts').then(
+    (module) => ({
+      default: module.SettingsViewContracts,
     }),
   ),
 );
@@ -870,6 +879,18 @@ const createSettingsRouteElements = ({
       <Route
         path={SettingsPath.EditImapSmtpCaldavConnection}
         element={<SettingsEditImapSmtpCaldavConnection />}
+      />
+    </Route>
+    <Route
+      element={
+        <SettingsProtectedRouteWrapper
+          settingsPermission={PermissionFlagType.VIEWS}
+        />
+      }
+    >
+      <Route
+        path={VIEW_CONTRACTS_SETTINGS_PATH}
+        element={<SettingsViewContracts />}
       />
     </Route>
     <Route

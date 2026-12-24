@@ -91,8 +91,11 @@ export const ViewPickerContentEffect = () => {
       } else {
         setViewPickerSelectedIcon(referenceView.icon);
       }
+      // A new view starts personal: sharing it asks for its contract
       setViewPickerVisibility(
-        hasViewPermission ? referenceView.visibility : ViewVisibility.UNLISTED,
+        viewPickerMode === 'edit' && hasViewPermission
+          ? referenceView.visibility
+          : ViewVisibility.UNLISTED,
       );
       setViewPickerInputName(referenceView.name);
       setViewPickerType(referenceView.type);
