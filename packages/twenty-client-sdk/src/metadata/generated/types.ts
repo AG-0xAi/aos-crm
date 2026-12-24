@@ -15259,6 +15259,9 @@ export default {
             "type": [
                 638
             ],
+            "workspaceWorkflowId": [
+                1
+            ],
             "__typename": [
                 1
             ]

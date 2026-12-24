@@ -12,6 +12,7 @@ import {
 const agentOption: ViewContractResponsibleOption = {
   type: ViewContractResponsibleType.AGENT,
   id: 'agent-id',
+  workspaceWorkflowId: null,
   name: 'sales-agent',
   label: 'Sales agent',
   hasActiveTrigger: true,
@@ -116,6 +117,47 @@ describe('view contract draft', () => {
       expectedFreshnessDays: 14,
       expiresOn: '2027-01-31',
     });
+  });
+
+  it('recognises a workflow by its workspace id', () => {
+    const draft = buildViewContractDraft({
+      contract: {
+        ...contract,
+        responsible: {
+          type: ViewContractResponsibleType.WORKFLOW,
+          reference: 'workspace-workflow-id',
+        },
+      },
+      visibleFieldNames: [],
+      objectFieldNames: [],
+      responsibleOptions: [
+        {
+          type: ViewContractResponsibleType.WORKFLOW,
+          id: 'workflow-id',
+          workspaceWorkflowId: 'workspace-workflow-id',
+          name: 'Follow up',
+          label: 'Follow up',
+          hasActiveTrigger: true,
+        },
+      ],
+    });
+
+    expect(draft.responsibleKey).toBe('WORKFLOW:workflow-id');
+  });
+
+  it.each([
+    { savedContract: null, owner: 'current-member-id' },
+    { savedContract: contract, owner: 'member-id' },
+  ])('preselects $owner as owner', ({ savedContract, owner }) => {
+    expect(
+      buildViewContractDraft({
+        contract: savedContract,
+        visibleFieldNames: [],
+        objectFieldNames: [],
+        responsibleOptions: [],
+        currentWorkspaceMemberId: 'current-member-id',
+      }).ownerWorkspaceMemberId,
+    ).toBe(owner);
   });
 
   it('starts without guessing anything but the default freshness', () => {

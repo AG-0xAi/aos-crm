@@ -5,8 +5,8 @@ import {
   ViewContractResponsibleType,
 } from '~/generated-metadata/graphql';
 
-// Contracts written from the chat may name the responsible instead of using
-// its id, so a known name is turned into the id of its option
+// Contracts written from the chat may use a name or the other id of a workflow,
+// so a known reference is turned into the id of its option
 export const getViewContractResponsibleKey = (
   { type, reference }: Pick<ViewContractResponsible, 'type' | 'reference'>,
   options: ViewContractResponsibleOption[],
@@ -16,8 +16,9 @@ export const getViewContractResponsibleKey = (
   }
 
   const option = options.find(
-    ({ type: optionType, id, name, label }) =>
-      optionType === type && [id, name, label].includes(reference),
+    ({ type: optionType, id, workspaceWorkflowId, name, label }) =>
+      optionType === type &&
+      [id, workspaceWorkflowId, name, label].includes(reference),
   );
 
   return `${type}:${option?.id ?? reference}`;

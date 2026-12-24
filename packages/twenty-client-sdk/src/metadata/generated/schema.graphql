@@ -5909,6 +5909,9 @@ type ViewContractResponsibleOption {
   label: String!
   name: String!
   type: ViewContractResponsibleType!
+
+  """Other id of a workflow. A contract may reference it instead of `id`"""
+  workspaceWorkflowId: String
 }
 
 enum ViewContractResponsibleType {

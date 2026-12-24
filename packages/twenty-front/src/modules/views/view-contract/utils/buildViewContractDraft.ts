@@ -15,11 +15,13 @@ export const buildViewContractDraft = ({
   visibleFieldNames,
   objectFieldNames,
   responsibleOptions,
+  currentWorkspaceMemberId,
 }: {
   contract: ViewContractFormQuery['viewContract'];
   visibleFieldNames: string[];
   objectFieldNames: string[];
   responsibleOptions: ViewContractResponsibleOption[];
+  currentWorkspaceMemberId?: string;
 }): ViewContractDraft => {
   // A field deleted since the contract was saved would make the save fail
   const existingFieldSources = (contract?.fieldSources ?? []).filter(
@@ -63,7 +65,8 @@ export const buildViewContractDraft = ({
     responsibleKey: isDefined(contract?.responsible)
       ? getViewContractResponsibleKey(contract.responsible, responsibleOptions)
       : null,
-    ownerWorkspaceMemberId: contract?.ownerWorkspaceMemberId ?? null,
+    ownerWorkspaceMemberId:
+      contract?.ownerWorkspaceMemberId ?? currentWorkspaceMemberId ?? null,
     expectedFreshnessDays: String(
       contract?.expectedFreshnessDays ?? DEFAULT_FRESHNESS_DAYS,
     ),

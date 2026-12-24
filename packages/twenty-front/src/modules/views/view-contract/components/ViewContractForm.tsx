@@ -121,7 +121,10 @@ export const ViewContractForm = ({
       type !== ViewContractResponsibleType.SKILL && hasActiveTrigger,
   );
   const owner = members.find(({ id }) => id === draft.ownerWorkspaceMemberId);
-  const missingItems = getViewContractDraftMissingItems(draft);
+  const missingItems = getViewContractDraftMissingItems({
+    ...draft,
+    ownerWorkspaceMemberId: owner?.id ?? null,
+  });
   const missingItemsText = missingItems.join(', ');
   const isSaveDisabled =
     missingItems.length > 0 || triggerCheck.status === 'checking' || isSaving;
@@ -230,6 +233,7 @@ export const ViewContractForm = ({
                 },
                 ...buildViewContractResponsibleSelectOptions({
                   options: triggerResponsibleOptions,
+                  knownResponsibles: responsibleOptions,
                   selectedKey: event.responsibleKey,
                 }),
               ]}
@@ -286,6 +290,7 @@ export const ViewContractForm = ({
           value={draft.responsibleKey ?? ''}
           options={buildViewContractResponsibleSelectOptions({
             options: responsibleOptions,
+            knownResponsibles: responsibleOptions,
             selectedKey: draft.responsibleKey,
           })}
           onChange={(value) =>

@@ -77,6 +77,7 @@ const renderForm = ({
               {
                 type: ViewContractResponsibleType.SKILL,
                 id: 'skill-id',
+                workspaceWorkflowId: null,
                 name: 'view-building',
                 label: 'View Building',
                 hasActiveTrigger: false,
@@ -183,6 +184,40 @@ describe('ViewContractForm', () => {
 
     expect(screen.getByText('Still missing: purpose, owner')).toBeVisible();
     expect(getSaveButton()).toBeDisabled();
+  });
+
+  it('asks for another owner when the saved one is no longer a member', () => {
+    renderForm({
+      initialDraft: { ...completeDraft, ownerWorkspaceMemberId: 'who-left' },
+    });
+
+    expect(screen.getByText('Still missing: owner')).toBeVisible();
+    expect(getSaveButton()).toBeDisabled();
+  });
+
+  it('shows the name of a saved workflow that no longer has an active trigger', () => {
+    renderForm({
+      responsibleOptions: [
+        {
+          type: ViewContractResponsibleType.WORKFLOW,
+          id: 'paused-id',
+          workspaceWorkflowId: 'paused-workspace-id',
+          name: 'Paused workflow',
+          label: 'Paused workflow',
+          hasActiveTrigger: false,
+        },
+      ],
+      initialDraft: {
+        ...draftWithEvent,
+        responsibleKey: null,
+        events: [
+          { ...draftWithEvent.events[0], responsibleKey: 'WORKFLOW:paused-id' },
+        ],
+      },
+    });
+
+    expect(screen.getByText(/Paused workflow/)).toBeVisible();
+    expect(screen.queryByText(/paused-id/)).not.toBeInTheDocument();
   });
 
   it('shows the server error and keeps what was written', () => {

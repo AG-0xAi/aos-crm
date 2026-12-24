@@ -122,6 +122,35 @@ describe('useSaveViewContract', () => {
 });
 
 describe('editing a team view without a contract', () => {
+  it('saves the edit without opening the contract form', async () => {
+    const variables = { id: personalView.id, input: { name: 'Renamed' } };
+    const { result } = renderHook(
+      () => ({
+        ...usePerformViewApiUpdate(),
+        dialog: useAtomStateValue(viewContractDialogState),
+      }),
+      {
+        wrapper: buildWrapper([
+          {
+            request: { query: UpdateViewDocument, variables },
+            result: {
+              data: { updateView: { ...personalView, ...variables.input } },
+            },
+          },
+        ]),
+      },
+    );
+
+    let outcome;
+
+    await act(async () => {
+      outcome = await result.current.performViewApiUpdate(variables);
+    });
+
+    expect(outcome).toMatchObject({ status: 'successful' });
+    expect(result.current.dialog).toBeNull();
+  });
+
   it.each([
     {
       subCode: 'VIEW_CONTRACT_REQUIRED',

@@ -10,6 +10,7 @@ export const VIEW_CONTRACT_FORM = gql`
     viewContractResponsibleOptions {
       type
       id
+      workspaceWorkflowId
       name
       label
       hasActiveTrigger

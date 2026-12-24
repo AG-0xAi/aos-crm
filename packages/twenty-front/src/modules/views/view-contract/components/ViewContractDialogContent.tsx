@@ -1,3 +1,4 @@
+import { currentWorkspaceMemberState } from '@/auth/states/currentWorkspaceMemberState';
 import { currentWorkspaceMembersState } from '@/auth/states/currentWorkspaceMembersState';
 import { useObjectMetadataItems } from '@/object-metadata/hooks/useObjectMetadataItems';
 import { SettingsEmptyPlaceholder } from '@/settings/components/SettingsEmptyPlaceholder';
@@ -33,6 +34,7 @@ export const ViewContractDialogContent = ({
   const currentWorkspaceMembers = useAtomStateValue(
     currentWorkspaceMembersState,
   );
+  const currentWorkspaceMember = useAtomStateValue(currentWorkspaceMemberState);
   const { data, loading, refetch } = useQuery(ViewContractFormDocument, {
     variables: { viewId },
     fetchPolicy: 'network-only',
@@ -98,6 +100,7 @@ export const ViewContractDialogContent = ({
         visibleFieldNames,
         objectFieldNames: objectMetadataItem.fields.map(({ name }) => name),
         responsibleOptions: data.viewContractResponsibleOptions,
+        currentWorkspaceMemberId: currentWorkspaceMember?.id,
       })}
       shouldPublish={shouldPublish}
       isSaving={isSaving}

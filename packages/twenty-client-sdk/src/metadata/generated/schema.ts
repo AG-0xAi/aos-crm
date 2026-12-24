@@ -3898,6 +3898,8 @@ export interface ViewContractResponsibleOption {
     label: Scalars['String']
     name: Scalars['String']
     type: ViewContractResponsibleType
+    /** Other id of a workflow. A contract may reference it instead of `id` */
+    workspaceWorkflowId?: Scalars['String']
     __typename: 'ViewContractResponsibleOption'
 }
 
@@ -8779,6 +8781,8 @@ export interface ViewContractResponsibleOptionGenqlSelection{
     label?: boolean | number
     name?: boolean | number
     type?: boolean | number
+    /** Other id of a workflow. A contract may reference it instead of `id` */
+    workspaceWorkflowId?: boolean | number
     __typename?: boolean | number
     __scalar?: boolean | number
 }
