@@ -331,7 +331,7 @@ describe('View contract (integration)', () => {
       ).toEqual({ viewId: id, status: 'VALID', missingTriggers: [] });
     });
 
-    it('should reuse the open task while the same triggers are missing', async () => {
+    it('should keep one task while the same triggers are missing, even once its owner finishes it', async () => {
       const name = `${PREFIX} saved twice`;
       const buildContract = (ownerWorkspaceMemberId: string) =>
         buildViewContract({
@@ -374,7 +374,9 @@ describe('View contract (integration)', () => {
       expect(response.body.errors).toBeUndefined();
 
       await saveFor(WORKSPACE_MEMBER_DATA_SEED_IDS.TIM);
-      expect(await findTasksNaming(name)).toHaveLength(2);
+      expect(await findTasksNaming(name)).toEqual([
+        expect.objectContaining({ id: task.id, status: 'DONE' }),
+      ]);
     });
 
     it('should accept the active workflow of the event and only that one', async () => {

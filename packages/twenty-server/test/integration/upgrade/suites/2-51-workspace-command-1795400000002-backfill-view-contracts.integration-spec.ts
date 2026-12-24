@@ -36,6 +36,7 @@ import { type DataSource } from 'typeorm';
 import { type AddViewContractFastInstanceCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-instance-command-fast-1795400000000-add-view-contract';
 import { type AddViewContractTableCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-workspace-command-1795400000001-add-view-contract-table.command';
 import { type BackfillViewContractsCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-workspace-command-1795400000002-backfill-view-contracts.command';
+import { type AdoptViewContractTasksCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-workspace-command-1795600000001-adopt-view-contract-tasks.command';
 import {
   type UpgradeSequenceReaderService,
   type WorkspaceUpgradeStep,
@@ -152,6 +153,7 @@ describe('2-51 view contract steps (integration)', () => {
   let instanceCommand: AddViewContractFastInstanceCommand;
   let tableCommand: AddViewContractTableCommand;
   let backfillCommand: BackfillViewContractsCommand;
+  let adoptCommand: AdoptViewContractTasksCommand;
   let objectMetadataId: string;
   let standardViewId: string;
   let unlistedViewId: string;
@@ -286,10 +288,16 @@ describe('2-51 view contract steps (integration)', () => {
     }
   };
 
+  // The contract entity also reads the columns the later step adds
+  const createTable = async (workspaceId: string) => {
+    await tableCommand.runOnWorkspace(buildArgs(workspaceId));
+    await adoptCommand.runOnWorkspace(buildArgs(workspaceId));
+  };
+
   // down() also clears the markers, so the backfill can run again
   const resetContracts = async () => {
     await runDown();
-    await tableCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID));
+    await createTable(SEED_APPLE_WORKSPACE_ID);
     await destroyTasks();
   };
 
@@ -363,6 +371,7 @@ describe('2-51 view contract steps (integration)', () => {
     );
     tableCommand = getAppProviderByClassName('AddViewContractTableCommand');
     backfillCommand = getAppProviderByClassName('BackfillViewContractsCommand');
+    adoptCommand = getAppProviderByClassName('AdoptViewContractTasksCommand');
 
     const { data: applicationData } = await findManyApplications({
       expectToFail: false,
@@ -496,9 +505,7 @@ describe('2-51 view contract steps (integration)', () => {
     expect(await canReadContracts()).toBe(false);
 
     await Promise.all(
-      [SEED_APPLE_WORKSPACE_ID, SEED_YCOMBINATOR_WORKSPACE_ID].map(
-        (workspaceId) => tableCommand.runOnWorkspace(buildArgs(workspaceId)),
-      ),
+      [SEED_APPLE_WORKSPACE_ID, SEED_YCOMBINATOR_WORKSPACE_ID].map(createTable),
     );
     expect(await canReadContracts()).toBe(true);
 
