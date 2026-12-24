@@ -122,7 +122,47 @@ These tasks do not start workflows or webhooks.
 
 `down()` of `AddViewContractFastInstanceCommand` drops the table and the markers, so the step can run again. It does not delete the tasks.
 
+## Frescura y archivado
+
+Delivery 3. It replaces three things said above: the status no longer waits for a save, the task is no longer recognised by its body, and `lastDataChangeAt` is filled in.
+
+**Daily check.** `ViewContractFreshnessCronJob` runs once a day (04:00 UTC) on every active workspace and reviews each contract that is not `ARCHIVED`. `cron:register:all` registers it, so run that command after deploying. If one workspace fails, the others go on, and the log carries only its id and the type of the error.
+
+| Status | When |
+| --- | --- |
+| `INCOMPLETE` | An event has no active trigger, or the contract was never declared (upgrade backfill) |
+| `STALE` | Nothing is missing, and the data has not changed for more than `expectedFreshnessDays` |
+| `VALID` | Neither of the above |
+| `ARCHIVED` | See below. The check does not look at it again |
+
+**Freshness is that of the whole object.** `lastDataChangeAt` is the latest creation, edit or deletion of any record of the view's object. The filters of the view are not evaluated, so a view of won deals counts as fresh when any deal changes. An object without records is never `STALE`. For a view of tasks, tasks created by the system do not count.
+
+Saving a contract gives `VALID` or `INCOMPLETE`, as before. `STALE` only comes from the daily check.
+
+**One task per contract.** The contract keeps the id of its task (`taskId`).
+
+- While the contract needs attention, the open task is updated in place. Its title and body are rewritten only when there is something new to say, and then what the owner wrote in the body is lost. The assignee changes only when the owner of the contract does.
+- When the contract becomes `VALID`, or is saved as `VALID`, the open task is marked done with a last line that says why.
+- A task the owner finished or deleted is not reopened. A new one is created when the contract next changes to `INCOMPLETE`, `STALE` or `ARCHIVED`, or when the options of a select change.
+- If the owner is no longer a member, the task has no assignee.
+
+**Select options.** When an option of a `SELECT` or `MULTI_SELECT` field is removed or its value renamed, the task of each team view that uses the field names the field and the options. It counts as used in a filter, the group by, the kanban field, or the fields of the contract. This covers GraphQL, REST, the AI tools and app syncs. The status does not change, and if writing the task fails the field still changes and the failure is logged. A new label alone gives no warning.
+
+**Archiving.** The check archives:
+
+- a contract that has been `INCOMPLETE` for more than `VIEW_CONTRACT_ARCHIVE_AFTER_DAYS` days (default 14, `0` disables it), counted in UTC days from when it became `INCOMPLETE`. Saving it still `INCOMPLETE` does not restart the count. From three days before, its open task says the date;
+- a contract whose `expiresOn` has passed, whatever the variable says.
+
+The view becomes `UNLISTED` and is not deleted. Only its creator can see an unlisted view, so the owner of the contract becomes its creator. A standard view that someone gave a contract is archived too.
+
+**Restoring.** The owner publishes the view and sends a contract in the same call: `update_view` with `visibility: "WORKSPACE"` and `contract`. The contract goes back to `VALID` or `INCOMPLETE`. The AI tools refuse to publish an archived view without one. The interface accepts it while `VIEW_CONTRACT_ENFORCED_IN_UI` is `false`: the view is back in the team list, but its contract stays `ARCHIVED`.
+
+**Before deploying.** The contracts written by the 2a backfill are archived 14 days after they became `INCOMPLETE`, that is, 14 days after the 2a deploy unless someone declares them. If this delivery is deployed later than that, the first check archives them at once, without the three days of warning. To avoid it, set `VIEW_CONTRACT_ARCHIVE_AFTER_DAYS` to `0` or a higher number first.
+
+**Upgrade.** The 2.51 step `1795600000001` adds the columns to `core."viewContract"` and links each `INCOMPLETE` contract to its open task, once. Tasks written by a save are found by their body line. Those of the backfill have no body, so they are found by their exact title, and one whose view was renamed since is not linked. If a contract had several open tasks, the newest is linked and the others stay open. `down()` of `AddViewContractTaskFastInstanceCommand` drops the columns.
+
 ## Not in this delivery
 
 - 2b: the skills that teach agents to declare contracts, the registry view and the contract form.
-- 3: the daily freshness check (`STALE`, `lastDataChangeAt`), the warning when the options of a select change, and archiving (`ARCHIVED`) after 14 days.
+- A notice in the view itself when its contract is `STALE` or `INCOMPLETE`.
+- Freshness of the filtered records only.

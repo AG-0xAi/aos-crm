@@ -12,7 +12,7 @@ import { WorkspaceEntity } from 'src/engine/core-modules/workspace/workspace.ent
 import { VIEW_CONTRACT_FRESHNESS_CRON_PATTERN } from 'src/engine/metadata-modules/view/constants/view-contract-freshness-cron-pattern.constant';
 import { ViewContractFreshnessService } from 'src/engine/metadata-modules/view/services/view-contract-freshness.service';
 
-export type ViewContractFreshnessCronJobData = { now?: string | Date };
+type ViewContractFreshnessCronJobData = { now?: string | Date };
 
 @Processor(MessageQueue.cronQueue)
 export class ViewContractFreshnessCronJob {
