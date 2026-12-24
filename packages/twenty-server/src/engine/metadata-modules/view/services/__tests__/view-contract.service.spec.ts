@@ -383,9 +383,10 @@ describe('ViewContractService', () => {
           title:
             'Completa el contrato de la vista «Pipeline»: sin disparador activo para proposal sent, note.created',
           assigneeId: OWNER_ID,
-          status: 'TODO',
         }),
       );
+      // The workspace can have replaced the status options, so the column default decides
+      expect(insert.mock.calls[0][0]).not.toHaveProperty('status');
     });
 
     describe('when the same triggers are still missing', () => {

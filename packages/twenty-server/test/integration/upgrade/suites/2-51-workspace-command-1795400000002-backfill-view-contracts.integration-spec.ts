@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { buildViewContract } from 'test/integration/ai/utils/build-view-contract.util';
 import { executeToolThroughMcp } from 'test/integration/ai/utils/execute-tool-through-mcp.util';
+import { createOneOperationFactory } from 'test/integration/graphql/utils/create-one-operation-factory.util';
 import { destroyManyOperationFactory } from 'test/integration/graphql/utils/destroy-many-operation-factory.util';
 import { findManyApplications } from 'test/integration/graphql/utils/find-many-applications.util';
 import { findManyOperationFactory } from 'test/integration/graphql/utils/find-many-operation-factory.util';
@@ -16,6 +17,10 @@ import {
   createTestDashboardWithGraphQL,
   destroyDashboardWithGraphQL,
 } from 'test/integration/metadata/suites/dashboard/utils/dashboard-graphql.util';
+import { findManyFieldsMetadata } from 'test/integration/metadata/suites/field-metadata/utils/find-many-fields-metadata.util';
+import { updateOneFieldMetadata } from 'test/integration/metadata/suites/field-metadata/utils/update-one-field-metadata.util';
+import { findManyObjectMetadata } from 'test/integration/metadata/suites/object-metadata/utils/find-many-object-metadata.util';
+import { updateOneObjectMetadata } from 'test/integration/metadata/suites/object-metadata/utils/update-one-object-metadata.util';
 import { createOnePageLayoutTab } from 'test/integration/metadata/suites/page-layout-tab/utils/create-one-page-layout-tab.util';
 import { createOnePageLayoutWidget } from 'test/integration/metadata/suites/page-layout-widget/utils/create-one-page-layout-widget.util';
 import { createOneView } from 'test/integration/metadata/suites/view/utils/create-one-view.util';
@@ -36,11 +41,14 @@ import { type DataSource } from 'typeorm';
 import { type AddViewContractFastInstanceCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-instance-command-fast-1795400000000-add-view-contract';
 import { type AddViewContractTableCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-workspace-command-1795400000001-add-view-contract-table.command';
 import { type BackfillViewContractsCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-workspace-command-1795400000002-backfill-view-contracts.command';
+import { BACKFILL_VIEW_CONTRACTS_MARKER_KEY } from 'src/database/commands/upgrade-version-command/2-51/constants/backfill-view-contracts-marker-key.constant';
 import {
   type UpgradeSequenceReaderService,
   type WorkspaceUpgradeStep,
 } from 'src/engine/core-modules/upgrade/services/upgrade-sequence-reader.service';
 import { WidgetConfigurationType } from 'src/engine/metadata-modules/page-layout-widget/enums/widget-configuration-type.type';
+import { getWorkspaceSchemaName } from 'src/engine/workspace-datasource/utils/get-workspace-schema-name.util';
+import { type WorkspaceEventEmitter } from 'src/engine/workspace-event-emitter/workspace-event-emitter';
 import {
   SEED_APPLE_WORKSPACE_ID,
   SEED_YCOMBINATOR_WORKSPACE_ID,
@@ -135,6 +143,29 @@ const findTasks = async (): Promise<TaskRecord[]> => {
   );
 };
 
+const createTask = async (title: string): Promise<string> => {
+  const response = await makeGraphqlApiRequest(
+    createOneOperationFactory({
+      objectMetadataSingularName: 'task',
+      gqlFields: 'id',
+      data: { title },
+    }),
+  );
+
+  expect(response.body.errors).toBeUndefined();
+
+  return response.body.data.createTask.id;
+};
+
+const query = (sql: string, parameters?: unknown[]) =>
+  getAppProviderByClassName<DataSource>('DataSource').query(sql, parameters);
+
+const findMarkers = () =>
+  query(
+    `SELECT "value" FROM "core"."keyValuePair" WHERE "key" = $1 AND "workspaceId" = $2`,
+    [BACKFILL_VIEW_CONTRACTS_MARKER_KEY, SEED_APPLE_WORKSPACE_ID],
+  );
+
 const destroyTasks = async () => {
   const response = await makeGraphqlApiRequest(
     destroyManyOperationFactory({
@@ -158,6 +189,7 @@ describe('2-51 view contract steps (integration)', () => {
   let exemptViewIds: string[];
   let appViewId: string;
   let widgetViewId: string;
+  let orphanWidgetViewId: string;
   let initialViewId: string;
   let dashboardId: string;
   let handMadeViews: { id: string; name: string; owner: string }[];
@@ -167,18 +199,23 @@ describe('2-51 view contract steps (integration)', () => {
     name,
     token,
     visibility,
+    type,
+    viewObjectMetadataId = objectMetadataId,
   }: {
     name: string;
     token?: string;
     visibility?: ViewVisibility;
+    type?: ViewType;
+    viewObjectMetadataId?: string;
   }): Promise<string> => {
     const { data, errors } = await createOneView({
       expectToFail: false,
       input: {
         name: `${PREFIX} ${name}`,
         icon: 'IconList',
-        objectMetadataId,
+        objectMetadataId: viewObjectMetadataId,
         visibility,
+        type,
       },
       gqlFields: 'id',
       token,
@@ -286,14 +323,16 @@ describe('2-51 view contract steps (integration)', () => {
     }
   };
 
-  // down() also clears the markers, so the backfill can run again
+  // down() also clears the markers and its tasks, so the backfill can run again
   const resetContracts = async () => {
     await runDown();
     await tableCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID));
     await destroyTasks();
   };
 
-  const expectOneContractAndTaskPerHandMadeView = async () => {
+  const expectOneContractAndTaskPerHandMadeView = async (
+    expectedTaskStatus = 'TODO',
+  ) => {
     const listedViews = await listViews();
     const tasks = await findTasks();
 
@@ -319,13 +358,18 @@ describe('2-51 view contract steps (integration)', () => {
         {
           id: expect.any(String),
           title: expect.any(String),
-          status: 'TODO',
+          status: expectedTaskStatus,
           assigneeId: owner,
         },
       ]);
     }
 
-    for (const viewId of [appViewId, widgetViewId, initialViewId]) {
+    for (const viewId of [
+      appViewId,
+      widgetViewId,
+      orphanWidgetViewId,
+      initialViewId,
+    ]) {
       expect(listedViews).toContainEqual(
         expect.objectContaining({ viewId, contractStatus: null }),
       );
@@ -339,6 +383,7 @@ describe('2-51 view contract steps (integration)', () => {
     for (const excludedName of [
       APP_VIEW_NAME,
       `${PREFIX} of a widget`,
+      `${PREFIX} of a deleted widget`,
       INITIAL_VIEW_NAME,
     ]) {
       expect(tasks.filter(({ title }) => title.includes(excludedName))).toEqual(
@@ -434,6 +479,11 @@ describe('2-51 view contract steps (integration)', () => {
     widgetViewId = await createView({
       name: 'of a widget',
       visibility: ViewVisibility.WORKSPACE,
+    });
+    orphanWidgetViewId = await createView({
+      name: 'of a deleted widget',
+      visibility: ViewVisibility.WORKSPACE,
+      type: ViewType.TABLE_WIDGET,
     });
     dashboardId = await showViewInDashboard(widgetViewId);
     appViewId = await installAppWithTeamView();
@@ -565,5 +615,170 @@ describe('2-51 view contract steps (integration)', () => {
 
     expect(await getContract(lateViewId)).toBeNull();
     expect(await findTasks()).toEqual(tasks);
+  });
+
+  it('R4.1: fills a workspace whose task status has no TODO option', async () => {
+    const { fields } = await findManyFieldsMetadata({
+      expectToFail: false,
+      input: {
+        filter: { isActive: { is: true } },
+        paging: { first: 1000 },
+      },
+      gqlFields: 'id name defaultValue options object { nameSingular }',
+    });
+    const statusField = fields
+      .map(({ node }: { node: Record<string, any> }) => node)
+      .find(
+        ({ name, object }: Record<string, any>) =>
+          name === 'status' && object.nameSingular === 'task',
+      );
+
+    jestExpectToBeDefined(statusField);
+
+    const updateStatusField = async (update: object) => {
+      const { errors } = await updateOneFieldMetadata({
+        expectToFail: false,
+        input: { idToUpdate: statusField.id, updatePayload: update },
+        gqlFields: 'id',
+      });
+
+      expect(errors).toBeUndefined();
+    };
+
+    try {
+      await updateStatusField({
+        defaultValue: "'PENDING'",
+        options: statusField.options.map((option: { value: string }) =>
+          option.value === 'TODO' ? { ...option, value: 'PENDING' } : option,
+        ),
+      });
+      await backfillCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID));
+
+      await expectOneContractAndTaskPerHandMadeView('PENDING');
+    } finally {
+      await updateStatusField({
+        defaultValue: statusField.defaultValue,
+        options: statusField.options,
+      });
+    }
+  });
+
+  it('R4.1: leaves out the views of a deactivated object', async () => {
+    const { objects } = await findManyObjectMetadata({
+      expectToFail: false,
+      input: { filter: {}, paging: { first: 1000 } },
+      gqlFields: 'id nameSingular',
+    });
+    const noteObject = objects.find(
+      ({ nameSingular }) => nameSingular === 'note',
+    );
+
+    jestExpectToBeDefined(noteObject);
+
+    const viewId = await createView({
+      name: 'of a deactivated object',
+      viewObjectMetadataId: noteObject.id,
+    });
+    const setNoteIsActive = async (isActive: boolean) => {
+      const { errors } = await updateOneObjectMetadata({
+        expectToFail: false,
+        input: { idToUpdate: noteObject.id, updatePayload: { isActive } },
+        gqlFields: 'id isActive',
+      });
+
+      expect(errors).toBeUndefined();
+    };
+
+    await setNoteIsActive(false);
+
+    try {
+      await backfillCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID));
+    } finally {
+      await setNoteIsActive(true);
+    }
+
+    const { tasks } = await expectOneContractAndTaskPerHandMadeView();
+
+    expect(await getContract(viewId)).toBeNull();
+    expect(
+      tasks.filter(({ title }) => title.includes('of a deactivated object')),
+    ).toEqual([]);
+  });
+
+  it('down() deletes the tasks the backfill created and no other, so a rerun leaves one per view', async () => {
+    const ownTaskTitle = `${TASK_TITLE_PREFIX} (${PREFIX} written by a person)`;
+    const ownTaskId = await createTask(ownTaskTitle);
+
+    await backfillCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID));
+
+    const tasksOfFirstRun = await findTasks();
+
+    expect(tasksOfFirstRun.length).toBeGreaterThan(handMadeViews.length);
+
+    await runDown();
+    expect((await findTasks()).map(({ id }) => id)).toEqual([ownTaskId]);
+
+    await tableCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID));
+    await backfillCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID));
+
+    const getSortedTitles = (tasks: TaskRecord[]) =>
+      tasks.map(({ title }) => title).sort();
+
+    expect(getSortedTitles(await findTasks())).toEqual(
+      getSortedTitles(tasksOfFirstRun),
+    );
+  });
+
+  it('emits no database event for the tasks it creates', async () => {
+    const emitSpy = jest.spyOn(
+      getAppProviderByClassName<WorkspaceEventEmitter>('WorkspaceEventEmitter'),
+      'emitDatabaseBatchEvent',
+    );
+    const countTaskEvents = () =>
+      emitSpy.mock.calls.filter(
+        ([event]) => event?.objectMetadataNameSingular === 'task',
+      ).length;
+
+    try {
+      await backfillCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID));
+
+      expect((await findTasks()).length).toBeGreaterThan(0);
+      expect(emitSpy).not.toHaveBeenCalled();
+
+      // The spy does see the events of a task created the usual way
+      await createTask(`${TASK_TITLE_PREFIX} (${PREFIX} control)`);
+      expect(countTaskEvents()).toBeGreaterThan(0);
+    } finally {
+      emitSpy.mockRestore();
+    }
+  });
+
+  it('fails and writes nothing, not even the marker, when one task cannot be created', async () => {
+    const taskTable = `"${getWorkspaceSchemaName(SEED_APPLE_WORKSPACE_ID)}"."task"`;
+    const [, , { name: rejectedViewName }] = handMadeViews;
+
+    await query(
+      `ALTER TABLE ${taskTable} ADD CONSTRAINT "reject_one_task" CHECK ("title" NOT LIKE '%${rejectedViewName}%')`,
+    );
+
+    try {
+      await expect(
+        backfillCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID)),
+      ).rejects.toThrow();
+    } finally {
+      await query(`ALTER TABLE ${taskTable} DROP CONSTRAINT "reject_one_task"`);
+    }
+
+    expect(await findTasks()).toEqual([]);
+    expect(await findMarkers()).toEqual([]);
+    expect(
+      (await listViews()).filter(
+        ({ contractStatus }) => contractStatus !== null,
+      ),
+    ).toEqual([]);
+
+    await backfillCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID));
+    await expectOneContractAndTaskPerHandMadeView();
+    expect(await findMarkers()).toHaveLength(1);
   });
 });
