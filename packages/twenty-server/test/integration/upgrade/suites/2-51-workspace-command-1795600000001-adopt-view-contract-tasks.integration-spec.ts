@@ -6,15 +6,21 @@ import { destroyManyOperationFactory } from 'test/integration/graphql/utils/dest
 import { findManyOperationFactory } from 'test/integration/graphql/utils/find-many-operation-factory.util';
 import { makeGraphqlApiRequest } from 'test/integration/graphql/utils/make-graphql-api-request.util';
 import { updateOneOperationFactory } from 'test/integration/graphql/utils/update-one-operation-factory.util';
+import { findManyObjectMetadata } from 'test/integration/metadata/suites/object-metadata/utils/find-many-object-metadata.util';
 import { createOneView } from 'test/integration/metadata/suites/view/utils/create-one-view.util';
+import { destroyOneView } from 'test/integration/metadata/suites/view/utils/destroy-one-view.util';
 import { getAppProviderByClassName } from 'test/integration/utils/get-app-provider-by-class-name.util';
+import { jestExpectToBeDefined } from 'test/utils/jest-expect-to-be-defined.util.test';
+import { isDefined } from 'twenty-shared/utils';
 import { type DataSource } from 'typeorm';
 
+import { type AddViewContractFastInstanceCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-instance-command-fast-1795400000000-add-view-contract';
 import { type AddViewContractTaskFastInstanceCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-instance-command-fast-1795600000000-add-view-contract-task';
+import { type AddViewContractTableCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-workspace-command-1795400000001-add-view-contract-table.command';
 import { type BackfillViewContractsCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-workspace-command-1795400000002-backfill-view-contracts.command';
 import { type AdoptViewContractTasksCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-workspace-command-1795600000001-adopt-view-contract-tasks.command';
-import { BACKFILL_VIEW_CONTRACTS_MARKER_KEY } from 'src/database/commands/upgrade-version-command/2-51/constants/backfill-view-contracts-marker-key.constant';
 import { type ViewContractFreshnessCronJob } from 'src/engine/metadata-modules/view/crons/view-contract-freshness.cron.job';
+import { type FastInstanceCommand } from 'src/engine/core-modules/upgrade/interfaces/fast-instance-command.interface';
 import {
   SEED_APPLE_WORKSPACE_ID,
   SEED_YCOMBINATOR_WORKSPACE_ID,
@@ -22,14 +28,20 @@ import {
 
 const PREFIX = `Adopt ${randomUUID().slice(0, 8)}`;
 const BACKFILL_TITLE = 'Esta vista no tiene contrato: decláralo o se archivará';
-const TASK_COLUMNS = [
-  'selectWarnings',
-  'statusChangedAt',
-  'taskBody',
-  'taskId',
-];
+const OWNER_NOTE = 'Nota del responsable';
+const DAY_IN_MS = 24 * 60 * 60 * 1000;
+const OPEN_STATUS = expect.not.stringMatching(/^DONE$/);
 
-type TaskRecord = { id: string; title: string; status: string };
+type ContractOutput = { status: string; lastReviewedAt: string | null };
+
+type TaskRecord = {
+  id: string;
+  title: string;
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+  bodyV2: { markdown: string | null } | null;
+};
 
 const buildArgs = (workspaceId: string, dryRun = false) => ({
   workspaceId,
@@ -43,7 +55,7 @@ const findTasks = async (viewName: string): Promise<TaskRecord[]> => {
     findManyOperationFactory({
       objectMetadataSingularName: 'task',
       objectMetadataPluralName: 'tasks',
-      gqlFields: 'id title status',
+      gqlFields: 'id title status createdAt updatedAt bodyV2 { markdown }',
       filter: { title: { like: `%«${viewName}»%` } },
     }),
   );
@@ -68,63 +80,80 @@ const updateTask = async (recordId: string, data: object) => {
   expect(response.body.errors).toBeUndefined();
 };
 
-const readContracts = () =>
-  global.testDataSource.query(
-    `SELECT * FROM core."viewContract" WHERE "workspaceId" = $1 ORDER BY "viewId"`,
-    [SEED_APPLE_WORKSPACE_ID],
+const run = async <TResult = { id: string }>(
+  toolName: string,
+  toolArguments: Record<string, unknown>,
+): Promise<TResult> => {
+  const output = await executeToolThroughMcp<TResult>({
+    toolName,
+    toolArguments,
+  });
+
+  expect(output.error).toBeUndefined();
+
+  // The metadata tools answer with the bare entity
+  return output.result ?? (output as TResult);
+};
+
+const readContract = async (viewId: string): Promise<ContractOutput> => {
+  const { contract } = await run<{ contract: ContractOutput | null }>(
+    'get_view_contract',
+    { viewId },
   );
 
-const readContract = async (viewId: string) =>
-  (await readContracts()).find(
-    (contract: { viewId: string }) => contract.viewId === viewId,
-  );
+  jestExpectToBeDefined(contract);
 
-const readTaskColumns = async () =>
+  return contract;
+};
+
+// Reading a contract selects every column, so it fails when one is missing
+const canReadContracts = async () =>
   (
-    await global.testDataSource.query(
-      `SELECT "column_name" AS "name" FROM information_schema.columns
-       WHERE "table_schema" = 'core' AND "table_name" = 'viewContract'
-         AND "column_name" = ANY($1)
-       ORDER BY 1`,
-      [TASK_COLUMNS],
-    )
-  ).map(({ name }: { name: string }) => name);
+    await executeToolThroughMcp({
+      toolName: 'list_view_contracts',
+      toolArguments: {},
+    })
+  ).success;
 
 describe('2-51 adoption of the view contract tasks (integration)', () => {
+  let contractInstanceCommand: AddViewContractFastInstanceCommand;
   let instanceCommand: AddViewContractTaskFastInstanceCommand;
+  let tableCommand: AddViewContractTableCommand;
   let adoptCommand: AdoptViewContractTasksCommand;
   let backfillCommand: BackfillViewContractsCommand;
   let job: ViewContractFreshnessCronJob;
   let objectMetadataId: string;
+  let createdAgentId: string | undefined;
   const createdViewIds: string[] = [];
 
-  const runInstanceCommand = async (direction: 'up' | 'down') => {
+  const runInstanceCommand = async (
+    direction: 'up' | 'down',
+    command: FastInstanceCommand = instanceCommand,
+  ) => {
     const queryRunner =
       getAppProviderByClassName<DataSource>('DataSource').createQueryRunner();
 
     try {
-      await instanceCommand[direction](queryRunner);
+      await command[direction](queryRunner);
     } finally {
       await queryRunner.release();
     }
   };
 
-  const setContract = async (viewId: string, eventNames: string[]) => {
-    const { error } = await executeToolThroughMcp({
-      toolName: 'set_view_contract',
-      toolArguments: {
-        viewId,
-        contract: buildViewContract({
-          events: eventNames.map((eventName) => ({
-            eventName,
-            fieldNames: [],
-          })),
-        }),
-      },
-    });
-
-    expect(error).toBeUndefined();
+  // The down() of the first step also clears the marker of the backfill
+  const resetContracts = async () => {
+    await runInstanceCommand('down', contractInstanceCommand);
+    await tableCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID));
+    await adoptCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID));
   };
+
+  const setContract = (viewId: string, eventNames: string[]) =>
+    run('set_view_contract', {
+      viewId,
+      contract: buildViewContract({
+        events: eventNames.map((eventName) => ({ eventName, fieldNames: [] })),
+      }),
+    });
 
   const createView = async (name: string) => {
     const viewName = `${PREFIX} ${name}`;
@@ -141,16 +170,21 @@ describe('2-51 adoption of the view contract tasks (integration)', () => {
   };
 
   // The task a save left before this step: linked to its view by its body only
-  const createViewSavedBefore = async (name: string) => {
+  const createViewSavedBefore = async (
+    name: string,
+    eventNames = ['proposal sent'],
+  ) => {
     const view = await createView(name);
 
-    await setContract(view.id, ['proposal sent']);
+    await setContract(view.id, eventNames);
 
     const [task] = await findTasks(view.viewName);
 
     await updateTask(task.id, {
       bodyV2: {
-        markdown: `Vista ${view.id}, sin disparador activo para «proposal sent».`,
+        markdown: `Vista ${view.id}, sin disparador activo para ${eventNames
+          .map((eventName) => `«${eventName}»`)
+          .join(', ')}.\n\n${OWNER_NOTE}`,
       },
     });
 
@@ -158,36 +192,41 @@ describe('2-51 adoption of the view contract tasks (integration)', () => {
   };
 
   beforeAll(async () => {
+    contractInstanceCommand = getAppProviderByClassName(
+      'AddViewContractFastInstanceCommand',
+    );
     instanceCommand = getAppProviderByClassName(
       'AddViewContractTaskFastInstanceCommand',
     );
+    tableCommand = getAppProviderByClassName('AddViewContractTableCommand');
     adoptCommand = getAppProviderByClassName('AdoptViewContractTasksCommand');
     backfillCommand = getAppProviderByClassName('BackfillViewContractsCommand');
     job = getAppProviderByClassName('ViewContractFreshnessCronJob');
-    [{ id: objectMetadataId }] = await global.testDataSource.query(
-      `SELECT "id" FROM core."objectMetadata"
-       WHERE "nameSingular" = 'opportunity' AND "workspaceId" = $1`,
-      [SEED_APPLE_WORKSPACE_ID],
+
+    const { objects } = await findManyObjectMetadata({
+      expectToFail: false,
+      input: { filter: {}, paging: { first: 1000 } },
+      gqlFields: 'id nameSingular',
+    });
+    const opportunity = objects.find(
+      ({ nameSingular }) => nameSingular === 'opportunity',
     );
+
+    jestExpectToBeDefined(opportunity);
+    objectMetadataId = opportunity.id;
   });
 
-  afterAll(async () => {
-    await runInstanceCommand('up');
-    await global.testDataSource.query(
-      `DELETE FROM core."viewContract" WHERE "workspaceId" = $1`,
-      [SEED_APPLE_WORKSPACE_ID],
-    );
-    await global.testDataSource.query(
-      `DELETE FROM core."keyValuePair" WHERE "key" = $1 AND "workspaceId" = $2`,
-      [BACKFILL_VIEW_CONTRACTS_MARKER_KEY, SEED_APPLE_WORKSPACE_ID],
-    );
+  beforeEach(resetContracts);
 
-    for (const id of createdViewIds) {
-      await executeToolThroughMcp({
-        toolName: 'delete_view',
-        toolArguments: { id },
-        token: APPLE_JANE_ADMIN_ACCESS_TOKEN,
-      });
+  afterAll(async () => {
+    await resetContracts();
+
+    if (isDefined(createdAgentId)) {
+      await run('delete_agent', { id: createdAgentId });
+    }
+
+    for (const viewId of createdViewIds) {
+      await destroyOneView({ viewId, expectToFail: false });
     }
 
     for (const text of [PREFIX, BACKFILL_TITLE]) {
@@ -203,68 +242,155 @@ describe('2-51 adoption of the view contract tasks (integration)', () => {
   });
 
   it('adds the columns, changes nothing the second time and is reversible', async () => {
+    const { id, viewName, taskId } = await createViewSavedBefore('reversible');
+
     await runInstanceCommand('down');
     await runInstanceCommand('down');
-    expect(await readTaskColumns()).toEqual([]);
+    expect(await canReadContracts()).toBe(false);
+    // No endpoint tells whether down() dropped every column or only one
+    expect(
+      await global.testDataSource.query(
+        `SELECT "column_name" FROM information_schema.columns
+         WHERE "table_schema" = 'core' AND "table_name" = 'viewContract'
+           AND "column_name" IN ('selectWarnings', 'statusChangedAt', 'taskBody', 'taskId')`,
+      ),
+    ).toEqual([]);
 
     await adoptCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID, true));
-    expect(await readTaskColumns()).toEqual([]);
+    expect(await canReadContracts()).toBe(false);
 
     await Promise.all(
       [SEED_APPLE_WORKSPACE_ID, SEED_YCOMBINATOR_WORKSPACE_ID].map(
         (workspaceId) => adoptCommand.runOnWorkspace(buildArgs(workspaceId)),
       ),
     );
-    expect(await readTaskColumns()).toEqual(TASK_COLUMNS);
+    expect(await canReadContracts()).toBe(true);
 
-    await runInstanceCommand('down');
     await runInstanceCommand('up');
-    await runInstanceCommand('up');
-    expect(await readTaskColumns()).toEqual(TASK_COLUMNS);
+    expect(await readContract(id)).toMatchObject({ status: 'INCOMPLETE' });
+    await setContract(id, []);
+    expect(await findTasks(viewName)).toMatchObject([
+      { id: taskId, status: 'DONE' },
+    ]);
   });
 
   it('links each INCOMPLETE contract to its open task once, and the task then follows the contract', async () => {
     const saved = await createViewSavedBefore('saved');
     const finished = await createViewSavedBefore('finished');
+    const outdated = await createViewSavedBefore('outdated', [
+      'opportunity.restored',
+      'proposal sent',
+    ]);
     const backfilled = await createView('backfilled');
 
     await updateTask(finished.taskId, { status: 'DONE' });
     await backfillCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID));
-    await runInstanceCommand('down');
 
-    await adoptCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID));
-
-    const contracts = await readContracts();
-    const [backfilledTask] = await findTasks(backfilled.viewName);
-    const savedContract = await readContract(saved.id);
-    const backfilledContract = await readContract(backfilled.id);
-
-    expect(savedContract.taskId).toBe(saved.taskId);
-    expect(savedContract.statusChangedAt).toEqual(savedContract.lastReviewedAt);
-    expect((await readContract(finished.id)).taskId).toBeNull();
-    expect(backfilledContract.taskId).toBe(backfilledTask.id);
-    expect(backfilledContract.statusChangedAt).toEqual(
-      backfilledContract.createdAt,
+    const [backfilledTask, ...otherTasks] = await findTasks(
+      backfilled.viewName,
     );
 
-    await adoptCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID));
-    expect(await readContracts()).toEqual(contracts);
+    expect(otherTasks).toEqual([]);
+    expect(backfilledTask.title).toBe(
+      `${BACKFILL_TITLE} («${backfilled.viewName}»)`,
+    );
+    await updateTask(backfilledTask.id, { bodyV2: { markdown: OWNER_NOTE } });
+    await runInstanceCommand('down');
 
-    // It declares no events, but it declares nothing else either
-    await job.handle();
-    expect((await readContract(backfilled.id)).status).toBe('INCOMPLETE');
-
-    for (const { id, viewName, taskId } of [
+    const views = [
       saved,
+      finished,
+      outdated,
       { ...backfilled, taskId: backfilledTask.id },
-    ]) {
-      expect(await findTasks(viewName)).toMatchObject([
-        { id: taskId, status: 'TODO' },
-      ]);
+    ];
+    const readState = async () => ({
+      contracts: await Promise.all(views.map(({ id }) => readContract(id))),
+      tasks: await Promise.all(
+        views.map(({ viewName }) => findTasks(viewName)),
+      ),
+    });
 
+    await adoptCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID));
+
+    const adopted = await readState();
+
+    expect(adopted.tasks.flat().map(({ id }) => id)).toEqual(
+      views.map(({ taskId }) => taskId),
+    );
+    await adoptCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID));
+    expect(await readState()).toEqual(adopted);
+
+    ({ id: createdAgentId } = await run('create_agent', {
+      label: `${PREFIX} agent`,
+      prompt: 'Keep the view up to date.',
+      triggers: [
+        {
+          type: 'DATABASE_EVENT',
+          instructions: 'Update the view.',
+          settings: { eventName: 'opportunity.restored' },
+        },
+      ],
+    }));
+    await job.handle();
+
+    const checked = await readState();
+    const outdatedIndex = views.indexOf(outdated);
+
+    // Only the task with something new to say is written, so the notes stay
+    expect(checked.tasks.filter((_, index) => index !== outdatedIndex)).toEqual(
+      adopted.tasks.filter((_, index) => index !== outdatedIndex),
+    );
+    expect(checked.tasks[outdatedIndex]).toMatchObject([
+      {
+        id: outdated.taskId,
+        title: `Completa el contrato de la vista «${outdated.viewName}»: sin disparador activo para proposal sent`,
+      },
+    ]);
+    // The backfilled one declares no events, but it declares nothing else either
+    expect(checked.contracts.map(({ status }) => status)).toEqual(
+      views.map(() => 'INCOMPLETE'),
+    );
+
+    // The archive clock starts at the last save, or when the backfill wrote it
+    for (const { view, incompleteSince } of [
+      { view: saved, incompleteSince: checked.contracts[0].lastReviewedAt },
+      {
+        view: { ...backfilled, taskId: backfilledTask.id },
+        incompleteSince: backfilledTask.createdAt,
+      },
+    ]) {
+      jestExpectToBeDefined(incompleteSince);
+
+      const daysLater = (days: number) =>
+        new Date(new Date(incompleteSince).getTime() + days * DAY_IN_MS);
+
+      await job.handle({ now: daysLater(12) });
+      expect(await findTasks(view.viewName)).toMatchObject([
+        {
+          id: view.taskId,
+          status: OPEN_STATUS,
+          bodyV2: {
+            markdown: expect.stringContaining(
+              `la vista se archivará el ${daysLater(15).toISOString().slice(0, 10)}`,
+            ),
+          },
+        },
+      ]);
+    }
+
+    for (const { id, viewName, taskId } of views) {
       await setContract(id, []);
       expect(await findTasks(viewName)).toMatchObject([
-        { id: taskId, status: 'DONE' },
+        {
+          id: taskId,
+          status: 'DONE',
+          bodyV2: {
+            markdown:
+              id === finished.id
+                ? expect.not.stringContaining('Tarea cerrada automáticamente')
+                : expect.stringContaining('Tarea cerrada automáticamente'),
+          },
+        },
       ]);
     }
   });

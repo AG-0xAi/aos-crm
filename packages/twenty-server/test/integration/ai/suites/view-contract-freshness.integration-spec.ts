@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { buildViewContract } from 'test/integration/ai/utils/build-view-contract.util';
 import { executeToolThroughMcp } from 'test/integration/ai/utils/execute-tool-through-mcp.util';
+import { createOneOperationFactory } from 'test/integration/graphql/utils/create-one-operation-factory.util';
 import { destroyManyOperationFactory } from 'test/integration/graphql/utils/destroy-many-operation-factory.util';
 import { findManyOperationFactory } from 'test/integration/graphql/utils/find-many-operation-factory.util';
 import { makeGraphqlApiRequest } from 'test/integration/graphql/utils/make-graphql-api-request.util';
@@ -11,6 +12,8 @@ import { cleanupApplicationAndAppRegistration } from 'test/integration/metadata/
 import { setupApplicationForSync } from 'test/integration/metadata/suites/application/utils/setup-application-for-sync.util';
 import { syncApplication } from 'test/integration/metadata/suites/application/utils/sync-application.util';
 import { updateOneFieldMetadata } from 'test/integration/metadata/suites/field-metadata/utils/update-one-field-metadata.util';
+import { findManyObjectMetadataQueryFactory } from 'test/integration/metadata/suites/object-metadata/utils/find-many-object-metadata-query-factory.util';
+import { makeMetadataApiRequest } from 'test/integration/metadata/suites/utils/make-metadata-api-request.util';
 import { makeRestApiRequest } from 'test/integration/rest/utils/make-rest-api-request.util';
 import { createConfigVariable } from 'test/integration/twenty-config/utils/create-config-variable.util';
 import { deleteConfigVariable } from 'test/integration/twenty-config/utils/delete-config-variable.util';
@@ -22,16 +25,12 @@ import { STANDARD_OBJECTS } from 'twenty-shared/metadata';
 import { FieldMetadataType } from 'twenty-shared/types';
 
 import { type ViewContractFreshnessCronJob } from 'src/engine/metadata-modules/view/crons/view-contract-freshness.cron.job';
-import {
-  SEED_APPLE_WORKSPACE_ID,
-  SEED_YCOMBINATOR_WORKSPACE_ID,
-} from 'src/engine/workspace-manager/dev-seeder/core/constants/seeder-workspaces.constant';
 import { WORKSPACE_MEMBER_DATA_SEED_IDS } from 'src/engine/workspace-manager/dev-seeder/data/constants/workspace-member-data-seeds.constant';
-import { getWorkspaceSchemaName } from 'src/engine/workspace-datasource/utils/get-workspace-schema-name.util';
 
 const SUFFIX = randomUUID().slice(0, 8);
 const PREFIX = `Freshness ${SUFFIX}`;
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
+const OPEN_STATUS = expect.not.stringMatching(/^DONE$/);
 const UNCOVERED_EVENT = { eventName: 'proposal sent', fieldNames: ['stage'] };
 const OPTIONS = ['ONE', 'TWO', 'THREE'].map((value, position) => ({
   id: randomUUID(),
@@ -41,12 +40,10 @@ const OPTIONS = ['ONE', 'TWO', 'THREE'].map((value, position) => ({
   color: 'green' as const,
 }));
 
-type ContractRow = {
+type ContractOutput = {
   status: string;
-  statusChangedAt: Date;
-  lastDataChangeAt: Date | null;
-  taskId: string | null;
-  updatedAt: Date;
+  lastDataChangeAt: string | null;
+  lastReviewedAt: string;
 };
 
 type TaskRecord = {
@@ -55,12 +52,14 @@ type TaskRecord = {
   status: string;
   assigneeId: string | null;
   bodyV2: { markdown: string } | null;
+  updatedAt: string;
 };
 
 const run = async <TResult = { id: string }>(
   toolName: string,
   toolArguments: Record<string, unknown>,
-  token?: string,
+  // Archiving leaves a view visible to its owner only, so the owner calls
+  token = APPLE_JANE_ADMIN_ACCESS_TOKEN,
 ): Promise<TResult> => {
   const output = await executeToolThroughMcp<TResult>({
     toolName,
@@ -74,23 +73,29 @@ const run = async <TResult = { id: string }>(
   return output.result ?? (output as TResult);
 };
 
-const readContract = async (viewId: string): Promise<ContractRow> => {
-  const [contract] = await global.testDataSource.query(
-    `SELECT * FROM core."viewContract" WHERE "viewId" = $1`,
-    [viewId],
+const readContract = async (
+  viewId: string,
+  token?: string,
+): Promise<ContractOutput> => {
+  const { contract } = await run<{ contract: ContractOutput | null }>(
+    'get_view_contract',
+    { viewId },
+    token,
   );
+
+  jestExpectToBeDefined(contract);
 
   return contract;
 };
 
-const readView = async (viewId: string) => {
-  const [view] = await global.testDataSource.query(
-    `SELECT "visibility", "deletedAt" FROM core."view" WHERE "id" = $1`,
-    [viewId],
-  );
+const readVisibility = async (viewId: string, token?: string) =>
+  (await run<{ visibility: string }>('get_view', { id: viewId }, token))
+    .visibility;
 
-  return view;
-};
+const listTeamViewIds = async (token?: string) =>
+  (
+    await run<{ views: { viewId: string }[] }>('list_view_contracts', {}, token)
+  ).views.map(({ viewId }) => viewId);
 
 const findTasks = async (
   viewName: string,
@@ -100,7 +105,7 @@ const findTasks = async (
     findManyOperationFactory({
       objectMetadataSingularName: 'task',
       objectMetadataPluralName: 'tasks',
-      gqlFields: 'id title status assigneeId bodyV2 { markdown }',
+      gqlFields: 'id title status assigneeId updatedAt bodyV2 { markdown }',
       filter: { title: { like: `%«${viewName}»%` } },
     }),
     token,
@@ -117,22 +122,46 @@ const updateRecord = async (
   objectMetadataSingularName: string,
   recordId: string,
   data: object,
-) => {
+): Promise<{ updatedAt: string }> => {
   const response = await makeGraphqlApiRequest(
     updateOneOperationFactory({
       objectMetadataSingularName,
-      gqlFields: 'id',
+      gqlFields: 'id updatedAt',
       recordId,
       data,
     }),
   );
 
   expect(response.body.errors).toBeUndefined();
+
+  return Object.values<{ updatedAt: string }>(response.body.data)[0];
+};
+
+const findOpportunityObjectId = async (token?: string): Promise<string> => {
+  const response = await makeMetadataApiRequest(
+    findManyObjectMetadataQueryFactory({
+      input: { filter: {}, paging: { first: 1000 } },
+      gqlFields: 'id nameSingular',
+    }),
+    token,
+  );
+
+  expect(response.body.errors).toBeUndefined();
+
+  const opportunity = response.body.data.objects.edges.find(
+    ({ node }: { node: { nameSingular: string } }) =>
+      node.nameSingular === 'opportunity',
+  );
+
+  jestExpectToBeDefined(opportunity);
+
+  return opportunity.node.id;
 };
 
 describe('View contract freshness (integration)', () => {
   let job: ViewContractFreshnessCronJob;
   let ycombinatorToken: string;
+  const opportunityId = randomUUID();
   const createdViews: { id: string; token?: string }[] = [];
   const createdAgentIds: string[] = [];
   const createdWorkflowIds: string[] = [];
@@ -156,6 +185,10 @@ describe('View contract freshness (integration)', () => {
           ...(viewArguments.objectNameSingular === 'task' && {
             fieldSources: [{ fieldName: 'title', source: 'MANUAL' }],
           }),
+          ownerWorkspaceMemberId:
+            token === undefined
+              ? WORKSPACE_MEMBER_DATA_SEED_IDS.JANE
+              : WORKSPACE_MEMBER_DATA_SEED_IDS.TIM,
           ...contract,
         }),
         ...viewArguments,
@@ -191,21 +224,27 @@ describe('View contract freshness (integration)', () => {
 
     jestExpectToBeDefined(lastDataChangeAt);
 
-    return lastDataChangeAt.getTime();
+    return new Date(lastDataChangeAt).getTime();
   };
 
   beforeAll(async () => {
     job = getAppProviderByClassName('ViewContractFreshnessCronJob');
     ycombinatorToken = await generateYCombinatorAdminAccessToken();
+
+    const { body } = await makeGraphqlApiRequest(
+      createOneOperationFactory({
+        objectMetadataSingularName: 'opportunity',
+        gqlFields: 'id',
+        data: { id: opportunityId, name: PREFIX },
+      }),
+    );
+
+    expect(body.errors).toBeUndefined();
   });
 
   afterAll(async () => {
     for (const { id, token } of createdViews) {
-      await executeToolThroughMcp({
-        toolName: 'delete_view',
-        toolArguments: { id },
-        token,
-      });
+      await run('delete_view', { id }, token);
     }
 
     for (const id of createdAgentIds) {
@@ -213,10 +252,7 @@ describe('View contract freshness (integration)', () => {
     }
 
     for (const coreWorkflowId of createdWorkflowIds) {
-      await executeToolThroughMcp({
-        toolName: 'delete_workflow',
-        toolArguments: { coreWorkflowId },
-      });
+      await run('delete_workflow', { coreWorkflowId });
     }
 
     for (const { id, token } of createdFields) {
@@ -235,6 +271,15 @@ describe('View contract freshness (integration)', () => {
         token,
       );
     }
+
+    await makeGraphqlApiRequest(
+      destroyManyOperationFactory({
+        objectMetadataSingularName: 'opportunity',
+        objectMetadataPluralName: 'opportunities',
+        gqlFields: 'id',
+        filter: { id: { eq: opportunityId } },
+      }),
+    );
   });
 
   describe('R1.1: data that stops changing', () => {
@@ -246,16 +291,7 @@ describe('View contract freshness (integration)', () => {
       expect((await readContract(id)).status).toBe('VALID');
       expect(await findTasks(viewName)).toEqual([]);
 
-      const foreignLastDataChange = (await readContract(foreign.id))
-        .lastDataChangeAt;
-
-      jestExpectToBeDefined(foreignLastDataChange);
-
-      const now = new Date(
-        Math.max(lastDataChange, foreignLastDataChange.getTime()) +
-          8 * DAY_IN_MS +
-          60_000,
-      );
+      const now = new Date(lastDataChange + 8 * DAY_IN_MS + 60_000);
 
       await job.handle({ now });
 
@@ -263,13 +299,16 @@ describe('View contract freshness (integration)', () => {
       const staleTasks = await findTasks(viewName);
 
       expect(staleContract.status).toBe('STALE');
-      expect((await readContract(foreign.id)).status).toBe('STALE');
+      expect((await readContract(foreign.id, ycombinatorToken)).status).toBe(
+        'STALE',
+      );
       expect(staleTasks).toEqual([
         {
-          id: staleContract.taskId,
+          id: expect.any(String),
           title: `Revisa la vista «${viewName}»: 8 días sin cambios en sus datos`,
-          status: 'TODO',
-          assigneeId: WORKSPACE_MEMBER_DATA_SEED_IDS.TIM,
+          status: OPEN_STATUS,
+          assigneeId: WORKSPACE_MEMBER_DATA_SEED_IDS.JANE,
+          updatedAt: expect.any(String),
           bodyV2: { markdown: expect.stringContaining(id) },
         },
       ]);
@@ -280,30 +319,22 @@ describe('View contract freshness (integration)', () => {
       expect(await readContract(id)).toEqual(staleContract);
       expect(await findTasks(viewName)).toEqual(staleTasks);
 
-      const schema = getWorkspaceSchemaName(SEED_APPLE_WORKSPACE_ID);
-      const [opportunity] = await global.testDataSource.query(
-        `SELECT "id" FROM "${schema}"."opportunity" WHERE "deletedAt" IS NULL LIMIT 1`,
-      );
-      const setUpdatedAt = (date: Date) =>
-        global.testDataSource.query(
-          `UPDATE "${schema}"."opportunity" SET "updatedAt" = $2 WHERE "id" = $1`,
-          [opportunity.id, date],
-        );
+      const { updatedAt } = await updateRecord('opportunity', opportunityId, {
+        name: `${PREFIX} changed`,
+      });
 
-      // The change happens at the time of the moved clock
-      await setUpdatedAt(now);
-
-      try {
-        await job.handle({ now });
-      } finally {
-        await setUpdatedAt(new Date());
-      }
+      // More than 7 days after the previous change, but not after this one
+      await job.handle({
+        now: new Date(new Date(updatedAt).getTime() + 7 * DAY_IN_MS),
+      });
 
       expect(await readContract(id)).toMatchObject({
         status: 'VALID',
-        lastDataChangeAt: now,
+        lastDataChangeAt: updatedAt,
       });
-      expect((await readContract(foreign.id)).status).toBe('STALE');
+      expect((await readContract(foreign.id, ycombinatorToken)).status).toBe(
+        'STALE',
+      );
 
       const [closedTask, ...otherTasks] = await findTasks(viewName);
 
@@ -333,7 +364,9 @@ describe('View contract freshness (integration)', () => {
       await job.handle({ now });
 
       expect((await readContract(id)).status).toBe('STALE');
-      expect(await findTasks(viewName)).toMatchObject([{ status: 'TODO' }]);
+      expect(await findTasks(viewName)).toMatchObject([
+        { status: OPEN_STATUS },
+      ]);
     });
   });
 
@@ -388,29 +421,29 @@ describe('View contract freshness (integration)', () => {
     await job.handle();
     expect((await readContract(id)).status).toBe('INCOMPLETE');
 
-    const activation = await executeToolThroughMcp({
-      toolName: 'activate_workflow_version',
-      toolArguments: { coreWorkflowVersionId },
-    });
+    const [{ id: taskId }] = await findTasks(viewName);
 
-    expect(activation.error).toBeUndefined();
+    await run('activate_workflow_version', { coreWorkflowVersionId });
 
     await job.handle();
     expect((await readContract(id)).status).toBe('VALID');
-    expect(await findTasks(viewName)).toMatchObject([{ status: 'DONE' }]);
+    expect(await findTasks(viewName)).toMatchObject([
+      { id: taskId, status: 'DONE' },
+    ]);
 
-    const deactivation = await executeToolThroughMcp({
-      toolName: 'deactivate_workflow_version',
-      toolArguments: { coreWorkflowVersionId },
-    });
-
-    expect(deactivation.error).toBeUndefined();
+    await run('deactivate_workflow_version', { coreWorkflowVersionId });
 
     await job.handle();
     expect((await readContract(id)).status).toBe('INCOMPLETE');
-    expect(
-      (await findTasks(viewName)).map(({ status }) => status).sort(),
-    ).toEqual(['DONE', 'TODO']);
+
+    const tasks = await findTasks(viewName);
+
+    expect(tasks).toHaveLength(2);
+    expect(tasks).toMatchObject(
+      tasks.map(({ id }) => ({
+        status: id === taskId ? 'DONE' : OPEN_STATUS,
+      })),
+    );
   });
 
   it('R2.1: the same task follows the uncovered events, even if its owner rewrote it, and closes when there are none', async () => {
@@ -440,6 +473,8 @@ describe('View contract freshness (integration)', () => {
       {
         ...task,
         title: `Completa el contrato de la vista «${viewName}»: sin disparador activo para opportunity.restored`,
+        assigneeId: WORKSPACE_MEMBER_DATA_SEED_IDS.TIM,
+        updatedAt: expect.any(String),
         bodyV2: { markdown: expect.not.stringContaining('proposal sent') },
       },
     ]);
@@ -471,19 +506,10 @@ describe('View contract freshness (integration)', () => {
 
   describe('R3.1: the options of a select change', () => {
     const createSelectField = async (name: string, token?: string) => {
-      const [{ id: objectMetadataId }] = await global.testDataSource.query(
-        `SELECT "id" FROM core."objectMetadata"
-         WHERE "nameSingular" = 'opportunity' AND "workspaceId" = $1`,
-        [
-          token === undefined
-            ? SEED_APPLE_WORKSPACE_ID
-            : SEED_YCOMBINATOR_WORKSPACE_ID,
-        ],
-      );
       const { id } = await run(
         'create_field_metadata',
         {
-          objectMetadataId,
+          objectMetadataId: await findOpportunityObjectId(token),
           type: FieldMetadataType.SELECT,
           name,
           label: name,
@@ -561,10 +587,11 @@ describe('View contract freshness (integration)', () => {
         for (const { id, viewName } of [kanban, filtered, declared]) {
           expect(await findTasks(viewName)).toEqual([
             {
-              id: (await readContract(id)).taskId,
+              id: expect.any(String),
               title: expect.any(String),
-              status: 'TODO',
-              assigneeId: WORKSPACE_MEMBER_DATA_SEED_IDS.TIM,
+              status: OPEN_STATUS,
+              assigneeId: WORKSPACE_MEMBER_DATA_SEED_IDS.JANE,
+              updatedAt: expect.any(String),
               bodyV2: {
                 markdown: expect.stringContaining(
                   `Han cambiado las opciones del campo ${fieldName}. Eliminadas: «one» (ONE).`,
@@ -577,13 +604,15 @@ describe('View contract freshness (integration)', () => {
 
         expect(await findTasks(unrelated.viewName)).toEqual([]);
         expect(await findTasks(foreign.viewName, ycombinatorToken)).toEqual([]);
-        expect((await readContract(foreign.id)).taskId).toBeNull();
+        expect((await readContract(foreign.id, ycombinatorToken)).status).toBe(
+          'VALID',
+        );
 
         // The warning is not lost when the contract is checked again
         await job.handle();
         expect(await findTasks(kanban.viewName)).toMatchObject([
           {
-            status: 'TODO',
+            status: OPEN_STATUS,
             bodyV2: { markdown: expect.stringContaining('«one» (ONE)') },
           },
         ]);
@@ -660,11 +689,27 @@ describe('View contract freshness (integration)', () => {
   });
 
   describe('R4.1: archiving', () => {
-    const daysAfterIncomplete = async (viewId: string, days: number) =>
+    // These contracts are saved once, so they became INCOMPLETE in that save
+    const daysAfterIncomplete = async (
+      viewId: string,
+      days: number,
+      token?: string,
+    ) =>
       new Date(
-        (await readContract(viewId)).statusChangedAt.getTime() +
+        new Date((await readContract(viewId, token)).lastReviewedAt).getTime() +
           days * DAY_IN_MS,
       );
+
+    const publish = (
+      id: string,
+      contract?: object,
+      token = APPLE_JANE_ADMIN_ACCESS_TOKEN,
+    ) =>
+      executeToolThroughMcp({
+        toolName: 'update_view',
+        toolArguments: { id, visibility: 'WORKSPACE', contract },
+        token,
+      });
 
     it('says the date three days before, archives in both workspaces, and restores with a contract', async () => {
       const contract = { events: [UNCOVERED_EVENT] };
@@ -687,6 +732,7 @@ describe('View contract freshness (integration)', () => {
       expect(await findTasks(viewName)).toEqual([
         {
           ...task,
+          updatedAt: expect.any(String),
           bodyV2: {
             markdown: expect.stringContaining(
               `la vista se archivará el ${archiveDate}`,
@@ -698,20 +744,25 @@ describe('View contract freshness (integration)', () => {
       await job.handle({ now: await daysAfterIncomplete(id, 14) });
       expect((await readContract(id)).status).toBe('INCOMPLETE');
 
-      await job.handle({ now: await daysAfterIncomplete(foreign.id, 15) });
+      expect(await listTeamViewIds()).toContain(id);
+
+      await job.handle({
+        now: await daysAfterIncomplete(foreign.id, 15, ycombinatorToken),
+      });
 
       for (const view of [
         { id, token: undefined },
         { id: foreign.id, token: ycombinatorToken },
       ]) {
-        expect((await readContract(view.id)).status).toBe('ARCHIVED');
-        expect(await readView(view.id)).toEqual({
-          visibility: 'UNLISTED',
-          deletedAt: null,
-        });
+        expect((await readContract(view.id, view.token)).status).toBe(
+          'ARCHIVED',
+        );
+        expect(await readVisibility(view.id, view.token)).toBe('UNLISTED');
+        expect(await listTeamViewIds(view.token)).not.toContain(view.id);
         expect(await findTasks(viewName, view.token)).toMatchObject([
           {
-            status: 'TODO',
+            id: view.id === id ? task.id : expect.any(String),
+            status: OPEN_STATUS,
             title: expect.stringContaining('se ha archivado'),
             bodyV2: {
               markdown: expect.stringContaining('vuelve a publicarla'),
@@ -720,42 +771,42 @@ describe('View contract freshness (integration)', () => {
         ]);
       }
 
-      // Tim owns both contracts, so Tim can publish the view again
-      const publish = (contract?: object) =>
-        executeToolThroughMcp({
-          toolName: 'update_view',
-          toolArguments: {
-            id: foreign.id,
-            visibility: 'WORKSPACE',
-            contract,
-          },
-          token: ycombinatorToken,
-        });
-
-      expect((await publish()).error).toContain('VIEW_CONTRACT_REQUIRED');
-      expect((await publish(buildViewContract())).error).toBeUndefined();
-      expect((await readContract(foreign.id)).status).toBe('VALID');
-      expect((await readView(foreign.id)).visibility).toBe('WORKSPACE');
+      expect(
+        (await publish(foreign.id, undefined, ycombinatorToken)).error,
+      ).toContain('VIEW_CONTRACT_REQUIRED');
+      expect(
+        (await publish(foreign.id, buildViewContract(), ycombinatorToken))
+          .error,
+      ).toBeUndefined();
+      expect((await readContract(foreign.id, ycombinatorToken)).status).toBe(
+        'VALID',
+      );
+      expect(await listTeamViewIds(ycombinatorToken)).toContain(foreign.id);
       expect(await findTasks(viewName, ycombinatorToken)).toMatchObject([
         { status: 'DONE' },
       ]);
     });
 
-    it('archives nothing for being INCOMPLETE when the variable is 0, but still archives what expired', async () => {
+    it('archives nothing for being INCOMPLETE when the variable is 0, but still archives what expired, which needs another date to come back', async () => {
       const incomplete = await createView('kept', {
         events: [UNCOVERED_EVENT],
       });
-      const expired = await createView('expired', { expiresOn: '2027-06-30' });
+      const daysFromToday = (days: number) =>
+        new Date(Date.now() + days * DAY_IN_MS).toISOString().slice(0, 10);
+      const expiresOn = daysFromToday(180);
+      const expired = await createView('expired', { expiresOn });
 
       await createConfigVariable({
         input: { key: 'VIEW_CONTRACT_ARCHIVE_AFTER_DAYS', value: 0 },
       });
 
       try {
-        await job.handle({ now: new Date('2027-06-30T23:00:00.000Z') });
+        await job.handle({ now: new Date(`${expiresOn}T23:00:00.000Z`) });
         expect((await readContract(expired.id)).status).not.toBe('ARCHIVED');
 
-        await job.handle({ now: new Date('2027-07-01T04:00:00.000Z') });
+        await job.handle({
+          now: new Date(`${daysFromToday(181)}T04:00:00.000Z`),
+        });
       } finally {
         await deleteConfigVariable({
           input: { key: 'VIEW_CONTRACT_ARCHIVE_AFTER_DAYS' },
@@ -763,16 +814,33 @@ describe('View contract freshness (integration)', () => {
       }
 
       expect((await readContract(incomplete.id)).status).toBe('INCOMPLETE');
-      expect((await readView(incomplete.id)).visibility).toBe('WORKSPACE');
+      expect(await listTeamViewIds()).toContain(incomplete.id);
       expect((await readContract(expired.id)).status).toBe('ARCHIVED');
-      expect((await readView(expired.id)).visibility).toBe('UNLISTED');
+      expect(await readVisibility(expired.id)).toBe('UNLISTED');
       expect(await findTasks(expired.viewName)).toMatchObject([
         {
           bodyV2: {
-            markdown: expect.stringContaining('caducó el 2027-06-30'),
+            markdown: expect.stringMatching(
+              new RegExp(`caducó el ${expiresOn}[^]*expiresOn`),
+            ),
           },
         },
       ]);
+
+      const refused = await publish(
+        expired.id,
+        buildViewContract({ expiresOn: daysFromToday(-1) }),
+      );
+
+      expect(refused.error).toContain('has already passed');
+      expect((await readContract(expired.id)).status).toBe('ARCHIVED');
+      expect(await readVisibility(expired.id)).toBe('UNLISTED');
+
+      expect(
+        (await publish(expired.id, buildViewContract())).error,
+      ).toBeUndefined();
+      expect((await readContract(expired.id)).status).toBe('VALID');
+      expect(await listTeamViewIds()).toContain(expired.id);
     });
   });
 });
