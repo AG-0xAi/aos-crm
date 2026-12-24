@@ -197,16 +197,16 @@ describe('editing a team view without a contract', () => {
     const onSaved = jest.fn();
     const { result } = renderHook(
       () => {
-        const dialog = useAtomStateValue(viewContractDialogState);
+        const viewContractDialog = useAtomStateValue(viewContractDialogState);
 
         return {
           ...usePerformViewApiUpdate(),
           ...useSaveViewContract({
-            viewId: dialog?.viewId ?? '',
-            shouldPublish: dialog?.shouldPublish ?? false,
+            viewId: viewContractDialog?.viewId ?? '',
+            shouldPublish: viewContractDialog?.shouldPublish ?? false,
             onSaved,
           }),
-          dialog,
+          dialog: viewContractDialog,
         };
       },
       {
