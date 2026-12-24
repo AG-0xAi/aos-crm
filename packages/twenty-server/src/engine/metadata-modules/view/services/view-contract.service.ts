@@ -450,7 +450,7 @@ export class ViewContractService {
     return completeContract;
   }
 
-  private async findMissingTriggers({
+  async findMissingTriggers({
     events,
     workspaceId,
   }: {

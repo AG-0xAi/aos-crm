@@ -13,9 +13,13 @@ import { ViewWidgetUpsertService } from 'src/engine/metadata-modules/view/servic
 import { ViewController } from 'src/engine/metadata-modules/view/controllers/view.controller';
 import { ViewContractModule } from 'src/engine/metadata-modules/view/view-contract.module';
 import { ViewEntity } from 'src/engine/metadata-modules/view/entities/view.entity';
+import { ViewContractResolver } from 'src/engine/metadata-modules/view/resolvers/view-contract.resolver';
 import { ViewResolver } from 'src/engine/metadata-modules/view/resolvers/view.resolver';
+import { ViewContractResponsibleOptionService } from 'src/engine/metadata-modules/view/services/view-contract-responsible-option.service';
 import { ViewQueryParamsService } from 'src/engine/metadata-modules/view/services/view-query-params.service';
+import { ViewToolAccessService } from 'src/engine/metadata-modules/view/tools/services/view-tool-access.service';
 import { provideWorkspaceScopedRepository } from 'src/engine/twenty-orm/workspace-scoped-repository/provide-workspace-scoped-repository';
+import { WorkspaceCacheModule } from 'src/engine/workspace-cache/workspace-cache.module';
 import { WorkspaceMigrationModule } from 'src/engine/workspace-manager/workspace-migration/workspace-migration.module';
 
 @Module({
@@ -28,13 +32,17 @@ import { WorkspaceMigrationModule } from 'src/engine/workspace-manager/workspace
     ViewFieldModule,
     ApplicationModule,
     PermissionsModule,
+    WorkspaceCacheModule,
     WorkspaceMigrationModule,
     WorkspaceManyOrAllFlatEntityMapsCacheModule,
   ],
   controllers: [ViewController],
   providers: [
     CompleteViewUpsertService,
+    ViewContractResolver,
+    ViewContractResponsibleOptionService,
     ViewResolver,
+    ViewToolAccessService,
     ViewQueryParamsService,
     ViewWidgetUpsertService,
     provideWorkspaceScopedRepository(ViewEntity),

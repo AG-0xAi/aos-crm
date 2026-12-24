@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 
 import { ViewType, type ViewVisibility } from 'twenty-shared/types';
-import { isDefined } from 'twenty-shared/utils';
+import { isDefined, isWidgetViewType } from 'twenty-shared/utils';
 
 import { ApplicationService } from 'src/engine/core-modules/application/application.service';
 import { TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
@@ -59,9 +59,11 @@ export class ViewService {
     workspaceId,
     createdByUserWorkspaceId,
     contract,
+    // Saving a dashboard creates the view behind each table widget, and nobody
+    // shares that view on its own
     isContractRequired = this.twentyConfigService.get(
       'VIEW_CONTRACT_ENFORCED_IN_UI',
-    ),
+    ) && !isWidgetViewType(createViewInput.type ?? ViewType.TABLE),
   }: {
     createViewInput: CreateViewInput;
     workspaceId: string;

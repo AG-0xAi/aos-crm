@@ -2,6 +2,8 @@ import nodeFetch from 'node-fetch';
 import { type JestConfigWithTsJest } from 'ts-jest';
 import 'tsconfig-paths/register';
 
+import './turn-off-view-contract-enforcement';
+
 import { rawDataSource } from 'src/database/typeorm/raw/raw.datasource';
 
 import { createApp } from './create-app';
