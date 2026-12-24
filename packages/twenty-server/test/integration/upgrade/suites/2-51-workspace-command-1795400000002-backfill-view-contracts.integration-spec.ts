@@ -42,6 +42,7 @@ import { type AddViewContractFastInstanceCommand } from 'src/database/commands/u
 import { type AddViewContractTableCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-workspace-command-1795400000001-add-view-contract-table.command';
 import { type BackfillViewContractsCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-workspace-command-1795400000002-backfill-view-contracts.command';
 import { BACKFILL_VIEW_CONTRACTS_MARKER_KEY } from 'src/database/commands/upgrade-version-command/2-51/constants/backfill-view-contracts-marker-key.constant';
+import { POSTGRESQL_ERROR_CODES } from 'src/engine/api/graphql/workspace-query-runner/constants/postgres-error-codes.constants';
 import {
   type UpgradeSequenceReaderService,
   type WorkspaceUpgradeStep,
@@ -764,7 +765,8 @@ describe('2-51 view contract steps (integration)', () => {
     try {
       await expect(
         backfillCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID)),
-      ).rejects.toThrow();
+        // The rejected insert itself, not a later query of the aborted transaction
+      ).rejects.toMatchObject({ code: POSTGRESQL_ERROR_CODES.CHECK_VIOLATION });
     } finally {
       await query(`ALTER TABLE ${taskTable} DROP CONSTRAINT "reject_one_task"`);
     }
