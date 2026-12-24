@@ -1,6 +1,15 @@
 #!/bin/sh
 set -e
 
+# database:init:prod is not guarded without strict mode: keep its own exit code.
+fail_if_strict() {
+    if [ "${MIGRATIONS_STRICT}" = "true" ]; then
+        echo "Error: $1 failed and MIGRATIONS_STRICT is on. Check logs for details."
+        exit 1
+    fi
+    exit "$2"
+}
+
 setup_and_migrate_db() {
     if [ "${DISABLE_DB_MIGRATIONS}" = "true" ]; then
         echo "Database setup and migrations are disabled, skipping..."
@@ -13,7 +22,7 @@ setup_and_migrate_db() {
     has_schema=$(psql -tAc "SELECT EXISTS (SELECT 1 FROM information_schema.schemata WHERE schema_name = 'core')" ${PG_DATABASE_URL})
     if [ "$has_schema" = "f" ]; then
         echo "Database appears to be empty, running migrations."
-        yarn database:init:prod
+        yarn database:init:prod || fail_if_strict "database:init:prod" $?
     fi
 
     if ! yarn command:prod cache:flush; then
@@ -21,6 +30,10 @@ setup_and_migrate_db() {
     fi
 
     if ! yarn command:prod upgrade; then
+        if [ "${MIGRATIONS_STRICT}" = "true" ]; then
+            echo "Error: upgrade failed and MIGRATIONS_STRICT is on. Check logs for details."
+            exit 1
+        fi
         echo "Warning: Upgrade completed with errors. Some workspaces may not be fully migrated. Check logs for details."
     fi
 

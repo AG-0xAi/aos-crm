@@ -684,11 +684,12 @@ procedimiento manual (`docs/aos/bootstrap/AWS_DEPLOYMENT_PLAN.md`, CRM-013 R4),
 con la migración por delante: construir la imagen, subirla por digest, aplicar
 solo la definición de la tarea `migrate`, migrar con la imagen nueva y, si la
 tarea termina con código 0, aplicar el resto de Terraform, que es lo que cambia
-`server` y `worker`. Si la tarea falla, siguen con la imagen anterior. Ojo: el
-`entrypoint.sh` solo avisa en el log cuando `upgrade` termina con errores y la
-tarea sale con 0, así que mira el log `migrate` de cada despliegue. Un cambio
-de IAM que solo salga en el plan completo para el job con la migración ya
-corrida: aplícalo antes por separado. **Cada
+`server` y `worker`. Una migración fallida para el despliegue: la tarea corre
+con `MIGRATIONS_STRICT=true`, así que un fallo de `database:init:prod` o de
+`upgrade` la hace salir con 1 y `server` y `worker` siguen con la imagen
+anterior (ver «Si la migración falla», abajo). Un cambio de IAM que solo salga
+en el plan completo para el job con la migración ya corrida: aplícalo antes por
+separado. **Cada
 despliegue LIVE sigue necesitando el OK del founder**: el workflow quita el PC,
 no el OK — por eso el entorno `beta` de GitHub puede exigir su aprobación
 (§ "Configuración única", abajo).
@@ -721,6 +722,20 @@ commit que el `image_digest`), el workflow se para antes del `apply` con un
 mensaje explícito en el job, en vez de fallar a medias con un `AccessDenied`
 de AWS. Ese cambio de IAM se aplica desde el PC del founder o la sesión de
 infraestructura, por separado — nunca desde este workflow.
+
+### Si la migración falla
+
+El job se para en «Run the migrate task and wait for it». El log está en
+CloudWatch, en el grupo de logs de la tarea `migrate`
+(`aws_cloudwatch_log_group.migrate` en `deploy/aws`), streams con prefijo
+`ecs/migrate/`. La línea `Error: ... failed` dice qué paso falló y, encima, el
+`upgrade` nombra cada espacio de trabajo con error. El fallo puede dejar la base
+migrada a medias aunque `server` y `worker` sigan con la imagen anterior.
+
+Para reintentar, corrige la causa y vuelve a lanzar **Deploy beta** con el mismo
+`ref`: `upgrade` retoma desde el último paso registrado. Si lo que falló fue
+`database:init:prod` sobre una base vacía, el reintento ya ve el esquema `core`
+y no repite la inicialización; recrea la base antes de reintentar.
 
 ### Volver atrás
 
