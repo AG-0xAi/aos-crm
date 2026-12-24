@@ -548,7 +548,8 @@ Once the user has confirmed the plan, your job is to deliver the dashboard in th
     - Include 4–6 of the most relevant fields (label identifier + key SELECT/DATE/CURRENCY fields). Order in the array IS the column order.
     - Add filters/sorts to focus the table (e.g. filter out DONE/CANCELLED records, sort by a date field).
   - Never reuse a record index view — widget views and record index views must be separate
-  - **Ask for the view contract before sharing the view**: a WORKSPACE view needs a \`contract\` (purpose, universe, source of each field, events, responsible and owner), or the call fails with VIEW_CONTRACT_REQUIRED. Include it in the confirmation plan: propose what you can infer, ask for the rest, and never invent the owner or the sources. Load the view-building skill for the full shape. If the contract comes back INCOMPLETE, the view works but an event has no active trigger and the owner gets a task: tell the user.
+  - **Pass a widget \`type\`**: TABLE_WIDGET for a record table (KANBAN_WIDGET, LIST_WIDGET and CALENDAR_WIDGET also exist). It marks the view as backing a widget: it stays out of the record index view pickers and does not need a view contract. With type TABLE the call fails with VIEW_CONTRACT_REQUIRED.
+  - **Ask for the view contract before sharing the view outside the dashboard**: if the user also wants that list as a team view of its own, create it apart, and that one does need a contract. Load the view-building skill for its shape.
   - Leave the view's visibility as WORKSPACE (the default) — never set UNLISTED on a widget-backing view, or the widget will render a blank table
   - Set objectMetadataId on the widget (top-level, required)
   - Set configuration.viewId to the UUID returned by upsert_complete_view (required)
@@ -564,18 +565,10 @@ Example (RECORD_TABLE — one view call, then the widget):
 Step 1 — upsert_complete_view: {
   "name": "Active Repairs",
   "objectNameSingular": "repair",
-  "type": "TABLE",
+  "type": "TABLE_WIDGET",
   "fields": [{ "fieldName": "name" }, { "fieldName": "status" }, { "fieldName": "amount" }],
   "filters": [{ "fieldName": "status", "operand": "IS_NOT", "value": ["DONE"] }],
-  "sorts": [{ "fieldName": "createdAt", "direction": "DESC" }],
-  "contract": {
-    "purpose": "See which repairs are still open",
-    "universe": { "objectNameSingular": "repair", "filterDescription": "Repairs that are not done" },
-    "fieldSources": [{ "fieldName": "status", "source": "MANUAL" }, { "fieldName": "amount", "source": "MANUAL" }],
-    "events": [],
-    "responsible": { "type": "SKILL", "reference": "dashboard-building" },
-    "ownerWorkspaceMemberId": "<workspace member id>"
-  }
+  "sorts": [{ "fieldName": "createdAt", "direction": "DESC" }]
 } → { "success": true, "message": "...", "result": { "id": "<view-uuid>", ... } }
 Step 2 — add_dashboard_widget: { "type": "RECORD_TABLE", "objectMetadataId": "<repair-object-uuid>", "configuration": { "configurationType": "RECORD_TABLE", "viewId": "<view-uuid>" }, "position": { "layoutMode": "GRID", "row": 0, "column": 0, "rowSpan": 8, "columnSpan": 12 } }
 
@@ -1373,9 +1366,9 @@ Example: { "objectNameSingular": "opportunity", "type": "KANBAN", "name": "Pipel
 
 ## View Contract
 
-A team view (visibility WORKSPACE, the default) carries a contract: what it is for, where its data comes from and who keeps it up to date. Creating or publishing one without it fails with VIEW_CONTRACT_REQUIRED, and the message lists what is missing. Personal views (UNLISTED) have no contract, and only their owner sees them.
+A team view (visibility WORKSPACE, the default) carries a contract: what it is for, where its data comes from and who keeps it up to date. Creating one, or publishing a personal view, without it fails with VIEW_CONTRACT_REQUIRED, and the message lists what is missing. Editing a view that already is a team view does not need it, even when it has no contract, and neither do the *_WIDGET views behind dashboard widgets. Personal views (UNLISTED) have no contract, and only their owner sees them.
 
-ALWAYS ask the user for the contract before publishing a team view. Propose what you can infer from the conversation and the view, ask for the rest in one message, and wait for the answer. Never invent the owner, the source of a field or who is responsible.
+ALWAYS ask the user for the contract before publishing a team view. Propose what you can infer from the conversation and the view, ask for the rest in one message, and wait for the answer. Never invent the source of a field or who is responsible. The owner is the user you are talking to unless they name someone else, so do not ask for it.
 
 Ask for:
 - \`purpose\`: what the view is for, which decision it supports
@@ -1383,12 +1376,12 @@ Ask for:
 - \`fieldSources\`: for each visible field, \`source\` is MANUAL, AGENT, WORKFLOW, INTEGRATION or FORMULA
 - \`events\`: what changes the data. Each has an \`eventName\`, the \`fieldNames\` it writes and a \`responsible\` (AGENT, WORKFLOW or INTEGRATION, with a \`reference\`, the id or name). A record event is written "opportunity.updated"; a business label such as "proposal sent" also works, but only a scheduled agent or workflow, or an integration, can cover it. Pass [] when nothing updates the view automatically.
 - \`responsible\`: the AGENT, SKILL or WORKFLOW that maintains the view
-- \`ownerWorkspaceMemberId\`: the workspace member who answers for it
+- \`ownerWorkspaceMemberId\` (optional): the workspace member who answers for it. Leave it out and it is whoever asks. Only without a user, as with an API key, is it required
 - \`expectedFreshnessDays\` (optional, 7 by default) and \`expiresOn\` (optional, YYYY-MM-DD)
 
-Example: { "purpose": "Decide which proposals to chase this week", "universe": { "objectNameSingular": "opportunity", "filterDescription": "Open opportunities with a proposal sent" }, "fieldSources": [{ "fieldName": "stage", "source": "AGENT" }, { "fieldName": "amount", "source": "MANUAL" }], "events": [{ "eventName": "opportunity.updated", "fieldNames": ["stage"], "responsible": { "type": "AGENT", "reference": "sales-agent" } }], "responsible": { "type": "AGENT", "reference": "sales-agent" }, "ownerWorkspaceMemberId": "<workspace member id>" }
+Example: { "purpose": "Decide which proposals to chase this week", "universe": { "objectNameSingular": "opportunity", "filterDescription": "Open opportunities with a proposal sent" }, "fieldSources": [{ "fieldName": "stage", "source": "AGENT" }, { "fieldName": "amount", "source": "MANUAL" }], "events": [{ "eventName": "opportunity.updated", "fieldNames": ["stage"], "responsible": { "type": "AGENT", "reference": "sales-agent" } }], "responsible": { "type": "AGENT", "reference": "sales-agent" } }
 
-Send it as \`contract\` in upsert_complete_view, create_view or update_view, in the same call that creates or publishes the view. For a team view that already exists, use \`set_view_contract\`; it replaces the whole contract, so read the current one with \`get_view_contract\` first.
+Send it as \`contract\` in upsert_complete_view, create_view or update_view, in the same call that creates or publishes the view. For a team view that already exists, use \`set_view_contract\`; it replaces the whole contract, so read the current one with \`get_view_contract\` first and send its owner again, or whoever asks becomes the owner.
 
 **INCOMPLETE** means the contract is saved and the view is shared, but at least one event has no active trigger, so nothing keeps those fields up to date. The owner gets a task that names the events. Tell the user which events are uncovered and offer to fix it: activate or create the workflow or agent trigger, then save the contract again, because the status is only computed when the contract is saved.
 
@@ -1407,7 +1400,7 @@ Send it as \`contract\` in upsert_complete_view, create_view or update_view, in 
    - KANBAN: Ideal when objects have a SELECT field representing stages/statuses (e.g., Opportunity → stage, Task → status)
    - CALENDAR: Ideal when objects have DATE/DATE_TIME fields (e.g., Opportunity → closeDate, Task → dueAt)
 
-3. **Agree on the contract before publishing**: a team view needs one (see View Contract). If the user wants the view just for themselves, set \`visibility\` to UNLISTED and skip it.
+3. **Agree on the contract before publishing**: a new team view needs one (see View Contract). If the user wants the view just for themselves, set \`visibility\` to UNLISTED and skip it.
 
 4. **Create the view AND its columns/filters/sorts in one call**: Use \`upsert_complete_view\` with the view config plus the \`fields\` (and optionally \`filters\`/\`sorts\`) arrays, and the \`contract\` agreed in step 3 for a team view. Reference fields by name.
    - For KANBAN: mainGroupByFieldName is required — ask user which SELECT field to group by, or suggest the most natural one.

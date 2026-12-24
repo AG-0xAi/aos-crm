@@ -167,6 +167,7 @@ export class ViewContractResolver {
     } else {
       await this.viewContractService.validateAndUpsert(view.id, contract, {
         workspaceId,
+        userWorkspaceId,
       });
     }
 

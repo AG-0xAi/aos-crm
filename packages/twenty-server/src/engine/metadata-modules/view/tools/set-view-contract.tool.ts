@@ -14,7 +14,7 @@ import { toCodedViewError } from 'src/engine/metadata-modules/view/tools/utils/t
 const setViewContractInputSchema = z.object({
   viewId: z.uuid().describe('View ID (see get_views)'),
   contract: viewContractInputSchema.describe(
-    'The full contract. It replaces the existing one.',
+    'The full contract. It replaces the existing one, so send its current owner too if it should not change.',
   ),
 });
 
@@ -53,7 +53,7 @@ export class SetViewContractTool extends BaseTool<
         await this.viewContractService.validateAndUpsert(
           view.id,
           input.contract,
-          { workspaceId },
+          { workspaceId, userWorkspaceId },
         );
 
       return {

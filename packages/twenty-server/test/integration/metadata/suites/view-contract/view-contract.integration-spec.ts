@@ -9,12 +9,11 @@ import { makeMetadataApiRequest } from 'test/integration/metadata/suites/utils/m
 import { createOneView } from 'test/integration/metadata/suites/view/utils/create-one-view.util';
 import { destroyOneView } from 'test/integration/metadata/suites/view/utils/destroy-one-view.util';
 import { updateOneView } from 'test/integration/metadata/suites/view/utils/update-one-view.util';
-import { createConfigVariable } from 'test/integration/twenty-config/utils/create-config-variable.util';
-import { deleteConfigVariable } from 'test/integration/twenty-config/utils/delete-config-variable.util';
 import { generateYCombinatorAdminAccessToken } from 'test/integration/utils/generate-ycombinator-admin-access-token.util';
+import { jestExpectToBeDefined } from 'test/utils/jest-expect-to-be-defined.util.test';
+import { APP_LOCALES, SOURCE_LOCALE } from 'twenty-shared/translations';
 import { ViewType, ViewVisibility } from 'twenty-shared/types';
 
-import { ConfigVariables } from 'src/engine/core-modules/twenty-config/config-variables';
 import { WORKSPACE_MEMBER_DATA_SEED_IDS } from 'src/engine/workspace-manager/dev-seeder/data/constants/workspace-member-data-seeds.constant';
 
 const PREFIX = `Contract form ${randomUUID().slice(0, 8)}`;
@@ -126,12 +125,13 @@ const setContract = async (
     shouldPublish?: boolean;
   },
   token?: string,
+  locale: keyof typeof APP_LOCALES = SOURCE_LOCALE,
 ) =>
   (
     await makeMetadataApiRequest(
       { query: SET_VIEW_CONTRACT_MUTATION, variables },
       token,
-    )
+    ).set('x-locale', locale)
   ).body;
 
 const findVisibility = async (viewId: string) => {
@@ -209,16 +209,7 @@ describe('View contract through GraphQL (integration)', () => {
     return viewId;
   };
 
-  // The suites run with the enforcement off; this one runs with whatever the
-  // code ships as default
   beforeAll(async () => {
-    await createConfigVariable({
-      input: {
-        key: 'VIEW_CONTRACT_ENFORCED_IN_UI',
-        value: new ConfigVariables().VIEW_CONTRACT_ENFORCED_IN_UI,
-      },
-    });
-
     ycombinatorToken = await generateYCombinatorAdminAccessToken();
 
     const response = await makeMetadataApiRequest({
@@ -254,9 +245,6 @@ describe('View contract through GraphQL (integration)', () => {
         filter: TASK_FILTER,
       }),
     );
-    await deleteConfigVariable({
-      input: { key: 'VIEW_CONTRACT_ENFORCED_IN_UI' },
-    });
   });
 
   it('R2.1: filters by status and object, and only inside the workspace', async () => {
@@ -477,6 +465,97 @@ describe('View contract through GraphQL (integration)', () => {
     });
     expect(await findVisibility(viewId)).toBe('UNLISTED');
   });
+
+  it('edits a team view that has no contract and leaves it without one', async () => {
+    const teamView = (await listContracts({ status: 'NONE' })).find(
+      ({ view }) => view.name === 'All Companies',
+    )?.view;
+
+    jestExpectToBeDefined(teamView);
+
+    for (const name of [`${PREFIX} renamed`, teamView.name]) {
+      const { data } = await updateOneView({
+        viewId: teamView.id,
+        input: { id: teamView.id, name },
+        gqlFields: 'name visibility',
+        expectToFail: false,
+      });
+
+      expect(data.updateView).toMatchObject({ name, visibility: 'WORKSPACE' });
+    }
+
+    const { body } = await makeMetadataApiRequest({
+      query: VIEW_CONTRACT_QUERY,
+      variables: { viewId: teamView.id },
+    });
+
+    expect(body.data.viewContract).toBeNull();
+  });
+
+  it('makes the member who shares a view the owner when the contract names none', async () => {
+    const viewId = await createPersonalView('owner by default');
+    const { data, errors } = await setContract({
+      viewId,
+      contract: buildViewContract({ ownerWorkspaceMemberId: undefined }),
+      shouldPublish: true,
+    });
+
+    expect(errors).toBeUndefined();
+    expect(data.setViewContract.contract).toEqual({
+      status: 'VALID',
+      ownerWorkspaceMemberId: WORKSPACE_MEMBER_DATA_SEED_IDS.JANE,
+    });
+
+    const apiKeyAnswer = await setContract(
+      {
+        viewId,
+        contract: buildViewContract({ ownerWorkspaceMemberId: undefined }),
+      },
+      API_KEY_ACCESS_TOKEN,
+    );
+
+    expect(apiKeyAnswer.errors[0]).toMatchObject({
+      message: expect.stringMatching(/Missing: ownerWorkspaceMemberId$/),
+      extensions: { subCode: 'VIEW_CONTRACT_REQUIRED' },
+    });
+  });
+
+  it.each([
+    {
+      contract: {},
+      expected:
+        'Una vista de equipo necesita un contrato que diga quién la mantiene al día.',
+    },
+    {
+      contract: buildViewContract({ expiresOn: 'soon' }),
+      expected: 'La fecha de caducidad no es válida.',
+    },
+    {
+      contract: buildViewContract({
+        fieldSources: [{ fieldName: 'nope', source: 'MANUAL' }],
+      }),
+      expected: 'El campo «nope» no existe en el objeto de la vista.',
+    },
+    {
+      contract: buildViewContract({
+        responsible: { type: 'AGENT', reference: randomUUID() },
+      }),
+      expected:
+        'El agente, la habilidad o el flujo de trabajo que mantiene la vista al día no existe. Elige otro.',
+    },
+  ])(
+    'tells a Spanish user what was refused: $expected',
+    async ({ contract, expected }) => {
+      const viewId = await createPersonalView('refused in Spanish');
+      const { errors } = await setContract(
+        { viewId, contract, shouldPublish: true },
+        APPLE_JANE_ADMIN_ACCESS_TOKEN,
+        'es-ES',
+      );
+
+      expect(errors[0].extensions.userFriendlyMessage).toBe(expected);
+    },
+  );
 
   it('still creates the view behind a dashboard table widget', async () => {
     const { data } = await createOneView({

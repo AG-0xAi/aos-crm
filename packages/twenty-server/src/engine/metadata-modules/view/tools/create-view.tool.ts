@@ -14,10 +14,9 @@ import { DefineTool } from 'src/engine/core-modules/tool-provider/decorators/def
 import { BaseTool } from 'src/engine/core-modules/tool-provider/interfaces/base-tool.interface';
 import { type ToolExecuteArgs } from 'src/engine/core-modules/tool-provider/types/tool-execute-args.type';
 import { type ToolOutput } from 'src/engine/core-modules/tool/types/tool-output.type';
-import { ViewFieldService } from 'src/engine/metadata-modules/view-field/services/view-field.service';
-import { ViewService } from 'src/engine/metadata-modules/view/services/view.service';
 import { viewContractInputSchema } from 'src/engine/metadata-modules/view/schemas/view-contract-input.schema';
 import { CREATABLE_VIEW_TYPES } from 'src/engine/metadata-modules/view/tools/constants/creatable-view-types.constant';
+import { CompleteViewUpsertService } from 'src/engine/metadata-modules/view/tools/services/complete-view-upsert.service';
 import { ViewToolIdentifierService } from 'src/engine/metadata-modules/view/tools/services/view-tool-identifier.service';
 import { toCodedViewError } from 'src/engine/metadata-modules/view/tools/utils/to-coded-view-error.util';
 import {
@@ -98,7 +97,7 @@ const createViewInputSchema = z.object({
   contract: viewContractInputSchema
     .optional()
     .describe(
-      'View contract: who keeps the view up to date and how. Required when visibility is WORKSPACE, not allowed when it is UNLISTED.',
+      'View contract: who keeps the view up to date and how. Required when visibility is WORKSPACE, except for the *_WIDGET types. Not allowed when it is UNLISTED.',
     ),
 });
 
@@ -107,14 +106,13 @@ const createViewInputSchema = z.object({
   category: ToolCategory.VIEW,
   requiredPermissionFlags: [PermissionFlagType.VIEWS],
   description:
-    'Create a new view for an object. Views define how records are displayed. For KANBAN views, mainGroupByFieldName is required and must be a SELECT field (e.g., "stage", "status"). For CALENDAR views, calendarFieldName and calendarLayout are required. WORKSPACE views need a contract, otherwise the call fails with VIEW_CONTRACT_REQUIRED and lists what is missing.',
+    'Create a new view for an object. Views define how records are displayed. For KANBAN views, mainGroupByFieldName is required and must be a SELECT field (e.g., "stage", "status"). For CALENDAR views, calendarFieldName and calendarLayout are required. WORKSPACE views need a contract, except the *_WIDGET types that back a dashboard widget: without it the call fails with VIEW_CONTRACT_REQUIRED and lists what is missing.',
 })
 export class CreateViewTool extends BaseTool<typeof createViewInputSchema> {
   readonly inputSchema = createViewInputSchema;
 
   constructor(
-    private readonly viewService: ViewService,
-    private readonly viewFieldService: ViewFieldService,
+    private readonly completeViewUpsertService: CompleteViewUpsertService,
     private readonly viewToolIdentifierService: ViewToolIdentifierService,
   ) {
     super();
@@ -224,42 +222,31 @@ export class CreateViewTool extends BaseTool<typeof createViewInputSchema> {
             }),
           ),
         )
-      : [];
+      : undefined;
 
-    const view = await this.viewService.createOne({
-      createViewInput: {
-        name: input.name,
-        objectMetadataId,
-        icon: input.icon,
-        type: input.type,
-        visibility: input.visibility,
-        mainGroupByFieldMetadataId,
-        kanbanAggregateOperation: input.kanbanAggregateOperation,
-        kanbanAggregateOperationFieldMetadataId,
-        calendarLayout: input.calendarLayout,
-        calendarFieldMetadataId,
-        calendarEndFieldMetadataId,
-      },
+    // One migration for the view and its columns, so a column that fails leaves
+    // no half-written view
+    const view = await this.completeViewUpsertService.upsertCompleteView({
       workspaceId,
-      createdByUserWorkspaceId: userWorkspaceId,
+      userWorkspaceId,
+      objectMetadataId,
+      name: input.name,
+      icon: input.icon,
+      type: input.type,
+      visibility: input.visibility,
+      mainGroupByFieldMetadataId,
+      kanbanAggregateOperation: input.kanbanAggregateOperation,
+      kanbanAggregateOperationFieldMetadataId,
+      calendarLayout: input.calendarLayout,
+      calendarFieldMetadataId,
+      calendarEndFieldMetadataId,
+      fields: fieldMetadataIds?.map((fieldMetadataId) => ({
+        fieldMetadataId,
+        isVisible: true,
+        size: 150,
+      })),
       contract: input.contract,
-      isContractRequired: true,
     });
-
-    if (isNonEmptyArray(fieldMetadataIds)) {
-      await this.viewFieldService.createMany({
-        createViewFieldInputs: fieldMetadataIds.map(
-          (fieldMetadataId, index) => ({
-            viewId: view.id,
-            fieldMetadataId,
-            isVisible: true,
-            size: 150,
-            position: index,
-          }),
-        ),
-        workspaceId,
-      });
-    }
 
     return {
       success: true,

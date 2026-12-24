@@ -1,4 +1,4 @@
-import { ViewVisibility } from 'twenty-shared/types';
+import { ViewType, ViewVisibility } from 'twenty-shared/types';
 import { TWENTY_STANDARD_APPLICATION_UNIVERSAL_IDENTIFIER } from 'twenty-shared/application';
 
 import { AutomatedTriggerType } from 'src/engine/core-modules/workflow/enums/automated-trigger-type.enum';
@@ -9,6 +9,7 @@ import { type ViewContractInput } from 'src/engine/metadata-modules/view/types/v
 
 const workspaceId = 'workspace-id';
 const OWNER_ID = 'member-id';
+const CALLER_ID = 'caller-member-id';
 
 const contract = {
   purpose: 'Follow open deals',
@@ -80,6 +81,10 @@ const setUp = ({
     flatViewMaps: toMaps([
       buildView('team-view'),
       buildView('unlisted-view', { visibility: ViewVisibility.UNLISTED }),
+      buildView('unlisted-widget-view', {
+        visibility: ViewVisibility.UNLISTED,
+        type: ViewType.TABLE_WIDGET,
+      }),
       buildView('standard-view', {
         applicationUniversalIdentifier:
           TWENTY_STANDARD_APPLICATION_UNIVERSAL_IDENTIFIER,
@@ -97,7 +102,10 @@ const setUp = ({
       } as never,
       { id: 'city-id', name: 'city', objectMetadataId: 'company-id' } as never,
     ]),
-    flatWorkspaceMemberMaps: { byId: { [OWNER_ID]: { id: OWNER_ID } } },
+    flatWorkspaceMemberMaps: {
+      byId: { [OWNER_ID]: { id: OWNER_ID }, [CALLER_ID]: { id: CALLER_ID } },
+      idByUserWorkspaceId: { 'caller-user-workspace': CALLER_ID },
+    },
     flatSkillMaps: toMaps([
       { id: 'skill-id', name: 'crm-hygiene', label: 'CRM hygiene' } as never,
     ]),
@@ -172,7 +180,18 @@ describe('ViewContractService', () => {
 
     it.each([
       { title: 'a new view', args: { objectMetadataId: 'opportunity-id' } },
-      { title: 'a team view', args: { viewId: 'team-view' } },
+      {
+        title: 'a new view of an index type',
+        args: { objectMetadataId: 'opportunity-id', type: ViewType.KANBAN },
+      },
+      {
+        title: 'a widget view that becomes a shared table',
+        args: {
+          viewId: 'unlisted-widget-view',
+          visibility: ViewVisibility.WORKSPACE,
+          type: ViewType.TABLE,
+        },
+      },
       {
         title: 'an unlisted view that becomes a team view',
         args: {
@@ -190,6 +209,13 @@ describe('ViewContractService', () => {
     });
 
     it.each([
+      { viewId: 'team-view' },
+      { viewId: 'team-view', visibility: ViewVisibility.WORKSPACE },
+      { type: ViewType.TABLE_WIDGET },
+      {
+        viewId: 'unlisted-widget-view',
+        visibility: ViewVisibility.WORKSPACE,
+      },
       { viewId: 'unlisted-view' },
       { viewId: 'team-view', visibility: ViewVisibility.UNLISTED },
       { viewId: 'standard-view' },
@@ -203,6 +229,15 @@ describe('ViewContractService', () => {
     it('should let a team view that already has a contract through', async () => {
       await expect(
         save({ viewId: 'team-view' }, { id: 'contract-id' }),
+      ).resolves.toBeUndefined();
+    });
+
+    it('should let a view that kept its contract be shared again', async () => {
+      await expect(
+        save(
+          { viewId: 'unlisted-view', visibility: ViewVisibility.WORKSPACE },
+          { id: 'contract-id' },
+        ),
       ).resolves.toBeUndefined();
     });
 
@@ -253,6 +288,92 @@ describe('ViewContractService', () => {
       });
       expect(executeRawQuery).not.toHaveBeenCalled();
     });
+
+    it.each([
+      { ownerWorkspaceMemberId: undefined, savedOwnerId: CALLER_ID },
+      { ownerWorkspaceMemberId: OWNER_ID, savedOwnerId: OWNER_ID },
+    ])(
+      'should save $savedOwnerId as owner when the contract names $ownerWorkspaceMemberId',
+      async ({ ownerWorkspaceMemberId, savedOwnerId }) => {
+        const { service, executeRawQuery, insert } = setUp();
+
+        await service.validateAndUpsert(
+          'team-view',
+          {
+            ...contract,
+            ownerWorkspaceMemberId,
+            events: [{ eventName: 'proposal sent', fieldNames: ['stage'] }],
+          },
+          { workspaceId, userWorkspaceId: 'caller-user-workspace' },
+        );
+
+        expect(executeRawQuery.mock.calls[1][1]).toContain(savedOwnerId);
+        expect(insert).toHaveBeenCalledWith(
+          expect.objectContaining({ assigneeId: savedOwnerId }),
+        );
+      },
+    );
+
+    it('should still ask for the owner when the caller is not a member', async () => {
+      await expect(
+        setUp().service.validateAndUpsert(
+          'team-view',
+          { ...contract, ownerWorkspaceMemberId: undefined },
+          { workspaceId, userWorkspaceId: 'user-who-left' },
+        ),
+      ).rejects.toMatchObject({
+        message: expect.stringMatching(/Missing: ownerWorkspaceMemberId$/),
+      });
+    });
+
+    it.each([
+      {
+        item: 'the field',
+        overrides: { fieldSources: [{ fieldName: 'nope', source: 'MANUAL' }] },
+        text: 'The field "{fieldName}" does not exist',
+        values: { fieldName: 'nope' },
+      },
+      {
+        item: 'the owner',
+        overrides: { ownerWorkspaceMemberId: 'stranger' },
+        text: 'The owner is not a member',
+      },
+      {
+        item: 'who keeps the view up to date',
+        overrides: { responsible: { type: 'AGENT', reference: 'nobody' } },
+        text: 'that keeps the view up to date does not exist',
+      },
+      {
+        item: 'the event',
+        overrides: {
+          events: [
+            {
+              eventName: 'company.updated',
+              fieldNames: ['stage'],
+              responsible: { type: 'WORKFLOW', reference: 'ghost' },
+            },
+          ],
+        },
+        text: 'that reacts to "{eventName}" does not exist',
+        values: { eventName: 'company.updated' },
+      },
+    ])(
+      'should tell the user that $item was refused',
+      async ({ overrides, text, values }) => {
+        await expect(
+          setUp().service.validateAndUpsert(
+            'team-view',
+            { ...contract, ...overrides } as ViewContractInput,
+            { workspaceId },
+          ),
+        ).rejects.toMatchObject({
+          userFriendlyMessage: {
+            message: expect.stringContaining(text),
+            ...(values ? { values } : {}),
+          },
+        });
+      },
+    );
 
     it('should report every wrong reference at once', async () => {
       const { service, executeRawQuery } = setUp();

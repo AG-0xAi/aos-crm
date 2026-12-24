@@ -11,6 +11,13 @@ export class ViewContractResponsibleOptionDTO {
   @Field(() => UUIDScalarType)
   id: string;
 
+  @Field(() => String, {
+    nullable: true,
+    description:
+      'Other id of a workflow. A contract may reference it instead of `id`',
+  })
+  workspaceWorkflowId: string | null;
+
   @Field()
   name: string;
 

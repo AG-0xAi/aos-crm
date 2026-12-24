@@ -38,6 +38,7 @@ export class ViewContractResponsibleOptionService {
       .map(({ id, name, label, triggers }) => ({
         type: ViewContractResponsibleType.AGENT,
         id,
+        workspaceWorkflowId: null,
         name,
         label,
         hasActiveTrigger: triggers.some(({ isActive }) => isActive),
@@ -47,9 +48,10 @@ export class ViewContractResponsibleOptionService {
     )
       .filter(isDefined)
       .filter(({ isSystem }) => !isSystem)
-      .map(({ id, name }) => ({
+      .map(({ id, name, workspaceWorkflowId }) => ({
         type: ViewContractResponsibleType.WORKFLOW,
         id,
+        workspaceWorkflowId,
         name: name ?? '',
         label: name ?? '',
         hasActiveTrigger: workflowIdsWithActiveTrigger.has(id),
@@ -60,6 +62,7 @@ export class ViewContractResponsibleOptionService {
       .map(({ id, name, label }) => ({
         type: ViewContractResponsibleType.SKILL,
         id,
+        workspaceWorkflowId: null,
         name,
         label,
         hasActiveTrigger: false,
