@@ -73,7 +73,9 @@ export const viewContractInputSchema = z.strictObject({
   ownerWorkspaceMemberId: z
     .uuid()
     .optional()
-    .describe('Required. Workspace member who answers for the view.'),
+    .describe(
+      'Workspace member who answers for the view. Defaults to the member who asks. Required only when nobody does, as with an API key or an app.',
+    ),
   expectedFreshnessDays: z
     .number()
     .int()

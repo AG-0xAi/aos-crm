@@ -6,6 +6,8 @@ import { metadataStoreState } from '@/metadata-store/states/metadataStoreState';
 import { type FlatView } from '@/metadata-store/types/FlatView';
 import { type FlatViewGroup } from '@/metadata-store/types/FlatViewGroup';
 import { type MetadataRequestResult } from '@/object-metadata/types/MetadataRequestResult';
+import { useOpenViewContractDialog } from '@/views/view-contract/hooks/useOpenViewContractDialog';
+import { isViewContractRequiredError } from '@/views/view-contract/utils/isViewContractRequiredError';
 import { computeViewGroupsReplacementForView } from '@/views/utils/computeViewGroupsReplacementForView';
 import { CombinedGraphQLErrors } from '@apollo/client/errors';
 import { useMutation } from '@apollo/client/react';
@@ -28,6 +30,7 @@ export const usePerformViewApiUpdate = () => {
 
   const { handleMetadataError } = useMetadataErrorHandler();
   const { enqueueToast } = useToast();
+  const { openViewContractDialog } = useOpenViewContractDialog();
 
   const store = useStore();
 
@@ -116,6 +119,10 @@ export const usePerformViewApiUpdate = () => {
           enqueueToast({ status: 'error', children: t`An error occurred.` });
         }
 
+        if (isViewContractRequiredError(error)) {
+          openViewContractDialog({ viewId: variables.id });
+        }
+
         return {
           status: 'failed',
           error,
@@ -126,6 +133,7 @@ export const usePerformViewApiUpdate = () => {
       updateViewMutation,
       handleMetadataError,
       enqueueToast,
+      openViewContractDialog,
       updateInDraft,
       applyChanges,
       syncViewGroupsFromMutationResult,

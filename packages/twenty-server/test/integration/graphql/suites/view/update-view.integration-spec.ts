@@ -6,11 +6,14 @@ import { deleteOneObjectMetadata } from 'test/integration/metadata/suites/object
 import { updateOneObjectMetadata } from 'test/integration/metadata/suites/object-metadata/utils/update-one-object-metadata.util';
 import { createOneView } from 'test/integration/metadata/suites/view/utils/create-one-view.util';
 import { updateOneView } from 'test/integration/metadata/suites/view/utils/update-one-view.util';
+import { allowTeamViewsWithoutContract } from 'test/integration/twenty-config/utils/allow-team-views-without-contract.util';
 import {
   DEFAULT_VIEW_GROUP_LOAD_LIMIT,
   VIEW_GROUP_LOAD_LIMIT_OPTIONS,
 } from 'twenty-shared/constants';
 import { ViewType } from 'twenty-shared/types';
+
+allowTeamViewsWithoutContract();
 
 const TEST_NOT_EXISTING_VIEW_ID = '20202020-0000-4000-8000-000000000000';
 

@@ -7,6 +7,7 @@ import { updateOneObjectMetadata } from 'test/integration/metadata/suites/object
 import { findViewGroups } from 'test/integration/metadata/suites/view-group/utils/find-view-groups.util';
 import { createOneView } from 'test/integration/metadata/suites/view/utils/create-one-view.util';
 import { updateOneView } from 'test/integration/metadata/suites/view/utils/update-one-view.util';
+import { allowTeamViewsWithoutContract } from 'test/integration/twenty-config/utils/allow-team-views-without-contract.util';
 import {
   type FieldMetadataComplexOption,
   type FieldMetadataDefaultOption,
@@ -14,6 +15,8 @@ import {
   type EnumFieldMetadataType,
   ViewType,
 } from 'twenty-shared/types';
+
+allowTeamViewsWithoutContract();
 
 type Option = FieldMetadataDefaultOption | FieldMetadataComplexOption;
 

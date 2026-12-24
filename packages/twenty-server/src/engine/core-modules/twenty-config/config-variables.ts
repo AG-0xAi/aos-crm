@@ -2510,7 +2510,7 @@ export class ConfigVariables {
     type: ConfigVariableType.BOOLEAN,
   })
   @IsOptional()
-  VIEW_CONTRACT_ENFORCED_IN_UI = false;
+  VIEW_CONTRACT_ENFORCED_IN_UI = true;
 
   @ConfigVariablesMetadata({
     group: ConfigVariablesGroup.ADVANCED_SETTINGS,

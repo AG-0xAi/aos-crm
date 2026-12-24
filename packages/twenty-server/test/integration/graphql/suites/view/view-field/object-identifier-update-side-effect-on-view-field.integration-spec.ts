@@ -11,9 +11,12 @@ import { deleteOneViewField } from 'test/integration/metadata/suites/view-field/
 import { destroyOneViewField } from 'test/integration/metadata/suites/view-field/utils/destroy-one-view-field.util';
 import { findViewFields } from 'test/integration/metadata/suites/view-field/utils/find-view-fields.util';
 import { updateOneViewField } from 'test/integration/metadata/suites/view-field/utils/update-one-view-field.util';
+import { allowTeamViewsWithoutContract } from 'test/integration/twenty-config/utils/allow-team-views-without-contract.util';
 import { FieldMetadataType } from 'twenty-shared/types';
 
 import { type FlatViewField } from 'src/engine/metadata-modules/flat-view-field/types/flat-view-field.type';
+
+allowTeamViewsWithoutContract();
 
 describe('View Field Resolver - Successful object metadata identifier update side effect on view field', () => {
   let testSetup: ViewFieldTestSetup & {

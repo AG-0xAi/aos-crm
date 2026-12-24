@@ -11,6 +11,9 @@ import { findViewGroups } from 'test/integration/metadata/suites/view-group/util
 import { updateOneViewGroup } from 'test/integration/metadata/suites/view-group/utils/update-one-view-group.util';
 import { destroyOneView } from 'test/integration/metadata/suites/view/utils/destroy-one-view.util';
 import { assertViewGroupStructure } from 'test/integration/utils/view-test.util';
+import { allowTeamViewsWithoutContract } from 'test/integration/twenty-config/utils/allow-team-views-without-contract.util';
+
+allowTeamViewsWithoutContract();
 
 const TEST_NOT_EXISTING_VIEW_GROUP_ID = '20202020-0000-4000-8000-000000000003';
 

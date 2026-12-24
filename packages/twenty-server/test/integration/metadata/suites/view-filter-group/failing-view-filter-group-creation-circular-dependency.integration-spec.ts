@@ -5,8 +5,11 @@ import { destroyOneViewFilterGroup } from 'test/integration/metadata/suites/view
 import { createOneView } from 'test/integration/metadata/suites/view/utils/create-one-view.util';
 import { destroyOneView } from 'test/integration/metadata/suites/view/utils/destroy-one-view.util';
 import { jestExpectToBeDefined } from 'test/utils/jest-expect-to-be-defined.util.test';
+import { allowTeamViewsWithoutContract } from 'test/integration/twenty-config/utils/allow-team-views-without-contract.util';
 import { ViewFilterGroupLogicalOperator, ViewType } from 'twenty-shared/types';
 import { v4 } from 'uuid';
+
+allowTeamViewsWithoutContract();
 
 describe('View Filter Group creation should fail with circular dependency', () => {
   let createdViewId: string;

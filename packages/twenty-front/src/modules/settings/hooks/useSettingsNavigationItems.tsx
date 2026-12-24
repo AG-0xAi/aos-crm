@@ -4,6 +4,7 @@ import { useAuth } from '@/auth/hooks/useAuth';
 import { currentUserState } from '@/auth/states/currentUserState';
 import { billingState } from '@/client-config/states/billingState';
 import { supportChatState } from '@/client-config/states/supportChatState';
+import { VIEW_CONTRACTS_SETTINGS_PATH } from '@/settings/view-contracts/constants/ViewContractsSettingsPath';
 import { permissionFlagMapSelector } from '@/settings/roles/states/permissionFlagMapSelector';
 import { useHelpCenterUrl } from '@/support/hooks/useHelpCenterUrl';
 import { useIsFeatureEnabled } from '@/workspace/hooks/useIsFeatureEnabled';
@@ -23,6 +24,7 @@ import {
   type IconComponent,
   IconCreditCard,
   IconDoorEnter,
+  IconFileCheck,
   IconHelpCircle,
   IconHierarchy,
   IconInfoCircle,
@@ -146,6 +148,12 @@ const useSettingsNavigationItems = (): SettingsNavigationSection[] => {
           path: SettingsPath.Layout,
           Icon: IconAppWindow,
           isHidden: !permissionFlagMap[PermissionFlagType.LAYOUTS],
+        },
+        {
+          label: t`View contracts`,
+          path: VIEW_CONTRACTS_SETTINGS_PATH,
+          Icon: IconFileCheck,
+          isHidden: !permissionFlagMap[PermissionFlagType.VIEWS],
         },
         {
           label: t`Members`,

@@ -1,6 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 
-import { ViewType, type ViewVisibility } from 'twenty-shared/types';
+import { type ViewType, type ViewVisibility } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
 
 import { ApplicationService } from 'src/engine/core-modules/application/application.service';
@@ -58,23 +58,19 @@ export class ViewService {
     createViewInput,
     workspaceId,
     createdByUserWorkspaceId,
-    contract,
-    isContractRequired = this.twentyConfigService.get(
-      'VIEW_CONTRACT_ENFORCED_IN_UI',
-    ),
   }: {
     createViewInput: CreateViewInput;
     workspaceId: string;
     createdByUserWorkspaceId?: string;
-    contract?: ViewContractInput;
-    isContractRequired?: boolean;
   }): Promise<ViewDTO> {
     await this.viewContractService.assertViewCanBeSaved({
       workspaceId,
       objectMetadataId: createViewInput.objectMetadataId,
+      type: createViewInput.type,
       visibility: createViewInput.visibility,
-      contract,
-      isContractRequired,
+      isContractRequired: this.twentyConfigService.get(
+        'VIEW_CONTRACT_ENFORCED_IN_UI',
+      ),
     });
 
     const { workspaceCustomFlatApplication } =
@@ -134,14 +130,6 @@ export class ViewService {
       );
     }
 
-    if (isDefined(contract)) {
-      await this.saveContractOfCreatedView({
-        viewId: flatViewToCreate.id,
-        contract,
-        workspaceId,
-      });
-    }
-
     const { flatViewMaps: recomputedExistingFlatViewMaps } =
       await this.flatEntityMapsCacheService.getOrRecomputeManyOrAllFlatEntityMaps(
         {
@@ -164,15 +152,18 @@ export class ViewService {
     viewId,
     contract,
     workspaceId,
+    userWorkspaceId,
   }: {
     viewId: string;
     contract: ViewContractInput;
     workspaceId: string;
+    userWorkspaceId?: string;
   }): Promise<void> {
     await this.saveContractOrUndo({
       viewId,
       contract,
       workspaceId,
+      userWorkspaceId,
       undo: () =>
         this.destroyOne({ destroyViewInput: { id: viewId }, workspaceId }),
     });
@@ -184,17 +175,20 @@ export class ViewService {
     viewId,
     contract,
     workspaceId,
+    userWorkspaceId,
     previousVisibility,
   }: {
     viewId: string;
     contract: ViewContractInput;
     workspaceId: string;
+    userWorkspaceId?: string;
     previousVisibility: ViewVisibility;
   }): Promise<void> {
     await this.saveContractOrUndo({
       viewId,
       contract,
       workspaceId,
+      userWorkspaceId,
       undo: () =>
         this.updateOne({
           updateViewInput: { id: viewId, visibility: previousVisibility },
@@ -207,16 +201,19 @@ export class ViewService {
     viewId,
     contract,
     workspaceId,
+    userWorkspaceId,
     undo,
   }: {
     viewId: string;
     contract: ViewContractInput;
     workspaceId: string;
+    userWorkspaceId?: string;
     undo: () => Promise<unknown>;
   }): Promise<void> {
     try {
       await this.viewContractService.validateAndUpsert(viewId, contract, {
         workspaceId,
+        userWorkspaceId,
       });
     } catch (contractError) {
       try {
@@ -244,6 +241,7 @@ export class ViewService {
     await this.viewContractService.assertViewCanBeSaved({
       workspaceId,
       viewId: updateViewInput.id,
+      type: updateViewInput.type,
       visibility: updateViewInput.visibility,
       isContractRequired: this.twentyConfigService.get(
         'VIEW_CONTRACT_ENFORCED_IN_UI',

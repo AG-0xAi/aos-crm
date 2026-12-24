@@ -20,6 +20,7 @@ import { findViewFilters } from 'test/integration/metadata/suites/view-filter/ut
 import { createOneView } from 'test/integration/metadata/suites/view/utils/create-one-view.util';
 import { destroyOneView } from 'test/integration/metadata/suites/view/utils/destroy-one-view.util';
 import { upsertViewWidget } from 'test/integration/metadata/suites/view/utils/upsert-view-widget.util';
+import { allowTeamViewsWithoutContract } from 'test/integration/twenty-config/utils/allow-team-views-without-contract.util';
 import {
   AggregateOperations,
   PageLayoutTabLayoutMode,
@@ -32,6 +33,8 @@ import {
 import { v4 as uuidv4 } from 'uuid';
 
 import { WidgetConfigurationType } from 'src/engine/metadata-modules/page-layout-widget/enums/widget-configuration-type.type';
+
+allowTeamViewsWithoutContract();
 
 type ViewWidgetTestSetup = {
   pageLayoutId: string;

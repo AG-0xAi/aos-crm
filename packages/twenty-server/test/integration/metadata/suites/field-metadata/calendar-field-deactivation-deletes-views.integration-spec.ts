@@ -7,12 +7,15 @@ import { updateOneObjectMetadata } from 'test/integration/metadata/suites/object
 import { createOneView } from 'test/integration/metadata/suites/view/utils/create-one-view.util';
 import { findOneView } from 'test/integration/metadata/suites/view/utils/find-one-view.util';
 import { generateRecordName } from 'test/integration/utils/generate-record-name';
+import { allowTeamViewsWithoutContract } from 'test/integration/twenty-config/utils/allow-team-views-without-contract.util';
 import {
   FieldMetadataType,
   ViewCalendarLayout,
   ViewType,
 } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
+
+allowTeamViewsWithoutContract();
 
 const VIEW_WITH_CALENDAR_FIELDS = `
   id

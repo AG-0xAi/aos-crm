@@ -391,7 +391,9 @@ describe('View tools', () => {
           visibility: ViewVisibility.WORKSPACE,
         };
 
-        viewService.createOne.mockResolvedValue(createdView as any);
+        completeViewUpsertService.upsertCompleteView.mockResolvedValue(
+          createdView as any,
+        );
 
         const tools = buildViewTools({
           workspaceId: mockWorkspaceId,
@@ -404,17 +406,16 @@ describe('View tools', () => {
           icon: 'IconTable',
         });
 
-        expect(viewService.createOne).toHaveBeenCalledWith({
-          createViewInput: {
-            name: 'New View',
-            objectMetadataId: mockObjectMetadataId,
-            icon: 'IconTable',
-            type: ViewType.TABLE,
-            visibility: ViewVisibility.WORKSPACE,
-          },
+        expect(
+          completeViewUpsertService.upsertCompleteView,
+        ).toHaveBeenCalledWith({
+          name: 'New View',
+          objectMetadataId: mockObjectMetadataId,
+          icon: 'IconTable',
+          type: ViewType.TABLE,
+          visibility: ViewVisibility.WORKSPACE,
           workspaceId: mockWorkspaceId,
-          createdByUserWorkspaceId: mockUserWorkspaceId,
-          isContractRequired: true,
+          userWorkspaceId: mockUserWorkspaceId,
         });
         expect(result).toEqual({
           id: 'new-view-id',
@@ -436,7 +437,9 @@ describe('View tools', () => {
           visibility: ViewVisibility.WORKSPACE,
         };
 
-        viewService.createOne.mockResolvedValue(createdView as any);
+        completeViewUpsertService.upsertCompleteView.mockResolvedValue(
+          createdView as any,
+        );
 
         const tools = buildViewTools({
           workspaceId: mockWorkspaceId,
@@ -452,25 +455,25 @@ describe('View tools', () => {
           fieldNames: ['name', 'stage'],
         });
 
-        expect(viewFieldService.createMany).toHaveBeenCalledWith({
-          createViewFieldInputs: [
-            {
-              viewId: 'new-view-id',
-              fieldMetadataId: mockNameFieldMetadataId,
-              isVisible: true,
-              size: 150,
-              position: 0,
-            },
-            {
-              viewId: 'new-view-id',
-              fieldMetadataId: mockStageFieldMetadataId,
-              isVisible: true,
-              size: 150,
-              position: 1,
-            },
-          ],
-          workspaceId: mockWorkspaceId,
-        });
+        expect(
+          completeViewUpsertService.upsertCompleteView,
+        ).toHaveBeenCalledWith(
+          expect.objectContaining({
+            fields: [
+              {
+                fieldMetadataId: mockNameFieldMetadataId,
+                isVisible: true,
+                size: 150,
+              },
+              {
+                fieldMetadataId: mockStageFieldMetadataId,
+                isVisible: true,
+                size: 150,
+              },
+            ],
+            workspaceId: mockWorkspaceId,
+          }),
+        );
       });
 
       it('should throw when KANBAN view missing mainGroupByFieldName', async () => {
@@ -530,7 +533,9 @@ describe('View tools', () => {
           visibility: ViewVisibility.WORKSPACE,
         };
 
-        viewService.createOne.mockResolvedValue(createdView as any);
+        completeViewUpsertService.upsertCompleteView.mockResolvedValue(
+          createdView as any,
+        );
 
         const tools = buildViewTools({
           workspaceId: mockWorkspaceId,
@@ -543,7 +548,9 @@ describe('View tools', () => {
           icon: 'IconTable',
         });
 
-        expect(viewFieldService.createMany).not.toHaveBeenCalled();
+        expect(
+          completeViewUpsertService.upsertCompleteView,
+        ).toHaveBeenCalledWith(expect.objectContaining({ fields: undefined }));
       });
 
       it('should create a calendar view with layout and field', async () => {
@@ -556,7 +563,9 @@ describe('View tools', () => {
           visibility: ViewVisibility.WORKSPACE,
         };
 
-        viewService.createOne.mockResolvedValue(createdView as any);
+        completeViewUpsertService.upsertCompleteView.mockResolvedValue(
+          createdView as any,
+        );
 
         const tools = buildViewTools({
           workspaceId: mockWorkspaceId,
@@ -572,19 +581,18 @@ describe('View tools', () => {
           calendarFieldName: 'dueAt',
         });
 
-        expect(viewService.createOne).toHaveBeenCalledWith({
-          createViewInput: {
-            name: 'Calendar View',
-            objectMetadataId: mockObjectMetadataId,
-            icon: 'IconCalendar',
-            type: ViewType.CALENDAR,
-            visibility: ViewVisibility.WORKSPACE,
-            calendarLayout: ViewCalendarLayout.WEEK,
-            calendarFieldMetadataId: mockCalendarFieldMetadataId,
-          },
+        expect(
+          completeViewUpsertService.upsertCompleteView,
+        ).toHaveBeenCalledWith({
+          name: 'Calendar View',
+          objectMetadataId: mockObjectMetadataId,
+          icon: 'IconCalendar',
+          type: ViewType.CALENDAR,
+          visibility: ViewVisibility.WORKSPACE,
+          calendarLayout: ViewCalendarLayout.WEEK,
+          calendarFieldMetadataId: mockCalendarFieldMetadataId,
           workspaceId: mockWorkspaceId,
-          createdByUserWorkspaceId: mockUserWorkspaceId,
-          isContractRequired: true,
+          userWorkspaceId: mockUserWorkspaceId,
         });
         expect(result).toEqual({
           id: 'new-calendar-view-id',

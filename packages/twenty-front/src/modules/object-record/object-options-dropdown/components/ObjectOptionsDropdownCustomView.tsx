@@ -17,6 +17,8 @@ import { TooltipDelay } from '@/ui/layout/tooltip/constants/TooltipDelay';
 import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
 import { useAtomFamilySelectorValue } from '@/ui/utilities/state/jotai/hooks/useAtomFamilySelectorValue';
 import { useSetAtomComponentState } from '@/ui/utilities/state/jotai/hooks/useSetAtomComponentState';
+import { useHasPermissionFlag } from '@/settings/roles/hooks/useHasPermissionFlag';
+import { useOpenViewContractDialog } from '@/views/view-contract/hooks/useOpenViewContractDialog';
 import { useGetCurrentViewOnly } from '@/views/hooks/useGetCurrentViewOnly';
 import { viewsFromObjectMetadataItemFamilySelector } from '@/views/states/selectors/viewsFromObjectMetadataItemFamilySelector';
 import { ViewKey } from '@/views/types/ViewKey';
@@ -33,13 +35,18 @@ import { doNotTranslate } from 'twenty-shared/i18n';
 import {
   IconCalendar,
   IconCalendarWeek,
+  IconFileCheck,
   IconLayoutList,
   IconListDetails,
   IconShare,
   IconTrash,
 } from 'twenty-ui/icon';
 import { Tooltip } from 'twenty-ui/primitives/surfaces';
-import { ViewCalendarLayout } from '~/generated-metadata/graphql';
+import {
+  PermissionFlagType,
+  ViewCalendarLayout,
+  ViewVisibility,
+} from '~/generated-metadata/graphql';
 
 interface ObjectOptionsDropdownCustomViewProps {
   onBackToDefault?: () => void;
@@ -116,9 +123,25 @@ export const ObjectOptionsDropdownCustomView = ({
     onBackToDefault?.();
   };
 
+  const { openViewContractDialog } = useOpenViewContractDialog();
+  const hasViewsPermission = useHasPermissionFlag(PermissionFlagType.VIEWS);
+  const canOpenContract =
+    hasViewsPermission &&
+    customViewData?.visibility === ViewVisibility.WORKSPACE;
+
+  const handleOpenContract = () => {
+    if (!customViewData) {
+      return;
+    }
+
+    closeDropdown();
+    openViewContractDialog({ viewId: customViewData.id });
+  };
+
   const selectableItemIdArray = [
     doNotTranslate('Layout'),
     doNotTranslate('Visibility'),
+    ...(canOpenContract ? [doNotTranslate('Contract')] : []),
     doNotTranslate('Fields'),
     ...(customViewData?.type === ViewType.CALENDAR
       ? ['CalendarDateField', 'CalendarView']
@@ -178,12 +201,21 @@ export const ObjectOptionsDropdownCustomView = ({
               description={
                 customViewData?.visibility === 'UNLISTED'
                   ? t`Unlisted`
-                  : t`Workspace`
+                  : t`Team`
               }
               descriptionPlacement="end"
               hasSubmenu
             >{t`Visibility`}</ListItemButton>
           </SelectableListItem>
+          {canOpenContract && (
+            <SelectableListItem itemId="Contract" onEnter={handleOpenContract}>
+              <ListItemButton
+                focused={selectedItemId === 'Contract'}
+                onClick={handleOpenContract}
+                startIcon={<IconFileCheck />}
+              >{t`Contract`}</ListItemButton>
+            </SelectableListItem>
+          )}
         </DropdownMenuItemsContainer>
         <DropdownMenuSeparator />
         <DropdownMenuItemsContainer scrollable={false}>

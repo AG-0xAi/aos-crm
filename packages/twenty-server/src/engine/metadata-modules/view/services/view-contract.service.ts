@@ -1,8 +1,9 @@
 import { Injectable } from '@nestjs/common';
 
+import { type MessageDescriptor } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
-import { ViewVisibility } from 'twenty-shared/types';
-import { isDefined } from 'twenty-shared/utils';
+import { ViewType, ViewVisibility } from 'twenty-shared/types';
+import { isDefined, isWidgetViewType } from 'twenty-shared/utils';
 
 import { TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
 import { findFlatEntityByIdInFlatEntityMaps } from 'src/engine/metadata-modules/flat-entity/utils/find-flat-entity-by-id-in-flat-entity-maps.util';
@@ -39,6 +40,17 @@ import { WorkspaceScopedRepository } from 'src/engine/twenty-orm/workspace-scope
 import { WorkspaceCacheService } from 'src/engine/workspace-cache/services/workspace-cache.service';
 
 type ViewContractContext = { workspaceId: string };
+
+// The caller owns a contract that names no owner. API keys and apps have no
+// member, so they still have to name one.
+type ViewContractWriteContext = ViewContractContext & {
+  userWorkspaceId?: string;
+};
+
+type ViewContractProblem = {
+  message: string;
+  userFriendlyMessage: MessageDescriptor;
+};
 
 type ViewContractResult = {
   status: ViewContractStatus;
@@ -133,18 +145,24 @@ export class ViewContractService {
     });
   }
 
-  // Called before the view is written, so a refusal leaves everything as it was
+  // Called before the view is written, so a refusal leaves everything as it was.
+  // Only creating or publishing a team view requires a contract: a view that
+  // already is one can be edited without it.
   async assertViewCanBeSaved({
     workspaceId,
+    userWorkspaceId,
     viewId,
     objectMetadataId,
+    type,
     visibility,
     contract,
     isContractRequired,
   }: {
     workspaceId: string;
+    userWorkspaceId?: string;
     viewId?: string;
     objectMetadataId?: string;
+    type?: ViewType | null;
     visibility?: ViewVisibility | null;
     contract?: ViewContractInput;
     isContractRequired: boolean;
@@ -166,6 +184,7 @@ export class ViewContractService {
         contract,
         objectMetadataId: existingView?.objectMetadataId ?? objectMetadataId,
         workspaceId,
+        userWorkspaceId,
       });
 
       return;
@@ -173,6 +192,8 @@ export class ViewContractService {
 
     if (
       !isTeamView ||
+      existingView?.visibility === ViewVisibility.WORKSPACE ||
+      isWidgetViewType(type ?? existingView?.type ?? ViewType.TABLE) ||
       (isDefined(existingView) && isViewContractExempt(existingView))
     ) {
       return;
@@ -196,7 +217,7 @@ export class ViewContractService {
   async validateAndUpsert(
     viewId: string,
     contract: ViewContractInput,
-    { workspaceId }: ViewContractContext,
+    { workspaceId, userWorkspaceId }: ViewContractWriteContext,
   ): Promise<ViewContractResult> {
     const view = await this.findEffectiveViewOrThrow({ viewId, workspaceId });
 
@@ -206,6 +227,7 @@ export class ViewContractService {
       contract,
       objectMetadataId: view.objectMetadataId,
       workspaceId,
+      userWorkspaceId,
     });
 
     const findMissingTriggers =
@@ -367,6 +389,7 @@ export class ViewContractService {
       throw new ViewException(
         'Only team views (visibility WORKSPACE) have a contract',
         ViewExceptionCode.INVALID_VIEW_DATA,
+        { userFriendlyMessage: msg`Only team views have a contract.` },
       );
     }
   }
@@ -414,19 +437,11 @@ export class ViewContractService {
     contract,
     objectMetadataId,
     workspaceId,
+    userWorkspaceId,
   }: {
     contract: ViewContractInput;
     objectMetadataId?: string;
-    workspaceId: string;
-  }): Promise<CompleteViewContract> {
-    const missingItems = findMissingViewContractItems(contract);
-
-    if (missingItems.length > 0) {
-      this.throwContractRequired(missingItems);
-    }
-
-    const completeContract = contract as CompleteViewContract;
-
+  } & ViewContractWriteContext): Promise<CompleteViewContract> {
     const {
       flatFieldMetadataMaps,
       flatObjectMetadataMaps,
@@ -437,7 +452,22 @@ export class ViewContractService {
       'flatWorkspaceMemberMaps',
     ]);
 
-    const problems: string[] = [];
+    const contractWithOwner = {
+      ...contract,
+      ownerWorkspaceMemberId:
+        contract.ownerWorkspaceMemberId ??
+        (isDefined(userWorkspaceId)
+          ? flatWorkspaceMemberMaps.idByUserWorkspaceId[userWorkspaceId]
+          : undefined),
+    };
+    const missingItems = findMissingViewContractItems(contractWithOwner);
+
+    if (missingItems.length > 0) {
+      this.throwContractRequired(missingItems);
+    }
+
+    const completeContract = contractWithOwner as CompleteViewContract;
+    const problems: ViewContractProblem[] = [];
 
     const objectNameSingular = isDefined(objectMetadataId)
       ? findFlatEntityByIdInFlatEntityMaps({
@@ -447,9 +477,10 @@ export class ViewContractService {
       : undefined;
 
     if (completeContract.universe.objectNameSingular !== objectNameSingular) {
-      problems.push(
-        `universe.objectNameSingular "${completeContract.universe.objectNameSingular}" is not the object of the view ("${objectNameSingular}")`,
-      );
+      problems.push({
+        message: `universe.objectNameSingular "${completeContract.universe.objectNameSingular}" is not the object of the view ("${objectNameSingular}")`,
+        userFriendlyMessage: msg`The contract describes a different object from the one the view shows.`,
+      });
     }
 
     const objectFieldNames = new Set(
@@ -465,9 +496,10 @@ export class ViewContractService {
 
     for (const fieldName of new Set(contractFieldNames)) {
       if (!objectFieldNames.has(fieldName)) {
-        problems.push(
-          `field "${fieldName}" does not exist on "${objectNameSingular}"`,
-        );
+        problems.push({
+          message: `field "${fieldName}" does not exist on "${objectNameSingular}"`,
+          userFriendlyMessage: msg`The field "${fieldName}" does not exist on the object of the view.`,
+        });
       }
     }
 
@@ -476,40 +508,54 @@ export class ViewContractService {
         flatWorkspaceMemberMaps.byId[completeContract.ownerWorkspaceMemberId],
       )
     ) {
-      problems.push(
-        `owner ${completeContract.ownerWorkspaceMemberId} is not a member of the workspace`,
-      );
+      problems.push({
+        message: `owner ${completeContract.ownerWorkspaceMemberId} is not a member of the workspace`,
+        userFriendlyMessage: msg`The owner is not a member of the workspace. Choose another one.`,
+      });
     }
 
     if (isViewContractExpired(completeContract.expiresOn, new Date())) {
-      problems.push(
-        `expiresOn ${completeContract.expiresOn} has already passed, move it to a later date or remove it`,
-      );
+      problems.push({
+        message: `expiresOn ${completeContract.expiresOn} has already passed, move it to a later date or remove it`,
+        userFriendlyMessage: msg`The expiry date of the contract has already passed. Choose a later one or remove it.`,
+      });
     }
 
     const findResponsibleIds = await this.buildResponsibleFinder(workspaceId);
-    const responsibles: ContractResponsible[] = [
-      completeContract.responsible,
-      ...completeContract.events
-        .map((event) => event.responsible)
-        .filter(isDefined),
+    const responsibles: {
+      responsible?: ContractResponsible;
+      userFriendlyMessage: MessageDescriptor;
+    }[] = [
+      {
+        responsible: completeContract.responsible,
+        userFriendlyMessage: msg`The agent, skill or workflow that keeps the view up to date does not exist. Choose another one.`,
+      },
+      ...completeContract.events.map(({ eventName, responsible }) => ({
+        responsible,
+        userFriendlyMessage: msg`The agent or workflow that reacts to "${eventName}" does not exist. Choose another one.`,
+      })),
     ];
 
-    for (const responsible of responsibles) {
+    for (const { responsible, userFriendlyMessage } of responsibles) {
       if (
+        isDefined(responsible) &&
         responsible.type !== 'INTEGRATION' &&
         findResponsibleIds(responsible).length === 0
       ) {
-        problems.push(
-          `${responsible.type.toLowerCase()} "${responsible.reference}" does not exist`,
-        );
+        problems.push({
+          message: `${responsible.type.toLowerCase()} "${responsible.reference}" does not exist`,
+          userFriendlyMessage,
+        });
       }
     }
 
     if (problems.length > 0) {
       throw new ViewException(
-        `The view contract is not valid: ${[...new Set(problems)].join('; ')}`,
+        `The view contract is not valid: ${[
+          ...new Set(problems.map(({ message }) => message)),
+        ].join('; ')}`,
         ViewExceptionCode.INVALID_VIEW_DATA,
+        { userFriendlyMessage: problems[0].userFriendlyMessage },
       );
     }
 

@@ -6,9 +6,12 @@ import { createManyViewGroups } from 'test/integration/metadata/suites/view-grou
 import { deleteOneViewGroup } from 'test/integration/metadata/suites/view-group/utils/delete-one-view-group.util';
 import { updateManyViewGroups } from 'test/integration/metadata/suites/view-group/utils/update-many-view-groups.util';
 import { createOneView } from 'test/integration/metadata/suites/view/utils/create-one-view.util';
+import { allowTeamViewsWithoutContract } from 'test/integration/twenty-config/utils/allow-team-views-without-contract.util';
 import { isDefined } from 'twenty-shared/utils';
 
 import { type CreateViewGroupInput } from 'src/engine/metadata-modules/view-group/dtos/inputs/create-view-group.input';
+
+allowTeamViewsWithoutContract();
 
 describe('View Group Resolver - Successful Update Many Operations - v2', () => {
   let testSetup: {

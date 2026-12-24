@@ -10,7 +10,10 @@ import { destroyOneViewFilter } from 'test/integration/metadata/suites/view-filt
 import { findViewFilters } from 'test/integration/metadata/suites/view-filter/utils/find-view-filters.util';
 import { updateOneViewFilter } from 'test/integration/metadata/suites/view-filter/utils/update-one-view-filter.util';
 import { destroyOneView } from 'test/integration/metadata/suites/view/utils/destroy-one-view.util';
+import { allowTeamViewsWithoutContract } from 'test/integration/twenty-config/utils/allow-team-views-without-contract.util';
 import { FieldMetadataType, ViewFilterOperand } from 'twenty-shared/types';
+
+allowTeamViewsWithoutContract();
 
 const TEST_NOT_EXISTING_VIEW_FILTER_ID = '20202020-52c5-4152-8c09-76a845fb8ece';
 
