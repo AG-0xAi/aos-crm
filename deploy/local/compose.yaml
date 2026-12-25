@@ -9,6 +9,12 @@ name: aos-crm-local
 # and docs/aos/bootstrap/SECURITY_AUDIT.md (SEC-01..SEC-03) for why each
 # control below exists.
 
+# Inside an AOS run, AOS_RUN_ID tags every container so the run may stop and
+# remove its own (the factory's kill guard refuses unlabelled ones). Outside a
+# run the value is empty and changes nothing.
+x-aos-run-labels: &aos-run-labels
+  org.aos.run: "${AOS_RUN_ID:-}"
+
 x-aos-crm-app: &aos-crm-app
   build:
     context: ../..
@@ -49,6 +55,7 @@ x-aos-crm-app: &aos-crm-app
     - aos-crm-local
   volumes:
     - aos-crm-local-storage:/app/packages/twenty-server/.local-storage
+  labels: *aos-run-labels
   security_opt:
     - no-new-privileges:true
   restart: unless-stopped
@@ -180,6 +187,7 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+    labels: *aos-run-labels
     restart: unless-stopped
     # No ports: published only on the aos-crm-local network (SEC-02).
 
@@ -203,6 +211,7 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+    labels: *aos-run-labels
     restart: unless-stopped
     # No ports: published only on the aos-crm-local network (SEC-02).
 
