@@ -139,6 +139,32 @@ const updateRecord = async (
   return Object.values<{ updatedAt: string }>(response.body.data)[0];
 };
 
+const listInRegistry = async (
+  token: string,
+  viewIds: string[],
+): Promise<{ view: { id: string } }[]> => {
+  const response = await makeMetadataApiRequest(
+    {
+      query: gql`
+        query ViewContracts {
+          viewContracts {
+            view {
+              id
+            }
+          }
+        }
+      `,
+    },
+    token,
+  );
+
+  expect(response.body.errors).toBeUndefined();
+
+  return response.body.data.viewContracts.filter(
+    ({ view }: { view: { id: string } }) => viewIds.includes(view.id),
+  );
+};
+
 const listArchivedInRegistry = async (
   token: string,
   viewIds: string[],
@@ -1141,9 +1167,10 @@ describe('View contract freshness (integration)', () => {
       });
 
       expect((await readContract(id)).status).not.toBe('ARCHIVED');
-      expect(
-        await listArchivedInRegistry(APPLE_JANE_ADMIN_ACCESS_TOKEN, [id]),
-      ).toEqual([]);
+      // Without a status filter, so that only the archived rule keeps it out
+      expect(await listInRegistry(APPLE_JANE_ADMIN_ACCESS_TOKEN, [id])).toEqual(
+        [],
+      );
     });
   });
 });

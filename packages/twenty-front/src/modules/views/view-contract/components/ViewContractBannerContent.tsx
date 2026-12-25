@@ -19,6 +19,11 @@ import {
   ViewContractStatus,
 } from '~/generated-metadata/graphql';
 
+// The view below would otherwise squeeze it and cut its text on small screens
+const StyledBanner = styled(Banner)`
+  flex-shrink: 0;
+`;
+
 const StyledText = styled.div`
   display: flex;
   flex: 1;
@@ -80,7 +85,7 @@ export const ViewContractBannerContent = ({ viewId }: { viewId: string }) => {
   const { ownerName } = banner;
 
   return (
-    <Banner role="status" status="warning" variant="soft">
+    <StyledBanner role="status" status="warning" variant="soft">
       <StyledText>
         <strong>{getTitle()}</strong>
         {missingEvents !== '' && (
@@ -105,6 +110,6 @@ export const ViewContractBannerContent = ({ viewId }: { viewId: string }) => {
       >
         {t`Hide`}
       </Banner.Action>
-    </Banner>
+    </StyledBanner>
   );
 };
