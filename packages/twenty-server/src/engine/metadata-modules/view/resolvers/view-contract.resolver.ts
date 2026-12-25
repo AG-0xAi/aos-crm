@@ -136,13 +136,17 @@ export class ViewContractResolver {
     @Args('events', { type: () => [ViewContractEventInput] })
     events: ViewContractEventInput[],
     @AuthWorkspace() { id: workspaceId }: WorkspaceEntity,
+    @AuthUserWorkspaceId({ allowUndefined: true })
+    userWorkspaceId: string | undefined,
   ): Promise<string[]> {
     const contract = parseViewContractInputOrThrow(viewContractInputSchema, {
       events,
     });
 
     const findMissingTriggers =
-      await this.viewContractService.loadMissingTriggersFinder(workspaceId);
+      await this.viewContractService.loadMissingTriggersFinder(workspaceId, {
+        userWorkspaceId,
+      });
 
     return findMissingTriggers(contract.events ?? []);
   }

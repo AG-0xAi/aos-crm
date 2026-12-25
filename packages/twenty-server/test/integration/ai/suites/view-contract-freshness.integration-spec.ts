@@ -975,6 +975,74 @@ describe('View contract freshness (integration)', () => {
       }
     });
 
+    // The dates are close to today because a save always uses the real clock
+    it.each([
+      { title: 'still open', isTaskFinished: false },
+      { title: 'finished by its owner', isTaskFinished: true },
+    ])(
+      'warns again when the date moves later and back with its task $title, before it withdraws the view',
+      async ({ title, isTaskFinished }) => {
+        const today = new Date().toISOString().slice(0, 10);
+        const dayFromToday = (days: number) =>
+          new Date(new Date(today).getTime() + days * DAY_IN_MS)
+            .toISOString()
+            .slice(0, 10);
+        const runOnDay = (days: number) =>
+          job.handle({ now: new Date(`${dayFromToday(days)}T04:00:00.000Z`) });
+        const expiresOn = dayFromToday(2);
+        const contract = {
+          expectedFreshnessDays: 3650,
+          ownerWorkspaceMemberId: WORKSPACE_MEMBER_DATA_SEED_IDS.JANE,
+        };
+        const { id, viewName } = await createView(`moved back, ${title}`, {
+          ...contract,
+          expiresOn,
+        });
+        const saveWithDate = (date: string) =>
+          run('set_view_contract', {
+            viewId: id,
+            contract: buildViewContract({ ...contract, expiresOn: date }),
+          });
+        const findOpenTasks = async () =>
+          (await findTasks(viewName)).filter(({ status }) => status !== 'DONE');
+
+        await runOnDay(0);
+
+        const [firstTask, ...otherTasks] = await findOpenTasks();
+
+        expect(otherTasks).toEqual([]);
+        expect(firstTask.bodyV2?.markdown).toContain(`caduca el ${expiresOn}`);
+
+        if (isTaskFinished) {
+          await updateRecord('task', firstTask.id, { status: 'DONE' });
+        }
+
+        await saveWithDate(dayFromToday(60));
+        expect(await findOpenTasks()).toEqual([]);
+
+        await saveWithDate(expiresOn);
+        await runOnDay(1);
+        await runOnDay(2);
+
+        const openTasks = await findOpenTasks();
+
+        expect(await readVisibility(id)).toBe('WORKSPACE');
+        expect(openTasks).toEqual([
+          expect.objectContaining({
+            assigneeId: WORKSPACE_MEMBER_DATA_SEED_IDS.JANE,
+            bodyV2: {
+              markdown: expect.stringContaining(`caduca el ${expiresOn}`),
+            },
+          }),
+        ]);
+
+        await runOnDay(3);
+        expect(await readVisibility(id)).toBe('UNLISTED');
+        expect(await findOpenTasks()).toMatchObject([{ id: openTasks[0].id }]);
+      },
+      60000,
+    );
+
     it('keeps an expired view shared when its task cannot be written, and withdraws it on the next run', async () => {
       const expiresOn = new Date(Date.now() + 220 * DAY_IN_MS)
         .toISOString()

@@ -6,7 +6,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 import { type MessageDescriptor } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
 import { ViewType, ViewVisibility } from 'twenty-shared/types';
-import { isDefined, isWidgetViewType } from 'twenty-shared/utils';
+import { isDefined, isValidUuid, isWidgetViewType } from 'twenty-shared/utils';
 import { DataSource } from 'typeorm';
 
 import { TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
@@ -87,6 +87,12 @@ ON CONFLICT ("workspaceId", "viewId") DO UPDATE SET
   "ownerWorkspaceMemberId" = EXCLUDED."ownerWorkspaceMemberId",
   "expectedFreshnessDays" = EXCLUDED."expectedFreshnessDays",
   "expiresOn" = EXCLUDED."expiresOn",
+  -- The body records that the owner was warned: another date needs a new warning
+  "taskBody" = CASE
+    WHEN "viewContract"."expiresOn" IS DISTINCT FROM EXCLUDED."expiresOn"
+      AND strpos("viewContract"."taskBody", '${EXPIRY_WARNING_PREFIX}') > 0 THEN NULL
+    ELSE "viewContract"."taskBody"
+  END,
   "status" = EXCLUDED."status",
   "statusChangedAt" = CASE
     WHEN "viewContract"."status" = EXCLUDED."status" THEN "viewContract"."statusChangedAt"
@@ -310,6 +316,7 @@ export class ViewContractService {
       this.assertIsTeamView(isTeamView);
       await this.validateContractOrThrow({
         contract,
+        viewId: existingView?.id,
         objectMetadataId: existingView?.objectMetadataId ?? objectMetadataId,
         workspaceId,
         userWorkspaceId,
@@ -364,6 +371,7 @@ export class ViewContractService {
 
     const completeContract = await this.validateContractOrThrow({
       contract,
+      viewId,
       objectMetadataId: view.objectMetadataId,
       workspaceId,
       userWorkspaceId,
@@ -651,11 +659,13 @@ export class ViewContractService {
 
   private async validateContractOrThrow({
     contract,
+    viewId,
     objectMetadataId,
     workspaceId,
     userWorkspaceId,
   }: {
     contract: ViewContractInput;
+    viewId?: string;
     objectMetadataId?: string;
   } & ViewContractWriteContext): Promise<CompleteViewContract> {
     const {
@@ -735,30 +745,63 @@ export class ViewContractService {
       });
     }
 
-    const findResponsibleIds = await this.buildVisibleResponsibleFinder({
+    const findVisibleResponsibleIds = await this.buildVisibleResponsibleFinder({
       workspaceId,
       userWorkspaceId,
     });
+    const findResponsibleIds = await this.buildResponsibleFinder(workspaceId);
+    const storedContract = isDefined(viewId)
+      ? await this.findByViewId(viewId, { workspaceId })
+      : null;
     const responsibles: {
       responsible?: ContractResponsible;
+      storedResponsibles: (ContractResponsible | null | undefined)[];
       userFriendlyMessage: MessageDescriptor;
     }[] = [
       {
         responsible: completeContract.responsible,
-        userFriendlyMessage: msg`The agent, skill or workflow that keeps the view up to date does not exist. Choose another one.`,
+        storedResponsibles: [storedContract?.responsible],
+        userFriendlyMessage: msg`The agent, skill or workflow that keeps the view up to date does not exist or is private. Choose another one.`,
       },
       ...completeContract.events.map(({ eventName, responsible }) => ({
         responsible,
-        userFriendlyMessage: msg`The agent or workflow that reacts to "${eventName}" does not exist. Choose another one.`,
+        storedResponsibles: (storedContract?.events ?? [])
+          .filter((storedEvent) => storedEvent.eventName === eventName)
+          .map((storedEvent) => storedEvent.responsible),
+        userFriendlyMessage: msg`The agent or workflow that reacts to "${eventName}" does not exist or is private. Choose another one.`,
       })),
     ];
 
-    for (const { responsible, userFriendlyMessage } of responsibles) {
+    for (const {
+      responsible,
+      storedResponsibles,
+      userFriendlyMessage,
+    } of responsibles) {
+      if (!isDefined(responsible) || responsible.type === 'INTEGRATION') {
+        continue;
+      }
+
+      const isUnchangedReference = storedResponsibles.some(
+        (stored) =>
+          stored?.type === responsible.type &&
+          stored.reference === responsible.reference,
+      );
+
+      // Looking up an unchanged workflow name would tell whether somebody now
+      // has a private workflow called like that, so it is kept as it was
       if (
-        isDefined(responsible) &&
-        responsible.type !== 'INTEGRATION' &&
-        findResponsibleIds(responsible).length === 0
+        isUnchangedReference &&
+        responsible.type === 'WORKFLOW' &&
+        !isValidUuid(responsible.reference)
       ) {
+        continue;
+      }
+
+      const responsibleIds = isUnchangedReference
+        ? findResponsibleIds(responsible)
+        : findVisibleResponsibleIds(responsible);
+
+      if (responsibleIds.length === 0) {
         problems.push({
           message: `${responsible.type.toLowerCase()} "${responsible.reference}" does not exist`,
           userFriendlyMessage,
@@ -779,15 +822,20 @@ export class ViewContractService {
     return completeContract;
   }
 
+  // With a caller, a private workflow they cannot see counts as missing. Without
+  // one, every workflow counts.
   async loadMissingTriggersFinder(
     workspaceId: string,
+    caller?: { userWorkspaceId: string | undefined },
   ): Promise<(events: CompleteViewContract['events']) => string[]> {
     const { workflowAutomatedTriggerMaps, flatAgentMaps } =
       await this.workspaceCacheService.getOrRecompute(workspaceId, [
         'workflowAutomatedTriggerMaps',
         'flatAgentMaps',
       ]);
-    const findResponsibleIds = await this.buildResponsibleFinder(workspaceId);
+    const findResponsibleIds = isDefined(caller)
+      ? await this.buildVisibleResponsibleFinder({ workspaceId, ...caller })
+      : await this.buildResponsibleFinder(workspaceId);
 
     return (events) =>
       findViewContractEventsWithoutTrigger({

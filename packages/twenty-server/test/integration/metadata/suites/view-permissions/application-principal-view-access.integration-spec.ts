@@ -381,7 +381,7 @@ describe('application principal view access (integration)', () => {
         }),
       },
     ])(
-      'gets the same answer as a missing one, as responsible for $place',
+      'gets the same answer as a missing one, as responsible for $place, and the same answer whether it is private or deleted once saved',
       async ({ buildContract }) => {
         const name = `Private workflow ${crypto.randomUUID()}`;
         const missingAnswer = await saveContractAsApplication(
@@ -393,15 +393,9 @@ describe('application principal view access (integration)', () => {
         );
 
         const { coreWorkflowId } = await createCoreWorkflow({ name });
-
-        try {
-          const visibleAnswer = await saveContractAsApplication(
-            buildContract(name),
-          );
-
-          expect(visibleAnswer.errors).toBeUndefined();
-
-          await coreWorkflowGraphqlRequest({
+        let isDeleted = false;
+        const setVisibility = (visibility: WorkflowVisibility) =>
+          coreWorkflowGraphqlRequest({
             query: `
               mutation UpdateCoreWorkflowVisibility(
                 $input: UpdateCoreWorkflowVisibilityInput!
@@ -411,19 +405,43 @@ describe('application principal view access (integration)', () => {
                 }
               }
             `,
-            variables: {
-              input: {
-                coreWorkflowId,
-                visibility: WorkflowVisibility.PRIVATE,
-              },
-            },
+            variables: { input: { coreWorkflowId, visibility } },
           });
+
+        try {
+          await setVisibility(WorkflowVisibility.PRIVATE);
 
           expect(await saveContractAsApplication(buildContract(name))).toEqual(
             missingAnswer,
           );
-        } finally {
+
+          await setVisibility(WorkflowVisibility.WORKSPACE);
+
+          const visibleAnswer = await saveContractAsApplication(
+            buildContract(name),
+          );
+
+          expect(visibleAnswer.errors).toBeUndefined();
+
+          await setVisibility(WorkflowVisibility.PRIVATE);
+
+          const unchangedWhilePrivate = await saveContractAsApplication(
+            buildContract(name),
+          );
+
           await deleteCoreWorkflows({ coreWorkflowIds: [coreWorkflowId] });
+          isDeleted = true;
+
+          expect(unchangedWhilePrivate.errors).toBeUndefined();
+          expect(await saveContractAsApplication(buildContract(name))).toEqual(
+            unchangedWhilePrivate,
+          );
+        } finally {
+          await saveContractAsApplication({});
+
+          if (!isDeleted) {
+            await deleteCoreWorkflows({ coreWorkflowIds: [coreWorkflowId] });
+          }
         }
       },
     );

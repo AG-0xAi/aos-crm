@@ -96,7 +96,10 @@ export const ViewContractForm = ({
   const { t } = useLingui();
   const missingItemsId = useId();
   const [draft, setDraft] = useState(initialDraft);
-  const triggerCheck = useViewContractMissingTriggers(draft.events);
+  const triggerCheck = useViewContractMissingTriggers(
+    draft.events,
+    responsibleOptions,
+  );
 
   const updateDraft = (update: Partial<ViewContractDraft>) =>
     setDraft((currentDraft) => ({ ...currentDraft, ...update }));
