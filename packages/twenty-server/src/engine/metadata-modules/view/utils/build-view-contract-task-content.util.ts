@@ -2,8 +2,18 @@ import { assertUnreachable } from 'twenty-shared/utils';
 
 import { ViewContractStatus } from 'src/engine/metadata-modules/view/enums/view-contract-status.enum';
 import { type ViewContractRow } from 'src/engine/metadata-modules/view/types/view-contract-row.type';
+import { buildUndeclaredViewContractTaskTitle } from 'src/engine/metadata-modules/view/utils/build-undeclared-view-contract-task-title.util';
 
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
+
+const MISSING_ITEM_LABELS: Record<string, string> = {
+  purpose: 'para qué sirve',
+  universe: 'qué registros muestra',
+  fieldSources: 'el origen de cada campo',
+  events: 'los eventos',
+  responsible: 'quién la mantiene al día',
+  ownerWorkspaceMemberId: 'el propietario',
+};
 
 const quote = (values: string[]): string =>
   values.map((value) => `«${value}»`).join(', ');
@@ -21,6 +31,7 @@ type ViewContractTaskContentArgs = {
   missingItems: string[];
   missingTriggers: string[];
   selectWarnings: string[];
+  isArchivingEnabled: boolean;
   archiveWarningDate: string | null;
   isExpired: boolean;
 };
@@ -35,6 +46,7 @@ const buildStatusContent = ({
   contract,
   missingItems,
   missingTriggers,
+  isArchivingEnabled,
   archiveWarningDate,
   isExpired,
 }: ViewContractTaskContentArgs): { title: string; lines: string[] } => {
@@ -46,15 +58,18 @@ const buildStatusContent = ({
       }
 
       const archiveLines =
-        archiveWarningDate === null
-          ? []
-          : [`Si sigue así, la vista se archivará el ${archiveWarningDate}.`];
+        isArchivingEnabled && archiveWarningDate !== null
+          ? [`Si sigue así, la vista se archivará el ${archiveWarningDate}.`]
+          : [];
 
       return missingItems.length > 0
         ? {
-            title: `Esta vista no tiene contrato: decláralo o se archivará («${view.name}»)`,
+            title: buildUndeclaredViewContractTaskTitle({
+              viewName: view.name,
+              isArchivingEnabled,
+            }),
             lines: [
-              `Falta por declarar: ${missingItems.join(', ')}.`,
+              `Falta por declarar: ${missingItems.map((item) => MISSING_ITEM_LABELS[item] ?? item).join(', ')}.`,
               ...archiveLines,
             ],
           }

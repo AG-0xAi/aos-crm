@@ -2,6 +2,11 @@ import { randomUUID } from 'node:crypto';
 
 import gql from 'graphql-tag';
 import { buildViewContract } from 'test/integration/ai/utils/build-view-contract.util';
+import {
+  coreWorkflowGraphqlRequest,
+  createCoreWorkflow,
+  deleteCoreWorkflows,
+} from 'test/integration/graphql/suites/workflow/utils/core-workflow.util';
 import { destroyManyOperationFactory } from 'test/integration/graphql/utils/destroy-many-operation-factory.util';
 import { findManyOperationFactory } from 'test/integration/graphql/utils/find-many-operation-factory.util';
 import { makeGraphqlApiRequest } from 'test/integration/graphql/utils/make-graphql-api-request.util';
@@ -12,7 +17,11 @@ import { updateOneView } from 'test/integration/metadata/suites/view/utils/updat
 import { generateYCombinatorAdminAccessToken } from 'test/integration/utils/generate-ycombinator-admin-access-token.util';
 import { jestExpectToBeDefined } from 'test/utils/jest-expect-to-be-defined.util.test';
 import { APP_LOCALES, SOURCE_LOCALE } from 'twenty-shared/translations';
-import { ViewType, ViewVisibility } from 'twenty-shared/types';
+import {
+  ViewType,
+  ViewVisibility,
+  WorkflowVisibility,
+} from 'twenty-shared/types';
 
 import { WORKSPACE_MEMBER_DATA_SEED_IDS } from 'src/engine/workspace-manager/dev-seeder/data/constants/workspace-member-data-seeds.constant';
 
@@ -477,6 +486,47 @@ describe('View contract through GraphQL (integration)', () => {
         }),
       ]),
     );
+  });
+
+  it('offers a private workflow to its creator only, even before its cache is refreshed', async () => {
+    const name = `${PREFIX} private workflow ${randomUUID()}`;
+    const { coreWorkflowId } = await createCoreWorkflow({ name });
+    const offeredNames = async (token: string) => {
+      const { body } = await makeMetadataApiRequest(
+        { query: RESPONSIBLE_OPTIONS_QUERY },
+        token,
+      );
+
+      expect(body.errors).toBeUndefined();
+
+      return body.data.viewContractResponsibleOptions.map(
+        (option: { name: string }) => option.name,
+      );
+    };
+
+    try {
+      expect(await offeredNames(API_KEY_ACCESS_TOKEN)).toContain(name);
+
+      await coreWorkflowGraphqlRequest({
+        query: `
+          mutation UpdateCoreWorkflowVisibility(
+            $input: UpdateCoreWorkflowVisibilityInput!
+          ) {
+            updateCoreWorkflowVisibility(input: $input) {
+              id
+            }
+          }
+        `,
+        variables: {
+          input: { coreWorkflowId, visibility: WorkflowVisibility.PRIVATE },
+        },
+      });
+
+      expect(await offeredNames(APPLE_JANE_ADMIN_ACCESS_TOKEN)).toContain(name);
+      expect(await offeredNames(API_KEY_ACCESS_TOKEN)).not.toContain(name);
+    } finally {
+      await deleteCoreWorkflows({ coreWorkflowIds: [coreWorkflowId] });
+    }
   });
 
   it('R3.1: says a trigger is missing before saving, then shares the view with an incomplete contract and a task', async () => {

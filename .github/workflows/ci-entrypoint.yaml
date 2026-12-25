@@ -1,0 +1,31 @@
+name: CI Entrypoint
+
+on:
+  pull_request:
+    branches: [betty/factory]
+    paths:
+      - packages/twenty-docker/twenty/entrypoint.sh
+      - scripts/aos/test/crm-entrypoint.test.mjs
+      - .github/workflows/ci-entrypoint.yaml
+  push:
+    branches: [betty/factory]
+    paths:
+      - packages/twenty-docker/twenty/entrypoint.sh
+      - scripts/aos/test/crm-entrypoint.test.mjs
+      - .github/workflows/ci-entrypoint.yaml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  entrypoint-test:
+    timeout-minutes: 5
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+      - name: Entrypoint strict migration mode
+        run: node --test scripts/aos/test/crm-entrypoint.test.mjs

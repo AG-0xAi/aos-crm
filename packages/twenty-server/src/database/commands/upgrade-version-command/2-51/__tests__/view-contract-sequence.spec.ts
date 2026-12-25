@@ -27,6 +27,7 @@ const buildReader = () => {
       {} as never,
       {} as never,
       {} as never,
+      {} as never,
     ),
     new AskForViewContractInSkillsCommand(
       {} as never,

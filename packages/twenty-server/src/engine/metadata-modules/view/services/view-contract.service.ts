@@ -470,6 +470,9 @@ export class ViewContractService {
           missingItems: this.findMissingItems(contract),
           missingTriggers,
           selectWarnings,
+          isArchivingEnabled:
+            this.twentyConfigService.get('VIEW_CONTRACT_ARCHIVE_AFTER_DAYS') >
+            0,
           archiveWarningDate:
             isDefined(archiveDate) &&
             addDaysToUtcDate(now, VIEW_CONTRACT_ARCHIVE_WARNING_DAYS) >=

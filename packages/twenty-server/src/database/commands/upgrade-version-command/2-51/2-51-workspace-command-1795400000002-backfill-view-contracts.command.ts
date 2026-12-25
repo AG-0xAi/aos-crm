@@ -10,8 +10,10 @@ import { BACKFILL_VIEW_CONTRACTS_MARKER_KEY } from 'src/database/commands/upgrad
 import { findHandMadeTeamFlatViews } from 'src/database/commands/upgrade-version-command/2-51/utils/find-hand-made-team-flat-views.util';
 import { ApplicationService } from 'src/engine/core-modules/application/application.service';
 import { RegisteredWorkspaceCommand } from 'src/engine/core-modules/upgrade/decorators/registered-workspace-command.decorator';
+import { TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
 import { type FlatView } from 'src/engine/metadata-modules/flat-view/types/flat-view.type';
 import { ViewContractStatus } from 'src/engine/metadata-modules/view/enums/view-contract-status.enum';
+import { buildUndeclaredViewContractTaskTitle } from 'src/engine/metadata-modules/view/utils/build-undeclared-view-contract-task-title.util';
 import { createViewContractTask } from 'src/engine/metadata-modules/view/utils/create-view-contract-task.util';
 import { type WorkspaceTransactionScope } from 'src/engine/twenty-orm/types/workspace-transaction-scope.type';
 import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system-auth-context.util';
@@ -31,6 +33,7 @@ export class BackfillViewContractsCommand extends ProvisionedWorkspaceCommandRun
     private readonly applicationService: ApplicationService,
     private readonly workspaceCacheService: WorkspaceCacheService,
     private readonly workspaceOrmManager: WorkspaceOrmManager,
+    private readonly twentyConfigService: TwentyConfigService,
   ) {
     super(workspaceIteratorService);
   }
@@ -122,6 +125,8 @@ export class BackfillViewContractsCommand extends ProvisionedWorkspaceCommandRun
     }
 
     const findOwnerId = await this.buildOwnerFinder(transactionScope);
+    const isArchivingEnabled =
+      this.twentyConfigService.get('VIEW_CONTRACT_ARCHIVE_AFTER_DAYS') > 0;
     const createdTaskIds: string[] = [];
 
     for (const view of handMadeViews) {
@@ -149,7 +154,10 @@ export class BackfillViewContractsCommand extends ProvisionedWorkspaceCommandRun
       await createViewContractTask({
         transactionScope,
         id: taskId,
-        title: `Esta vista no tiene contrato: decláralo o se archivará («${view.name}»)`,
+        title: buildUndeclaredViewContractTaskTitle({
+          viewName: view.name,
+          isArchivingEnabled,
+        }),
         ownerWorkspaceMemberId,
         // An upgrade must not start the workspace's own task automations
         shouldSkipEventEmission: true,

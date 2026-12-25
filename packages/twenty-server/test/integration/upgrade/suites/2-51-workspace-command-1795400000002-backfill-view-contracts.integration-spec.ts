@@ -26,6 +26,8 @@ import { createOnePageLayoutWidget } from 'test/integration/metadata/suites/page
 import { createOneView } from 'test/integration/metadata/suites/view/utils/create-one-view.util';
 import { destroyOneView } from 'test/integration/metadata/suites/view/utils/destroy-one-view.util';
 import { findViews } from 'test/integration/metadata/suites/view/utils/find-views.util';
+import { createConfigVariable } from 'test/integration/twenty-config/utils/create-config-variable.util';
+import { deleteConfigVariable } from 'test/integration/twenty-config/utils/delete-config-variable.util';
 import { generateYCombinatorAdminAccessToken } from 'test/integration/utils/generate-ycombinator-admin-access-token.util';
 import { getAppProviderByClassName } from 'test/integration/utils/get-app-provider-by-class-name.util';
 import { jestExpectToBeDefined } from 'test/utils/jest-expect-to-be-defined.util.test';
@@ -66,7 +68,11 @@ const APP_VIEW_NAME = `${PREFIX} of an installed app`;
 const INITIAL_VIEW_NAME = 'All Companies';
 const TASK_TITLE_PREFIX =
   'Esta vista no tiene contrato: decláralo o se archivará';
-const TASK_FILTER = { title: { like: `${TASK_TITLE_PREFIX}%` } };
+const TASK_TITLE_PREFIX_WITHOUT_ARCHIVING =
+  'Esta vista no tiene contrato: decláralo';
+const TASK_FILTER = {
+  title: { like: `${TASK_TITLE_PREFIX_WITHOUT_ARCHIVING}%` },
+};
 
 type ListedView = {
   viewId: string;
@@ -614,6 +620,31 @@ describe('2-51 view contract steps (integration)', () => {
     ]);
 
     await expectOneContractAndTaskPerHandMadeView();
+  });
+
+  it('does not mention archiving in the task titles when the variable is 0', async () => {
+    await createConfigVariable({
+      input: { key: 'VIEW_CONTRACT_ARCHIVE_AFTER_DAYS', value: 0 },
+    });
+
+    try {
+      await backfillCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID));
+    } finally {
+      await deleteConfigVariable({
+        input: { key: 'VIEW_CONTRACT_ARCHIVE_AFTER_DAYS' },
+      });
+    }
+
+    const titles = (await findTasks()).map(({ title }) => title);
+
+    expect(titles).toEqual(
+      expect.arrayContaining(
+        handMadeViews.map(
+          ({ name }) => `${TASK_TITLE_PREFIX_WITHOUT_ARCHIVING} («${name}»)`,
+        ),
+      ),
+    );
+    expect(titles.filter((title) => title.includes('archivará'))).toEqual([]);
   });
 
   it('R4.1: does not come back for a view created after it ran', async () => {
