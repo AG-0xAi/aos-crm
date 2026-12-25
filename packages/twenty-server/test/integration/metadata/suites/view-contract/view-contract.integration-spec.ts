@@ -605,7 +605,7 @@ describe('View contract through GraphQL (integration)', () => {
 
           expect(refused.errors[0].message).toContain('does not exist');
           expect(JSON.stringify(refused)).toBe(
-            JSON.stringify(missing).replaceAll(missingReference, reference),
+            JSON.stringify(missing).split(missingReference).join(reference),
           );
         }
 
