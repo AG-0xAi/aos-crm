@@ -6,6 +6,7 @@ import {
 import { createOneViewFieldGroup } from 'test/integration/metadata/suites/view-field-group/utils/create-one-view-field-group.util';
 import { deleteOneViewFieldGroup } from 'test/integration/metadata/suites/view-field-group/utils/delete-one-view-field-group.util';
 import { assertViewFieldGroupStructure } from 'test/integration/utils/view-test.util';
+import { allowTeamViewsWithoutContract } from 'test/integration/twenty-config/utils/allow-team-views-without-contract.util';
 import {
   type EachTestingContext,
   eachTestingContextFilter,
@@ -14,6 +15,8 @@ import { isDefined } from 'twenty-shared/utils';
 
 import { type CreateViewFieldGroupInput } from 'src/engine/metadata-modules/view-field-group/dtos/inputs/create-view-field-group.input';
 import { type ViewFieldGroupDTO } from 'src/engine/metadata-modules/view-field-group/dtos/view-field-group.dto';
+
+allowTeamViewsWithoutContract();
 
 type TestContext = {
   viewFieldGroupInput: (

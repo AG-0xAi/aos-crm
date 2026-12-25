@@ -2506,11 +2506,11 @@ export class ConfigVariables {
   @ConfigVariablesMetadata({
     group: ConfigVariablesGroup.ADVANCED_SETTINGS,
     description:
-      'Require a view contract when a team view is saved through the GraphQL or REST API (the interface). AI tools always require it.',
+      'Require a view contract when a team view is created or shared through the GraphQL or REST API (the interface). Editing one does not need it. AI tools always require it.',
     type: ConfigVariableType.BOOLEAN,
   })
   @IsOptional()
-  VIEW_CONTRACT_ENFORCED_IN_UI = false;
+  VIEW_CONTRACT_ENFORCED_IN_UI = true;
 
   @ConfigVariablesMetadata({
     group: ConfigVariablesGroup.ADVANCED_SETTINGS,

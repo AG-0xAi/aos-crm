@@ -4,6 +4,7 @@ import { createOneViewFilter } from 'test/integration/metadata/suites/view-filte
 import { createOneView } from 'test/integration/metadata/suites/view/utils/create-one-view.util';
 import { destroyOneView } from 'test/integration/metadata/suites/view/utils/destroy-one-view.util';
 import { jestExpectToBeDefined } from 'test/utils/jest-expect-to-be-defined.util.test';
+import { allowTeamViewsWithoutContract } from 'test/integration/twenty-config/utils/allow-team-views-without-contract.util';
 import {
   eachTestingContextFilter,
   type EachTestingContext,
@@ -12,6 +13,8 @@ import { ViewFilterOperand, ViewType } from 'twenty-shared/types';
 import { v4 } from 'uuid';
 
 import { type CreateViewFilterInput } from 'src/engine/metadata-modules/view-filter/dtos/inputs/create-view-filter.input';
+
+allowTeamViewsWithoutContract();
 
 type TestSetup = {
   createdViewId: string;

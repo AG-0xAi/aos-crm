@@ -16,9 +16,12 @@ import {
 import { assertViewGroupStructure } from 'test/integration/utils/view-test.util';
 import { extractRecordIdsAndDatesAsExpectAny } from 'test/utils/extract-record-ids-and-dates-as-expect-any';
 import { jestExpectToBeDefined } from 'test/utils/jest-expect-to-be-defined.util.test';
+import { allowTeamViewsWithoutContract } from 'test/integration/twenty-config/utils/allow-team-views-without-contract.util';
 import { FieldMetadataType } from 'twenty-shared/types';
 
 import { type ViewGroupDTO } from 'src/engine/metadata-modules/view-group/dtos/view-group.dto';
+
+allowTeamViewsWithoutContract();
 
 describe('View Group REST API', () => {
   let testObjectMetadataId: string;

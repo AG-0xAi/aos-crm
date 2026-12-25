@@ -38,6 +38,7 @@ import { DialogManager } from '@/ui/feedback/dialog-manager/components/DialogMan
 import { DialogComponentInstanceContext } from '@/ui/feedback/dialog-manager/contexts/DialogComponentInstanceContext';
 import { AppToaster } from '@/ui/feedback/toast/components/AppToaster';
 import { GlobalFilePreviewModal } from '@/ui/field/display/components/GlobalFilePreviewModal';
+import { ViewContractDialog } from '@/views/view-contract/components/ViewContractDialog';
 import { UserThemeProviderEffect } from '@/workspace-member/effect-components/UserThemeProviderEffect';
 import { UserUiScaleProviderEffect } from '@/workspace-member/effect-components/UserUiScaleProviderEffect';
 import { PageFavicon } from '@/app/components/PageFavicon';
@@ -84,6 +85,7 @@ export const WorkspaceAppProviders = () => {
                                 <Outlet />
                                 <GlobalFilePreviewModal />
                                 <CommandMenuConfirmationModalManager />
+                                <ViewContractDialog />
                                 <CommandRunner />
                               </RecordCreationFormProvider>
                             </CoreRecordReferenceFieldsContext.Provider>

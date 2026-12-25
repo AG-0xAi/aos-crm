@@ -4,9 +4,12 @@ import { updateOneObjectMetadata } from 'test/integration/metadata/suites/object
 import { createManyViewFieldGroups } from 'test/integration/metadata/suites/view-field-group/utils/create-many-view-field-groups.util';
 import { deleteOneViewFieldGroup } from 'test/integration/metadata/suites/view-field-group/utils/delete-one-view-field-group.util';
 import { createOneView } from 'test/integration/metadata/suites/view/utils/create-one-view.util';
+import { allowTeamViewsWithoutContract } from 'test/integration/twenty-config/utils/allow-team-views-without-contract.util';
 import { isDefined } from 'twenty-shared/utils';
 
 import { type CreateViewFieldGroupInput } from 'src/engine/metadata-modules/view-field-group/dtos/inputs/create-view-field-group.input';
+
+allowTeamViewsWithoutContract();
 
 describe('View Field Group Resolver - Successful Create Many Operations', () => {
   let testSetup: {

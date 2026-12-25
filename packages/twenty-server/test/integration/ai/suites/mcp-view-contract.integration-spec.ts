@@ -8,15 +8,24 @@ import { makeMetadataApiRequest } from 'test/integration/metadata/suites/utils/m
 import { makeRestApiRequest } from 'test/integration/rest/utils/make-rest-api-request.util';
 import { createConfigVariable } from 'test/integration/twenty-config/utils/create-config-variable.util';
 import { deleteConfigVariable } from 'test/integration/twenty-config/utils/delete-config-variable.util';
+import { createOneFieldMetadata } from 'test/integration/metadata/suites/field-metadata/utils/create-one-field-metadata.util';
+import { createOneObjectMetadata } from 'test/integration/metadata/suites/object-metadata/utils/create-one-object-metadata.util';
+import { deleteOneObjectMetadata } from 'test/integration/metadata/suites/object-metadata/utils/delete-one-object-metadata.util';
+import { updateOneObjectMetadata } from 'test/integration/metadata/suites/object-metadata/utils/update-one-object-metadata.util';
 import { generateYCombinatorAdminAccessToken } from 'test/integration/utils/generate-ycombinator-admin-access-token.util';
 import { jestExpectToBeDefined } from 'test/utils/jest-expect-to-be-defined.util.test';
+import { FieldMetadataType } from 'twenty-shared/types';
 
 import { WORKSPACE_MEMBER_DATA_SEED_IDS } from 'src/engine/workspace-manager/dev-seeder/data/constants/workspace-member-data-seeds.constant';
 
 const PREFIX = `View contract ${randomUUID().slice(0, 8)}`;
-const ALL_ITEMS =
-  'purpose, universe, fieldSources, events, responsible, ownerWorkspaceMemberId';
-const REQUIRED_ERROR = `VIEW_CONTRACT_REQUIRED: A team view (visibility WORKSPACE) needs a contract. Missing: ${ALL_ITEMS}`;
+// A member is the default owner, an API key has to name one
+const MEMBER_ITEMS = 'purpose, universe, fieldSources, events, responsible';
+const ALL_ITEMS = `${MEMBER_ITEMS}, ownerWorkspaceMemberId`;
+const REQUIRED_MESSAGE =
+  'A team view (visibility WORKSPACE) needs a contract. Missing:';
+const REQUIRED_ERROR = `VIEW_CONTRACT_REQUIRED: ${REQUIRED_MESSAGE} ${ALL_ITEMS}`;
+const MEMBER_REQUIRED_ERROR = `VIEW_CONTRACT_REQUIRED: ${REQUIRED_MESSAGE} ${MEMBER_ITEMS}`;
 
 type SavedView = {
   id: string;
@@ -122,6 +131,23 @@ const findTasksNaming = async (text: string) => {
   );
 };
 
+// "All Companies" as the seed creates it: a team view without a contract that
+// belongs to the workspace, so no exemption covers it
+const findAllCompaniesView = async (): Promise<{
+  id: string;
+  name: string;
+}> => {
+  const { views } = await run<{ views: { id: string; name: string }[] }>(
+    'get_views',
+    { objectNameSingular: 'company' },
+  );
+  const view = views.find(({ name }) => name === 'All Companies');
+
+  jestExpectToBeDefined(view);
+
+  return view;
+};
+
 describe('View contract (integration)', () => {
   let ycombinatorToken: string;
   let agentId: string;
@@ -192,7 +218,7 @@ describe('View contract (integration)', () => {
             { id, name: 'Renamed', visibility: 'WORKSPACE' },
             token,
           ),
-        ).toBe(REQUIRED_ERROR);
+        ).toBe(MEMBER_REQUIRED_ERROR);
       }
 
       expect(await run('get_view', { id }, token)).toEqual(before);
@@ -283,6 +309,300 @@ describe('View contract (integration)', () => {
         lastDataChangeAt: null,
       });
       expect(await findTasksNaming(name)).toEqual([]);
+    });
+  });
+
+  describe('a view that already is a team view', () => {
+    it.each(['update_view', 'upsert_complete_view'])(
+      'should let %s edit "All Companies" without a contract',
+      async (toolName) => {
+        const { id, name } = await findAllCompaniesView();
+        const { sorts, icon, contract } = await run<{
+          sorts: { fieldName: string; direction: string }[];
+          icon: string;
+          contract: null;
+        }>('get_view', { id });
+
+        expect(contract).toBeNull();
+
+        const editedConfiguration = await run(toolName, {
+          id,
+          name: `${PREFIX} edited by ${toolName}`,
+          icon: 'IconStar',
+          sorts: [{ fieldName: 'name', direction: 'ASC' }],
+        });
+
+        await run(toolName, {
+          id,
+          name,
+          icon,
+          visibility: 'WORKSPACE',
+          sorts: sorts.map(({ fieldName, direction }) => ({
+            fieldName,
+            direction,
+          })),
+        });
+
+        expect(editedConfiguration).toMatchObject({
+          name: `${PREFIX} edited by ${toolName}`,
+          icon: 'IconStar',
+          visibility: 'WORKSPACE',
+          sorts: [{ fieldName: 'name', direction: 'ASC' }],
+          contract: null,
+        });
+      },
+    );
+  });
+
+  describe('a contract without an owner', () => {
+    const { ownerWorkspaceMemberId: _owner, ...contract } = buildViewContract({
+      events: [{ eventName: 'proposal sent', fieldNames: ['stage'] }],
+    });
+
+    it.each(['create_view', 'upsert_complete_view'])(
+      'should make the member who calls %s its owner',
+      async (toolName) => {
+        const name = `${PREFIX} owned by the caller of ${toolName}`;
+        const { id } = await run<SavedView>(
+          toolName,
+          { name, objectNameSingular: 'opportunity', contract },
+          APPLE_JANE_ADMIN_ACCESS_TOKEN,
+        );
+
+        createdViews.push({ id });
+
+        expect(await run('get_view_contract', { viewId: id })).toMatchObject({
+          contract: {
+            ownerWorkspaceMemberId: WORKSPACE_MEMBER_DATA_SEED_IDS.JANE,
+          },
+        });
+        expect(await findTasksNaming(name)).toEqual([
+          expect.objectContaining({
+            assigneeId: WORKSPACE_MEMBER_DATA_SEED_IDS.JANE,
+          }),
+        ]);
+      },
+    );
+
+    it('should make the member who calls set_view_contract its owner', async () => {
+      const { id } = await createView('owner by default', {
+        contract: buildViewContract(),
+      });
+
+      await run(
+        'set_view_contract',
+        { viewId: id, contract },
+        APPLE_JANE_ADMIN_ACCESS_TOKEN,
+      );
+
+      expect(await run('get_view_contract', { viewId: id })).toMatchObject({
+        contract: {
+          ownerWorkspaceMemberId: WORKSPACE_MEMBER_DATA_SEED_IDS.JANE,
+        },
+      });
+    });
+
+    it('should still ask an API key for the owner', async () => {
+      expect(
+        await runFailing('upsert_complete_view', {
+          name: `${PREFIX} without owner`,
+          objectNameSingular: 'opportunity',
+          contract,
+        }),
+      ).toMatch(/Missing: ownerWorkspaceMemberId$/);
+    });
+  });
+
+  it('should leave no view, contract or task when create_view cannot create a column', async () => {
+    const name = `${PREFIX} repeated column`;
+    const countContracts = async () =>
+      (
+        await global.testDataSource.query(
+          `SELECT count(*)::int AS "count" FROM core."viewContract"`,
+        )
+      )[0].count;
+    const contractCount = await countContracts();
+
+    await runFailing('create_view', {
+      name,
+      objectNameSingular: 'opportunity',
+      fieldNames: ['name', 'stage', 'stage'],
+      contract: buildViewContract({
+        events: [{ eventName: 'proposal sent', fieldNames: ['stage'] }],
+      }),
+    });
+
+    expect(await countViewsNamed(name)).toBe(0);
+    expect(await countContracts()).toBe(contractCount);
+    expect(await findTasksNaming(name)).toEqual([]);
+  });
+
+  describe('views behind dashboard widgets', () => {
+    let repairObjectId: string;
+
+    beforeAll(async () => {
+      const { data } = await createOneObjectMetadata({
+        input: {
+          nameSingular: 'repair',
+          namePlural: 'repairs',
+          labelSingular: 'Repair',
+          labelPlural: 'Repairs',
+          icon: 'IconTool',
+        },
+        gqlFields: 'id',
+      });
+
+      repairObjectId = data.createOneObject.id;
+
+      for (const field of [
+        {
+          name: 'status',
+          label: 'Status',
+          type: FieldMetadataType.SELECT,
+          options: [
+            {
+              label: 'Open',
+              value: 'OPEN',
+              color: 'blue' as const,
+              position: 0,
+            },
+            {
+              label: 'Done',
+              value: 'DONE',
+              color: 'green' as const,
+              position: 1,
+            },
+          ],
+        },
+        { name: 'amount', label: 'Amount', type: FieldMetadataType.NUMBER },
+      ]) {
+        await createOneFieldMetadata({
+          input: { ...field, objectMetadataId: repairObjectId },
+          expectToFail: false,
+        });
+      }
+    });
+
+    afterAll(async () => {
+      await updateOneObjectMetadata({
+        input: {
+          idToUpdate: repairObjectId,
+          updatePayload: { isActive: false },
+        },
+        expectToFail: false,
+      });
+      await deleteOneObjectMetadata({
+        input: { idToDelete: repairObjectId },
+        expectToFail: false,
+      });
+    });
+
+    it('should run step 1 of the RECORD_TABLE example of the dashboard skill', async () => {
+      const [{ content }] = await global.testDataSource.query(
+        `SELECT "content" FROM core."skill" WHERE "name" = 'dashboard-building' LIMIT 1`,
+      );
+      const step = content.match(
+        /Step 1 — upsert_complete_view: (\{.*?\n\}) →/s,
+      )?.[1];
+
+      jestExpectToBeDefined(step);
+
+      const view = await run<SavedView & { type: string }>(
+        'upsert_complete_view',
+        JSON.parse(step),
+      );
+
+      expect(view).toMatchObject({
+        type: 'TABLE_WIDGET',
+        visibility: 'WORKSPACE',
+        contract: null,
+        fields: [
+          { fieldName: 'name' },
+          { fieldName: 'status' },
+          { fieldName: 'amount' },
+        ],
+      });
+    });
+
+    it('should let create_view back a widget without a contract', async () => {
+      expect(
+        await run('create_view', {
+          name: `${PREFIX} widget`,
+          objectNameSingular: 'repair',
+          type: 'TABLE_WIDGET',
+        }),
+      ).toMatchObject({ type: 'TABLE_WIDGET', visibility: 'WORKSPACE' });
+    });
+
+    it('should ask for a contract to turn a widget view into a table, through update_view and GraphQL', async () => {
+      const { id } = await run<SavedView>('create_view', {
+        name: `${PREFIX} widget to table`,
+        objectNameSingular: 'repair',
+        type: 'TABLE_WIDGET',
+      });
+
+      expect(await runFailing('update_view', { id, type: 'TABLE' })).toBe(
+        REQUIRED_ERROR,
+      );
+
+      const response = await makeMetadataApiRequest({
+        query: gql`
+          mutation UpdateView($id: String!, $input: UpdateViewInput!) {
+            updateView(id: $id, input: $input) {
+              id
+            }
+          }
+        `,
+        variables: { id, input: { id, type: 'TABLE' } },
+      });
+
+      expect(response.body.errors[0].extensions.subCode).toBe(
+        'VIEW_CONTRACT_REQUIRED',
+      );
+      expect(await run('get_view', { id })).toMatchObject({
+        type: 'TABLE_WIDGET',
+        contract: null,
+      });
+
+      expect(
+        await run('update_view', { id, name: `${PREFIX} widget renamed` }),
+      ).toMatchObject({ type: 'TABLE_WIDGET', contract: null });
+      expect(
+        await run('update_view', {
+          id,
+          type: 'TABLE',
+          contract: buildViewContract({
+            objectNameSingular: 'repair',
+            fieldSources: [{ fieldName: 'status', source: 'MANUAL' }],
+          }),
+        }),
+      ).toMatchObject({ type: 'TABLE', contract: { status: 'VALID' } });
+    });
+
+    it('should create a team view with the contract of the demo seeding skill', async () => {
+      const [{ content }] = await global.testDataSource.query(
+        `SELECT "content" FROM core."skill" WHERE "name" = 'workspace-demo-seeding' LIMIT 1`,
+      );
+      const contract = content.match(/^\{ "purpose": .*\}$/m)?.[0];
+
+      jestExpectToBeDefined(contract);
+
+      const { id } = await run<SavedView>(
+        'create_view',
+        {
+          name: `${PREFIX} demo`,
+          objectNameSingular: 'repair',
+          contract: JSON.parse(contract),
+        },
+        APPLE_JANE_ADMIN_ACCESS_TOKEN,
+      );
+
+      expect(await run('get_view_contract', { viewId: id })).toMatchObject({
+        contract: {
+          status: 'VALID',
+          ownerWorkspaceMemberId: WORKSPACE_MEMBER_DATA_SEED_IDS.JANE,
+        },
+      });
     });
   });
 
@@ -557,17 +877,37 @@ describe('View contract (integration)', () => {
       }));
     });
 
-    it('should not ask for a contract while the variable is false', async () => {
-      const { id, errors } = await createThroughGraphql(`${PREFIX} flag off`);
+    const withEnforcement = async <TResult>(
+      value: boolean,
+      work: () => Promise<TResult>,
+    ): Promise<TResult> => {
+      await createConfigVariable({
+        input: { key: 'VIEW_CONTRACT_ENFORCED_IN_UI', value },
+      });
 
-      expect(errors).toBeUndefined();
-      expect(
-        (await updateThroughGraphql(id, { icon: 'IconStar' })).body.errors,
-      ).toBeUndefined();
-    });
+      try {
+        return await work();
+      } finally {
+        await deleteConfigVariable({
+          input: { key: 'VIEW_CONTRACT_ENFORCED_IN_UI' },
+        });
+      }
+    };
 
-    it('should ask for it on GraphQL and REST when the variable is true', async () => {
-      const { id } = await createThroughGraphql(`${PREFIX} before the flag`);
+    it('should not ask for a contract while the variable is false', () =>
+      withEnforcement(false, async () => {
+        const { id, errors } = await createThroughGraphql(`${PREFIX} flag off`);
+
+        expect(errors).toBeUndefined();
+        expect(
+          (await updateThroughGraphql(id, { icon: 'IconStar' })).body.errors,
+        ).toBeUndefined();
+      }));
+
+    it('should ask GraphQL and REST for it to create or share a team view, not to edit one', async () => {
+      const { id } = await withEnforcement(false, () =>
+        createThroughGraphql(`${PREFIX} before the flag`),
+      );
       const { id: unlistedId } = await createThroughGraphql(
         `${PREFIX} unlisted before the flag`,
         'UNLISTED',
@@ -581,21 +921,16 @@ describe('View contract (integration)', () => {
           [objectMetadataId],
         );
 
-      await createConfigVariable({
-        input: { key: 'VIEW_CONTRACT_ENFORCED_IN_UI', value: true },
-      });
-
-      try {
+      await withEnforcement(true, async () => {
         const refusedName = `${PREFIX} refused by the interface`;
 
         for (const errors of [
           (await createThroughGraphql(refusedName)).errors,
-          (await updateThroughGraphql(id, { icon: 'IconStar' })).body.errors,
           (await updateThroughGraphql(unlistedId, { visibility: 'WORKSPACE' }))
             .body.errors,
         ]) {
           expect(errors[0]).toMatchObject({
-            message: expect.stringContaining(ALL_ITEMS),
+            message: `${REQUIRED_MESSAGE} ${MEMBER_ITEMS}`,
             extensions: {
               code: 'BAD_USER_INPUT',
               subCode: 'VIEW_CONTRACT_REQUIRED',
@@ -603,51 +938,64 @@ describe('View contract (integration)', () => {
           });
         }
 
-        for (const request of [
+        for (const { items, ...request } of [
           {
             method: 'post' as const,
             path: '/metadata/views',
             body: { name: refusedName, icon: 'IconList', objectMetadataId },
+            items: ALL_ITEMS,
           },
           {
             method: 'patch' as const,
-            path: `/metadata/views/${id}`,
-            body: { icon: 'IconStar' },
+            path: `/metadata/views/${unlistedId}`,
+            body: { visibility: 'WORKSPACE' },
+            bearer: APPLE_JANE_ADMIN_ACCESS_TOKEN,
+            items: MEMBER_ITEMS,
           },
         ]) {
           const response = await makeRestApiRequest(request);
 
           expect(response.status).toBe(400);
-          expect(JSON.stringify(response.body)).toContain(ALL_ITEMS);
+          expect(JSON.stringify(response.body)).toContain(
+            `${REQUIRED_MESSAGE} ${items}"`,
+          );
           expect(response.body.code).toBe('VIEW_CONTRACT_REQUIRED');
         }
 
         expect(await countViewsNamed(refusedName)).toBe(0);
+        expect(
+          await run(
+            'get_view',
+            { id: unlistedId },
+            APPLE_JANE_ADMIN_ACCESS_TOKEN,
+          ),
+        ).toMatchObject({ visibility: 'UNLISTED', contract: null });
 
         expect(
           (await createThroughGraphql(`${PREFIX} unlisted`, 'UNLISTED')).errors,
         ).toBeUndefined();
-        expect(
-          (
-            await updateThroughGraphql(standardViewId, {
-              icon: standardViewIcon,
-            })
-          ).body.errors,
-        ).toBeUndefined();
 
-        await run('set_view_contract', {
-          viewId: id,
-          contract: buildViewContract(),
+        for (const [viewId, icon] of [
+          [id, 'IconStar'],
+          [standardViewId, standardViewIcon],
+        ]) {
+          expect(
+            (await updateThroughGraphql(viewId, { icon })).body.errors,
+          ).toBeUndefined();
+        }
+
+        const restEdit = await makeRestApiRequest({
+          method: 'patch',
+          path: `/metadata/views/${id}`,
+          body: { icon: 'IconList' },
         });
 
-        expect(
-          (await updateThroughGraphql(id, { icon: 'IconStar' })).body.errors,
-        ).toBeUndefined();
-      } finally {
-        await deleteConfigVariable({
-          input: { key: 'VIEW_CONTRACT_ENFORCED_IN_UI' },
+        expect(restEdit.status).toBe(200);
+        expect(await run('get_view', { id })).toMatchObject({
+          icon: 'IconList',
+          contract: null,
         });
-      }
+      });
     });
   });
 });

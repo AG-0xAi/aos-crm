@@ -16926,3 +16926,83 @@ msgstr "Este enlace de invitación ya no es válido."
 #: src/engine/core-modules/sign-up-invitation/services/sign-up-invitation.service.ts
 msgid "This invitation no longer exists."
 msgstr "Esta invitación ya no existe."
+
+#. js-lingui-id: 8ceoSh
+#: src/engine/metadata-modules/view/services/view-contract.service.ts
+msgid "A team view needs a contract that says who keeps it up to date."
+msgstr "Una vista de equipo necesita un contrato que diga quién la mantiene al día."
+
+#. js-lingui-id: 8G2ZR7
+#: src/engine/metadata-modules/view/utils/parse-view-contract-input-or-throw.util.ts
+msgid "Choose who answers for the view."
+msgstr "Elige quién responde de la vista."
+
+#. js-lingui-id: wUaABQ
+#: src/engine/metadata-modules/view/utils/parse-view-contract-input-or-throw.util.ts
+msgid "Choose who keeps the view up to date."
+msgstr "Elige quién mantiene la vista al día."
+
+#. js-lingui-id: 9MueXn
+#: src/engine/metadata-modules/view/utils/parse-view-contract-input-or-throw.util.ts
+msgid "One of the events is not valid. Check its name, its fields and who reacts to it."
+msgstr "Uno de los eventos no es válido. Revisa su nombre, sus campos y quién reacciona a él."
+
+#. js-lingui-id: 2ceLH6
+#: src/engine/metadata-modules/view/services/view-contract.service.ts
+msgid "Only team views have a contract."
+msgstr "Solo las vistas de equipo tienen contrato."
+
+#. js-lingui-id: wR27qG
+#: src/engine/metadata-modules/view/utils/parse-view-contract-input-or-throw.util.ts
+msgid "Say which records the view shows."
+msgstr "Indica qué registros muestra la vista."
+
+#. js-lingui-id: smev6X
+#: src/engine/metadata-modules/view/services/view-contract.service.ts
+msgid "The agent or workflow that reacts to \"{eventName}\" does not exist. Choose another one."
+msgstr "El agente o el flujo de trabajo que reacciona a «{eventName}» no existe. Elige otro."
+
+#. js-lingui-id: 2mjsxn
+#: src/engine/metadata-modules/view/services/view-contract.service.ts
+msgid "The agent, skill or workflow that keeps the view up to date does not exist. Choose another one."
+msgstr "El agente, la habilidad o el flujo de trabajo que mantiene la vista al día no existe. Elige otro."
+
+#. js-lingui-id: w+ZsmQ
+#: src/engine/metadata-modules/view/services/view-contract.service.ts
+msgid "The contract describes a different object from the one the view shows."
+msgstr "El contrato describe un objeto distinto del que muestra la vista."
+
+#. js-lingui-id: 4VgZS4
+#: src/engine/metadata-modules/view/services/view-contract.service.ts
+msgid "The expiry date of the contract has already passed. Choose a later one or remove it."
+msgstr "La fecha de caducidad del contrato ya ha pasado. Elige una posterior o quítala."
+
+#. js-lingui-id: oUXGNd
+#: src/engine/metadata-modules/view/utils/parse-view-contract-input-or-throw.util.ts
+msgid "The days without changes must be a whole number between 1 and 3650."
+msgstr "Los días sin cambios deben ser un número entero entre 1 y 3650."
+
+#. js-lingui-id: DhbLGr
+#: src/engine/metadata-modules/view/utils/parse-view-contract-input-or-throw.util.ts
+msgid "The expiry date is not valid."
+msgstr "La fecha de caducidad no es válida."
+
+#. js-lingui-id: 0ucko4
+#: src/engine/metadata-modules/view/services/view-contract.service.ts
+msgid "The field \"{fieldName}\" does not exist on the object of the view."
+msgstr "El campo «{fieldName}» no existe en el objeto de la vista."
+
+#. js-lingui-id: Ue0oLQ
+#: src/engine/metadata-modules/view/services/view-contract.service.ts
+msgid "The owner is not a member of the workspace. Choose another one."
+msgstr "El propietario no es miembro del espacio de trabajo. Elige otro."
+
+#. js-lingui-id: l/ehuz
+#: src/engine/metadata-modules/view/utils/parse-view-contract-input-or-throw.util.ts
+msgid "The source of one of the fields is not valid."
+msgstr "El origen de uno de los campos no es válido."
+
+#. js-lingui-id: D+P/Ml
+#: src/engine/metadata-modules/view/utils/parse-view-contract-input-or-throw.util.ts
+msgid "The view contract is not valid."
+msgstr "El contrato de la vista no es válido."

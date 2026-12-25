@@ -29,6 +29,7 @@ import {
   workspaceBlocklistEntryExists,
   workspaceMemberExists,
 } from 'test/integration/graphql/suites/application-role-intersection/utils/read-target-state.util';
+import { allowTeamViewsWithoutContract } from 'test/integration/twenty-config/utils/allow-team-views-without-contract.util';
 import {
   type EachTestingContext,
   eachTestingContextFilter,
@@ -37,6 +38,8 @@ import {
 import { BillingPlanKey } from 'src/engine/core-modules/billing/enums/billing-plan-key.enum';
 import { type BaseGraphQLError } from 'src/engine/core-modules/graphql/utils/graphql-errors.util';
 import { WORKSPACE_MEMBER_DATA_SEED_IDS } from 'src/engine/workspace-manager/dev-seeder/data/constants/workspace-member-data-seeds.constant';
+
+allowTeamViewsWithoutContract();
 
 type TestContext = {
   attempt: (token: string) => Promise<{ errors: BaseGraphQLError[] }>;

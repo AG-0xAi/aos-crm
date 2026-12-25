@@ -5,10 +5,13 @@ import { updateOneObjectMetadata } from 'test/integration/metadata/suites/object
 import { createManyViewFields } from 'test/integration/metadata/suites/view-field/utils/create-many-view-fields.util';
 import { deleteOneViewField } from 'test/integration/metadata/suites/view-field/utils/delete-one-view-field.util';
 import { createOneView } from 'test/integration/metadata/suites/view/utils/create-one-view.util';
+import { allowTeamViewsWithoutContract } from 'test/integration/twenty-config/utils/allow-team-views-without-contract.util';
 import { FieldMetadataType } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
 
 import { type CreateViewFieldInput } from 'src/engine/metadata-modules/view-field/dtos/inputs/create-view-field.input';
+
+allowTeamViewsWithoutContract();
 
 describe('View Field Resolver - Successful Create Many Operations', () => {
   let testSetup: {

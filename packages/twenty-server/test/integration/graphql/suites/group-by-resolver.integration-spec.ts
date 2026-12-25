@@ -23,6 +23,7 @@ import { updateOneObjectMetadata } from 'test/integration/metadata/suites/object
 import { createOneViewFilter } from 'test/integration/metadata/suites/view-filter/utils/create-one-view-filter.util';
 import { createOneView } from 'test/integration/metadata/suites/view/utils/create-one-view.util';
 import { jestExpectToBeDefined } from 'test/utils/jest-expect-to-be-defined.util.test';
+import { allowTeamViewsWithoutContract } from 'test/integration/twenty-config/utils/allow-team-views-without-contract.util';
 import {
   FieldMetadataType,
   OrderByDirection,
@@ -37,6 +38,8 @@ import { type FieldMetadataDTO } from 'src/engine/metadata-modules/field-metadat
 import { type ObjectMetadataDTO } from 'src/engine/metadata-modules/object-metadata/dtos/object-metadata.dto';
 import { PermissionsExceptionMessage } from 'src/engine/metadata-modules/permissions/permissions.exception';
 import { WORKSPACE_MEMBER_DATA_SEED_IDS } from 'src/engine/workspace-manager/dev-seeder/data/constants/workspace-member-data-seeds.constant';
+
+allowTeamViewsWithoutContract();
 
 const client = request(`http://localhost:${APP_PORT}`);
 

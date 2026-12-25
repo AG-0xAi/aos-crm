@@ -9,6 +9,7 @@ import { updateOneOperationFactory } from 'test/integration/graphql/utils/update
 import { findManyObjectMetadata } from 'test/integration/metadata/suites/object-metadata/utils/find-many-object-metadata.util';
 import { createOneView } from 'test/integration/metadata/suites/view/utils/create-one-view.util';
 import { destroyOneView } from 'test/integration/metadata/suites/view/utils/destroy-one-view.util';
+import { allowTeamViewsWithoutContract } from 'test/integration/twenty-config/utils/allow-team-views-without-contract.util';
 import { createConfigVariable } from 'test/integration/twenty-config/utils/create-config-variable.util';
 import { deleteConfigVariable } from 'test/integration/twenty-config/utils/delete-config-variable.util';
 import { getAppProviderByClassName } from 'test/integration/utils/get-app-provider-by-class-name.util';
@@ -135,6 +136,9 @@ const canReadContracts = async () =>
       toolArguments: {},
     })
   ).success;
+
+// The views of this suite are team views made with createView
+allowTeamViewsWithoutContract();
 
 describe('2-51 adoption of the view contract tasks (integration)', () => {
   let contractInstanceCommand: AddViewContractFastInstanceCommand;

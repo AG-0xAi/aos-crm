@@ -2,6 +2,7 @@ import { AddViewContractFastInstanceCommand } from 'src/database/commands/upgrad
 import { BackfillApplicationRegistrationAvailabilityCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-workspace-command-1795300000001-backfill-application-registration-availability.command';
 import { AddViewContractTableCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-workspace-command-1795400000001-add-view-contract-table.command';
 import { BackfillViewContractsCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-workspace-command-1795400000002-backfill-view-contracts.command';
+import { AskForViewContractInSkillsCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-workspace-command-1798164714000-ask-for-view-contract-in-skills.command';
 import { AddViewContractTaskFastInstanceCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-instance-command-fast-1795600000000-add-view-contract-task';
 import { AdoptViewContractTasksCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-workspace-command-1795600000001-adopt-view-contract-tasks.command';
 import { ADD_VIEW_CONTRACT_TASK_UPGRADE_COMMAND_NAME } from 'src/database/commands/upgrade-version-command/2-51/add-view-contract-task-upgrade-command-name.constant';
@@ -23,6 +24,12 @@ const buildReader = () => {
     new AddViewContractTableCommand({} as never, {} as never),
     new BackfillViewContractsCommand(
       {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    ),
+    new AskForViewContractInSkillsCommand(
       {} as never,
       {} as never,
       {} as never,
@@ -56,6 +63,7 @@ describe('view contract in the upgrade sequence', () => {
   const tableStep = findStep(1795400000001);
   const backfillStep = findStep(1795400000002);
   const adoptStep = findStep(1795600000001);
+  const skillsStep = findStep(1798164714000);
 
   const getPendingNames = (cursor: WorkspaceUpgradeStep) =>
     reader
@@ -82,10 +90,15 @@ describe('view contract in the upgrade sequence', () => {
       tableStep.name,
       backfillStep.name,
       adoptStep.name,
+      skillsStep.name,
     ]);
   });
 
+  it('still runs the skills step on a workspace that already adopted the tasks', () => {
+    expect(getPendingNames(adoptStep)).toEqual([skillsStep.name]);
+  });
+
   it('is not pending again once completed', () => {
-    expect(getPendingNames(adoptStep)).toEqual([]);
+    expect(getPendingNames(skillsStep)).toEqual([]);
   });
 });

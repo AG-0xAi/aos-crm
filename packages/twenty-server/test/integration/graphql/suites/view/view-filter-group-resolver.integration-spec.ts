@@ -20,6 +20,7 @@ import { updateOneObjectMetadata } from 'test/integration/metadata/suites/object
 import { destroyOneView } from 'test/integration/metadata/suites/view/utils/destroy-one-view.util';
 import { assertViewFilterGroupStructure } from 'test/integration/utils/view-test.util';
 import { jestExpectToBeDefined } from 'test/utils/jest-expect-to-be-defined.util.test';
+import { allowTeamViewsWithoutContract } from 'test/integration/twenty-config/utils/allow-team-views-without-contract.util';
 import { ViewFilterGroupLogicalOperator } from 'twenty-shared/types';
 
 import { ErrorCode } from 'src/engine/core-modules/graphql/utils/graphql-errors.util';
@@ -28,6 +29,8 @@ import {
   generateViewFilterGroupExceptionMessage,
   ViewFilterGroupExceptionMessageKey,
 } from 'src/engine/metadata-modules/view-filter-group/exceptions/view-filter-group.exception';
+
+allowTeamViewsWithoutContract();
 
 const TEST_NOT_EXISTING_VIEW_FILTER_GROUP_ID =
   '20202020-0000-4000-8000-000000000002';

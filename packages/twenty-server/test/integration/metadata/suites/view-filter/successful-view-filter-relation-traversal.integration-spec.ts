@@ -5,7 +5,10 @@ import { updateOneViewFilter } from 'test/integration/metadata/suites/view-filte
 import { createOneView } from 'test/integration/metadata/suites/view/utils/create-one-view.util';
 import { destroyOneView } from 'test/integration/metadata/suites/view/utils/destroy-one-view.util';
 import { jestExpectToBeDefined } from 'test/utils/jest-expect-to-be-defined.util.test';
+import { allowTeamViewsWithoutContract } from 'test/integration/twenty-config/utils/allow-team-views-without-contract.util';
 import { ViewFilterOperand, ViewType } from 'twenty-shared/types';
+
+allowTeamViewsWithoutContract();
 
 // Round-trip of relation-traversal view filters (the one-hop
 // `relationTargetFieldMetadataId` carried alongside the source relation

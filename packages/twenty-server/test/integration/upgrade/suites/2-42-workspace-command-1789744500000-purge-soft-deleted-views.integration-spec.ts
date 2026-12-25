@@ -10,6 +10,7 @@ import { createOneViewSort } from 'test/integration/metadata/suites/view-sort/ut
 import { createOneView } from 'test/integration/metadata/suites/view/utils/create-one-view.util';
 import { getAppProviderByClassName } from 'test/integration/utils/get-app-provider-by-class-name.util';
 import { getCoreRepository } from 'test/integration/utils/get-core-repository.util';
+import { allowTeamViewsWithoutContract } from 'test/integration/twenty-config/utils/allow-team-views-without-contract.util';
 import {
   FieldMetadataType,
   ViewFilterGroupLogicalOperator,
@@ -31,6 +32,8 @@ import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager
 import { type WorkspaceCacheService } from 'src/engine/workspace-cache/services/workspace-cache.service';
 import { SEED_APPLE_WORKSPACE_ID } from 'src/engine/workspace-manager/dev-seeder/core/constants/seeder-workspaces.constant';
 import { TWENTY_STANDARD_APPLICATION } from 'src/engine/workspace-manager/twenty-standard-application/constants/twenty-standard-applications';
+
+allowTeamViewsWithoutContract();
 
 const authContext = buildSystemAuthContext(SEED_APPLE_WORKSPACE_ID);
 

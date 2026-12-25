@@ -12,9 +12,12 @@ import {
 import { createTestViewWithRestApi } from 'test/integration/rest/utils/view-rest-api.util';
 import { generateRecordName } from 'test/integration/utils/generate-record-name';
 import { assertViewStructure } from 'test/integration/utils/view-test.util';
+import { allowTeamViewsWithoutContract } from 'test/integration/twenty-config/utils/allow-team-views-without-contract.util';
 import { ViewOpenRecordIn, ViewType } from 'twenty-shared/types';
 
 import { type ViewDTO } from 'src/engine/metadata-modules/view/dtos/view.dto';
+
+allowTeamViewsWithoutContract();
 
 describe('View REST API', () => {
   let testObjectMetadataId: string;

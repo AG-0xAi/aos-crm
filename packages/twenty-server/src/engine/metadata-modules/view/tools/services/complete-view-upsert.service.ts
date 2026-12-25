@@ -52,7 +52,7 @@ type ViewUpsertRootOperations = Pick<
   viewUniversalIdentifier?: string;
 };
 
-// Backs the AI `upsert_complete_view` tool: upserts a view together with its
+// Backs the AI view write tools: upserts a view together with its
 // fields, filters and sorts in a single workspace migration.
 @Injectable()
 export class CompleteViewUpsertService {
@@ -105,8 +105,10 @@ export class CompleteViewUpsertService {
   }): Promise<ViewDTO> {
     await this.viewContractService.assertViewCanBeSaved({
       workspaceId,
+      userWorkspaceId,
       viewId: existingViewId,
       objectMetadataId,
+      type,
       visibility,
       contract,
       isContractRequired: true,
@@ -263,10 +265,12 @@ export class CompleteViewUpsertService {
           viewId,
           contract,
           workspaceId,
+          userWorkspaceId,
         });
       } else if (previousVisibility === ViewVisibility.WORKSPACE) {
         await this.viewContractService.validateAndUpsert(viewId, contract, {
           workspaceId,
+          userWorkspaceId,
         });
       } else {
         // LEAN-DEBT: if storing the contract fails here, only the visibility
@@ -276,6 +280,7 @@ export class CompleteViewUpsertService {
           viewId,
           contract,
           workspaceId,
+          userWorkspaceId,
           previousVisibility,
         });
       }

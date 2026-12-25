@@ -15,9 +15,12 @@ import {
 } from 'test/integration/rest/utils/view-rest-api.util';
 import { assertViewFilterStructure } from 'test/integration/utils/view-test.util';
 import { jestExpectToBeDefined } from 'test/utils/jest-expect-to-be-defined.util.test';
+import { allowTeamViewsWithoutContract } from 'test/integration/twenty-config/utils/allow-team-views-without-contract.util';
 import { FieldMetadataType, ViewFilterOperand } from 'twenty-shared/types';
 
 import { type ViewFilterDTO } from 'src/engine/metadata-modules/view-filter/dtos/view-filter.dto';
+
+allowTeamViewsWithoutContract();
 
 describe('View Filter REST API', () => {
   let testObjectMetadataId: string;

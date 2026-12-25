@@ -114,7 +114,7 @@ exports[`MCP view tools (integration) should describe the view tools to the mode
       "properties": {
         "contract": {
           "additionalProperties": false,
-          "description": "The full contract. It replaces the existing one.",
+          "description": "The full contract. It replaces the existing one, so send its current owner too if it should not change.",
           "properties": {
             "events": {
               "description": "Required, [] when nothing updates the view automatically. Events that keep the view up to date.",
@@ -209,7 +209,7 @@ exports[`MCP view tools (integration) should describe the view tools to the mode
               "type": "array",
             },
             "ownerWorkspaceMemberId": {
-              "description": "Required. Workspace member who answers for the view.",
+              "description": "Workspace member who answers for the view. Defaults to the member who asks. Required only when nobody does, as with an API key or an app.",
               "format": "uuid",
               "type": "string",
             },
@@ -343,7 +343,7 @@ DECLARATIVE CHILDREN (replace semantics): fields, filters, and sorts each descri
 - Omitting the key leaves existing entries untouched.
 This means you never need to fetch child ids to edit a view — just pass the desired end state. For surgical single-entry edits, the granular tools (create_view_filter, update_view_sort, etc.) remain available.
 
-CONTRACT: a view that ends up with visibility WORKSPACE needs a contract. Without one the call fails with VIEW_CONTRACT_REQUIRED and lists what is missing. If an event of the contract has no active trigger, the view is saved, its contract is INCOMPLETE and its owner gets a task.
+CONTRACT: creating a WORKSPACE view, publishing an UNLISTED one, or turning a WORKSPACE *_WIDGET view into another type needs a contract. Without one the call fails with VIEW_CONTRACT_REQUIRED and lists what is missing. Any other edit of a view that already is WORKSPACE does not need it, nor do the *_WIDGET types that back a dashboard widget. If an event of the contract has no active trigger, the view is saved, its contract is INCOMPLETE and its owner gets a task.
 
 VIEW TYPES: TABLE (default), LIST, KANBAN (requires mainGroupByFieldName, a SELECT field), CALENDAR (requires calendarFieldName + calendarLayout).
 
@@ -381,7 +381,7 @@ RESULT: the full resulting configuration, in the same shape as get_view. A chang
         },
         "contract": {
           "additionalProperties": false,
-          "description": "View contract: who keeps the view up to date and how. Required for a WORKSPACE view that has none yet; replaces the existing one. Not allowed on UNLISTED views.",
+          "description": "View contract: who keeps the view up to date and how. Required when the view has none and is created as WORKSPACE, goes from UNLISTED to WORKSPACE or, being WORKSPACE, changes from a *_WIDGET type to another. Never for the *_WIDGET types. Replaces the existing one. Not allowed on UNLISTED views.",
           "properties": {
             "events": {
               "description": "Required, [] when nothing updates the view automatically. Events that keep the view up to date.",
@@ -476,7 +476,7 @@ RESULT: the full resulting configuration, in the same shape as get_view. A chang
               "type": "array",
             },
             "ownerWorkspaceMemberId": {
-              "description": "Required. Workspace member who answers for the view.",
+              "description": "Workspace member who answers for the view. Defaults to the member who asks. Required only when nobody does, as with an API key or an app.",
               "format": "uuid",
               "type": "string",
             },
@@ -727,7 +727,7 @@ RESULT: the full resulting configuration, in the same shape as get_view. A chang
     "name": "upsert_complete_view",
   },
   {
-    "description": "Create a new view for an object. Views define how records are displayed. For KANBAN views, mainGroupByFieldName is required and must be a SELECT field (e.g., "stage", "status"). For CALENDAR views, calendarFieldName and calendarLayout are required. WORKSPACE views need a contract, otherwise the call fails with VIEW_CONTRACT_REQUIRED and lists what is missing.",
+    "description": "Create a new view for an object. Views define how records are displayed. For KANBAN views, mainGroupByFieldName is required and must be a SELECT field (e.g., "stage", "status"). For CALENDAR views, calendarFieldName and calendarLayout are required. WORKSPACE views need a contract, except the *_WIDGET types that back a dashboard widget: without it the call fails with VIEW_CONTRACT_REQUIRED and lists what is missing.",
     "inputSchema": {
       "properties": {
         "calendarEndFieldName": {
@@ -749,7 +749,7 @@ RESULT: the full resulting configuration, in the same shape as get_view. A chang
         },
         "contract": {
           "additionalProperties": false,
-          "description": "View contract: who keeps the view up to date and how. Required when visibility is WORKSPACE, not allowed when it is UNLISTED.",
+          "description": "View contract: who keeps the view up to date and how. Required when visibility is WORKSPACE, except for the *_WIDGET types. Not allowed when it is UNLISTED.",
           "properties": {
             "events": {
               "description": "Required, [] when nothing updates the view automatically. Events that keep the view up to date.",
@@ -844,7 +844,7 @@ RESULT: the full resulting configuration, in the same shape as get_view. A chang
               "type": "array",
             },
             "ownerWorkspaceMemberId": {
-              "description": "Required. Workspace member who answers for the view.",
+              "description": "Workspace member who answers for the view. Defaults to the member who asks. Required only when nobody does, as with an API key or an app.",
               "format": "uuid",
               "type": "string",
             },
@@ -980,7 +980,7 @@ RESULT: the full resulting configuration, in the same shape as get_view. A chang
     "name": "create_view",
   },
   {
-    "description": "Update an existing view. Accepts the same properties as upsert_complete_view (name, icon, type, visibility, group-by, kanban aggregate, calendar, fields, filters, sorts, contract) and returns the resulting configuration. Omitted properties are left untouched. Publishing a view as WORKSPACE requires a contract: send it in the same call unless the view already has one, or the call fails with VIEW_CONTRACT_REQUIRED.",
+    "description": "Update an existing view. Accepts the same properties as upsert_complete_view (name, icon, type, visibility, group-by, kanban aggregate, calendar, fields, filters, sorts, contract) and returns the resulting configuration. Omitted properties are left untouched. Publishing an UNLISTED view as WORKSPACE requires a contract: send it in the same call unless the view already has one, or the call fails with VIEW_CONTRACT_REQUIRED. So does giving a WORKSPACE view of a *_WIDGET type a type that is not a widget. Any other edit of a view that already is WORKSPACE does not.",
     "inputSchema": {
       "$defs": {
         "__schema0": {
@@ -1014,7 +1014,7 @@ RESULT: the full resulting configuration, in the same shape as get_view. A chang
         },
         "contract": {
           "additionalProperties": false,
-          "description": "View contract: who keeps the view up to date and how. Required for a WORKSPACE view that has none yet; replaces the existing one. Not allowed on UNLISTED views.",
+          "description": "View contract: who keeps the view up to date and how. Required when the view has none and is created as WORKSPACE, goes from UNLISTED to WORKSPACE or, being WORKSPACE, changes from a *_WIDGET type to another. Never for the *_WIDGET types. Replaces the existing one. Not allowed on UNLISTED views.",
           "properties": {
             "events": {
               "description": "Required, [] when nothing updates the view automatically. Events that keep the view up to date.",
@@ -1109,7 +1109,7 @@ RESULT: the full resulting configuration, in the same shape as get_view. A chang
               "type": "array",
             },
             "ownerWorkspaceMemberId": {
-              "description": "Required. Workspace member who answers for the view.",
+              "description": "Workspace member who answers for the view. Defaults to the member who asks. Required only when nobody does, as with an API key or an app.",
               "format": "uuid",
               "type": "string",
             },

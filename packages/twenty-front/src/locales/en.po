@@ -17699,6 +17699,11 @@ msgstr "No limit matches your search."
 msgid "No list"
 msgstr "No list"
 
+#. js-lingui-id: ZtpOLD
+#: src/modules/views/view-contract/utils/buildViewContractResponsibleSelectOptions.ts
+msgid "No longer exists"
+msgstr "No longer exists"
+
 #. js-lingui-id: vV85hO
 #: src/modules/workflow/workflow-steps/workflow-actions/components/WorkflowRunStepLogsDetail.tsx
 msgid "No logs were recorded for this step."
@@ -30238,3 +30243,407 @@ msgstr "Use your mailbox password. If your account is hosted in Europe and won't
 #: src/modules/settings/accounts/constants/MailProviderPresets.ts
 msgid "Use your email password, not your GoDaddy account password. If your GoDaddy email is Microsoft 365, choose Microsoft 365."
 msgstr "Use your email password, not your GoDaddy account password. If your GoDaddy email is Microsoft 365, choose Microsoft 365."
+
+#. js-lingui-id: GbyfyX
+#: src/modules/views/view-contract/utils/getViewContractDraftMissingItems.ts
+msgid "a freshness between 1 and {MAX_FRESHNESS_DAYS} days"
+msgstr "a freshness between 1 and {MAX_FRESHNESS_DAYS} days"
+
+#. js-lingui-id: OfkEuK
+#: src/modules/views/view-contract/components/ViewContractEventCard.tsx
+msgid "A record is created"
+msgstr "A record is created"
+
+#. js-lingui-id: U71+WY
+#: src/modules/views/view-contract/components/ViewContractEventCard.tsx
+msgid "A record is created or updated"
+msgstr "A record is created or updated"
+
+#. js-lingui-id: 2QX7lU
+#: src/modules/views/view-contract/components/ViewContractEventCard.tsx
+msgid "A record is deleted"
+msgstr "A record is deleted"
+
+#. js-lingui-id: qWNNz4
+#: src/modules/views/view-contract/components/ViewContractEventCard.tsx
+msgid "A record is updated"
+msgstr "A record is updated"
+
+#. js-lingui-id: HTtycs
+#: src/modules/views/view-contract/components/ViewContractDialog.tsx
+msgid "A team view says what it is for, where its data comes from and who keeps it up to date."
+msgstr "A team view says what it is for, where its data comes from and who keeps it up to date."
+
+#. js-lingui-id: ZIN9Ga
+#: src/modules/views/view-contract/components/ViewContractForm.tsx
+msgid "A workflow"
+msgstr "A workflow"
+
+#. js-lingui-id: e2ygq+
+#: src/modules/views/view-contract/components/ViewContractForm.tsx
+msgid "Add event"
+msgstr "Add event"
+
+#. js-lingui-id: Ln5gSd
+#: src/modules/views/view-contract/components/ViewContractForm.tsx
+msgid "An agent"
+msgstr "An agent"
+
+#. js-lingui-id: 9ZkDu/
+#: src/modules/views/view-contract/components/ViewContractForm.tsx
+msgid "An integration"
+msgstr "An integration"
+
+#. js-lingui-id: PPDiGD
+#: src/modules/settings/view-contracts/components/SettingsViewContractsList.tsx
+msgid "Any object"
+msgstr "Any object"
+
+#. js-lingui-id: 5kIKKa
+#: src/modules/settings/view-contracts/components/SettingsViewContractsList.tsx
+msgid "Any status"
+msgstr "Any status"
+
+#. js-lingui-id: 8autfS
+#: src/modules/views/view-contract/components/ViewContractTriggerCheckCallout.tsx
+msgid "Checking the triggers of the events..."
+msgstr "Checking the triggers of the events..."
+
+#. js-lingui-id: n5pKYf
+#: src/modules/views/view-contract/components/ViewContractForm.tsx
+msgid "Choose a member"
+msgstr "Choose a member"
+
+#. js-lingui-id: xUhTCP
+#: src/modules/views/view-contract/components/ViewContractForm.tsx
+msgid "Choose a source"
+msgstr "Choose a source"
+
+#. js-lingui-id: FrMApV
+#: src/modules/views/view-contract/components/ViewContractForm.tsx
+msgid "Choose an agent, skill or workflow"
+msgstr "Choose an agent, skill or workflow"
+
+#. js-lingui-id: RZ/naR
+#: src/modules/views/view-contract/components/ViewContractEventCard.tsx
+msgid "Choose an event"
+msgstr "Choose an event"
+
+#. js-lingui-id: WzeXLS
+#: src/modules/views/view-contract/components/ViewContractEventCard.tsx
+msgid "Choose fields"
+msgstr "Choose fields"
+
+#. js-lingui-id: ks5OGD
+#: src/modules/object-record/object-options-dropdown/components/ObjectOptionsDropdownCustomView.tsx
+msgid "Contract"
+msgstr "Contract"
+
+#. js-lingui-id: E0iAQG
+#: src/modules/views/view-contract/hooks/useSaveViewContract.ts
+msgid "Contract saved"
+msgstr "Contract saved"
+
+#. js-lingui-id: 85OvDT
+#: src/modules/views/view-contract/hooks/useSaveViewContract.ts
+msgid "Contract saved as Incomplete. Its owner has a task to complete it."
+msgstr "Contract saved as Incomplete. Its owner has a task to complete it."
+
+#. js-lingui-id: wd0dHU
+#: src/modules/views/view-contract/components/ViewContractForm.tsx
+msgid "Days without changes before it is outdated"
+msgstr "Days without changes before it is outdated"
+
+#. js-lingui-id: T5OXZt
+#: src/modules/views/view-contract/components/ViewContractForm.tsx
+msgid "Decide which proposals to chase this week"
+msgstr "Decide which proposals to chase this week"
+
+#. js-lingui-id: BIScyG
+#: src/modules/views/view-contract/components/ViewContractEventCard.tsx
+#: src/modules/views/view-contract/components/ViewContractEventCard.tsx
+msgid "Event {eventNumber}"
+msgstr "Event {eventNumber}"
+
+#. js-lingui-id: 2/9iZ+
+#: src/modules/views/view-contract/components/ViewContractForm.tsx
+msgid "Events that update it"
+msgstr "Events that update it"
+
+#. js-lingui-id: onSUAI
+#: src/modules/views/view-contract/components/ViewContractForm.tsx
+msgid "Expires on (optional)"
+msgstr "Expires on (optional)"
+
+#. js-lingui-id: 5MZnHx
+#: src/modules/views/view-contract/components/ViewContractEventCard.tsx
+msgid "Fields it writes"
+msgstr "Fields it writes"
+
+#. js-lingui-id: AHWM9N
+#: src/modules/views/view-contract/components/ViewContractForm.tsx
+#: src/modules/views/view-contract/utils/buildViewContractResponsibleSelectOptions.ts
+msgid "Integration"
+msgstr "Integration"
+
+#. js-lingui-id: NHSee4
+#: src/modules/views/view-contract/components/ViewContractForm.tsx
+msgid "It is calculated"
+msgstr "It is calculated"
+
+#. js-lingui-id: F7aEvN
+#: src/modules/settings/view-contracts/components/SettingsViewContractsList.tsx
+msgid "Last data change"
+msgstr "Last data change"
+
+#. js-lingui-id: 128Y1S
+#: src/modules/settings/view-contracts/components/SettingsViewContractsList.tsx
+msgid "Last review"
+msgstr "Last review"
+
+#. js-lingui-id: sCV5Yc
+#: src/modules/views/view-contract/components/ViewContractEventCard.tsx
+msgid "Name of the event"
+msgstr "Name of the event"
+
+#. js-lingui-id: GNbWvy
+#: src/modules/views/view-contract/components/ViewContractEventCard.tsx
+msgid "Name of the integration"
+msgstr "Name of the integration"
+
+#. js-lingui-id: h5VZaN
+#: src/modules/views/view-contract/components/ViewContractTriggerCheckCallout.tsx
+msgid "No active trigger covers: {eventNames}. You can save it anyway, and {ownerName} will get a task to complete it."
+msgstr "No active trigger covers: {eventNames}. You can save it anyway, and {ownerName} will get a task to complete it."
+
+#. js-lingui-id: zxQ5Vl
+#: src/modules/views/view-contract/components/ViewContractTriggerCheckCallout.tsx
+msgid "No active trigger covers: {eventNames}. You can save it anyway, and the owner will get a task to complete it."
+msgstr "No active trigger covers: {eventNames}. You can save it anyway, and the owner will get a task to complete it."
+
+#. js-lingui-id: 2r4Wga
+#: src/modules/settings/view-contracts/utils/getViewContractStatusBadge.ts
+msgid "No contract"
+msgstr "No contract"
+
+#. js-lingui-id: ytGqWq
+#: src/modules/settings/view-contracts/components/SettingsViewContractsList.tsx
+msgid "No team view matches these filters"
+msgstr "No team view matches these filters"
+
+#. js-lingui-id: UzToyn
+#: src/modules/views/view-contract/components/ViewContractEventCard.tsx
+msgid "Not chosen"
+msgstr "Not chosen"
+
+#. js-lingui-id: HOBq4c
+#: src/modules/views/view-contract/components/ViewContractForm.tsx
+msgid "Open opportunities with a proposal sent"
+msgstr "Open opportunities with a proposal sent"
+
+#. js-lingui-id: wV73Pg
+#: src/modules/settings/view-contracts/utils/getViewContractStatusBadge.ts
+msgid "Outdated"
+msgstr "Outdated"
+
+#. js-lingui-id: l0SmOY
+#: src/modules/views/view-contract/utils/getViewContractDraftMissingItems.ts
+msgid "owner"
+msgstr "owner"
+
+#. js-lingui-id: 1UMUnn
+#: src/modules/views/view-contract/components/ViewContractEventCard.tsx
+msgid "Proposal sent"
+msgstr "Proposal sent"
+
+#. js-lingui-id: zQslRv
+#: src/modules/views/view-contract/utils/getViewContractDraftMissingItems.ts
+msgid "purpose"
+msgstr "purpose"
+
+#. js-lingui-id: OXHEl5
+#: src/modules/views/view-contract/components/ViewContractEventCard.tsx
+msgid "Remove event {eventNumber}"
+msgstr "Remove event {eventNumber}"
+
+#. js-lingui-id: ujAmFD
+#: src/modules/views/view-contract/components/ViewContractForm.tsx
+msgid "Save contract"
+msgstr "Save contract"
+
+#. js-lingui-id: dbQOxU
+#: src/modules/views/view-contract/components/ViewContractDialog.tsx
+msgid "Share the view with your team"
+msgstr "Share the view with your team"
+
+#. js-lingui-id: Kkv4rH
+#: src/modules/views/view-contract/components/ViewContractForm.tsx
+msgid "Share with the team"
+msgstr "Share with the team"
+
+#. js-lingui-id: M4Sof7
+#: src/modules/views/view-contract/components/ViewContractForm.tsx
+msgid "Someone types it"
+msgstr "Someone types it"
+
+#. js-lingui-id: IuByWx
+#: src/modules/views/view-contract/components/ViewContractForm.tsx
+msgid "Someone types the rest"
+msgstr "Someone types the rest"
+
+#. js-lingui-id: aQyGJc
+#: src/modules/views/view-contract/components/ViewContractEventCard.tsx
+msgid "Something else"
+msgstr "Something else"
+
+#. js-lingui-id: 4e6PX3
+#: src/modules/views/view-contract/components/ViewContractForm.tsx
+msgid "Source of {fieldLabel}"
+msgstr "Source of {fieldLabel}"
+
+#. js-lingui-id: ogfWXt
+#: src/modules/views/view-contract/components/ViewContractForm.tsx
+msgid "Source of each field"
+msgstr "Source of each field"
+
+#. js-lingui-id: Nhvn5r
+#: src/modules/views/view-contract/components/ViewContractForm.tsx
+msgid "Still missing: {missingItemsText}"
+msgstr "Still missing: {missingItemsText}"
+
+#. js-lingui-id: lYgs9T
+#: src/modules/settings/view-contracts/components/SettingsViewContractsList.tsx
+msgid "Team views"
+msgstr "Team views"
+
+#. js-lingui-id: T2FIyU
+#: src/modules/object-record/object-options-dropdown/components/ObjectOptionsDropdownVisibilityContent.tsx
+msgid "Team views require manage views permission"
+msgstr "Team views require manage views permission"
+
+#. js-lingui-id: INEqxa
+#: src/modules/views/view-contract/components/ViewContractDialogContent.tsx
+msgid "The contract could not be loaded"
+msgstr "The contract could not be loaded"
+
+#. js-lingui-id: Pzn5Q0
+#: src/modules/views/view-contract/components/ViewContractForm.tsx
+msgid "The contract was not saved"
+msgstr "The contract was not saved"
+
+#. js-lingui-id: uF0xt5
+#: src/modules/settings/view-contracts/components/SettingsViewContractsList.tsx
+msgid "The contracts could not be loaded"
+msgstr "The contracts could not be loaded"
+
+#. js-lingui-id: TkbARi
+#: src/modules/views/view-contract/utils/getViewContractDraftMissingItems.ts
+msgid "the name, fields and integration of every event"
+msgstr "the name, fields and integration of every event"
+
+#. js-lingui-id: 1AX5Vm
+#: src/modules/views/view-contract/utils/getViewContractDraftMissingItems.ts
+msgid "the source of every field"
+msgstr "the source of every field"
+
+#. js-lingui-id: rUKwGH
+#: src/modules/views/view-contract/components/ViewContractTriggerCheckCallout.tsx
+msgid "The triggers could not be checked"
+msgstr "The triggers could not be checked"
+
+#. js-lingui-id: yur6VS
+#: src/modules/views/view-contract/components/ViewContractForm.tsx
+msgid "The view was not shared"
+msgstr "The view was not shared"
+
+#. js-lingui-id: hk+9ro
+#: src/modules/settings/view-contracts/components/SettingsViewContractsList.tsx
+msgid "There are no team views yet"
+msgstr "There are no team views yet"
+
+#. js-lingui-id: 6EI/IQ
+#: src/modules/views/view-contract/components/ViewContractTriggerCheckCallout.tsx
+msgid "This contract will be Incomplete"
+msgstr "This contract will be Incomplete"
+
+#. js-lingui-id: rIOkYf
+#: src/modules/settings/view-contracts/components/SettingsViewContractsList.tsx
+msgid "Unknown member"
+msgstr "Unknown member"
+
+#. js-lingui-id: cEClvg
+#: src/modules/views/view-contract/components/ViewContractDialogContent.tsx
+msgid "Unnamed member"
+msgstr "Unnamed member"
+
+#. js-lingui-id: 8sLe4/
+#: src/modules/views/view-contract/components/ViewContractDialog.tsx
+msgid "View contract"
+msgstr "View contract"
+
+#. js-lingui-id: G+h7tS
+#: src/modules/settings/hooks/useSettingsNavigationItems.tsx
+#: src/pages/settings/view-contracts/SettingsViewContracts.tsx
+#: src/pages/settings/view-contracts/SettingsViewContracts.tsx
+msgid "View contracts"
+msgstr "View contracts"
+
+#. js-lingui-id: swmOFF
+#: src/modules/views/view-contract/components/ViewContractForm.tsx
+msgid "What changes the data and who reacts to it. Leave it empty if nothing updates the view automatically."
+msgstr "What changes the data and who reacts to it. Leave it empty if nothing updates the view automatically."
+
+#. js-lingui-id: 1uqEQx
+#: src/modules/views/view-contract/components/ViewContractEventCard.tsx
+msgid "What happens"
+msgstr "What happens"
+
+#. js-lingui-id: fxIsU+
+#: src/modules/views/view-contract/components/ViewContractForm.tsx
+msgid "What is this view for?"
+msgstr "What is this view for?"
+
+#. js-lingui-id: oM8ctz
+#: src/modules/views/view-contract/components/ViewContractForm.tsx
+msgid "Where the value of each field in the view comes from"
+msgstr "Where the value of each field in the view comes from"
+
+#. js-lingui-id: 7GrBxS
+#: src/modules/views/view-contract/components/ViewContractForm.tsx
+msgid "Which records does it show?"
+msgstr "Which records does it show?"
+
+#. js-lingui-id: Tc6JCK
+#: src/modules/views/view-contract/utils/getViewContractDraftMissingItems.ts
+msgid "which records it shows"
+msgstr "which records it shows"
+
+#. js-lingui-id: nYdKrh
+#: src/modules/settings/view-contracts/components/SettingsViewContractsList.tsx
+msgid "Who answers for each team view and whether something keeps it up to date"
+msgstr "Who answers for each team view and whether something keeps it up to date"
+
+#. js-lingui-id: wzw23q
+#: src/modules/views/view-contract/components/ViewContractForm.tsx
+msgid "Who answers for it?"
+msgstr "Who answers for it?"
+
+#. js-lingui-id: jSSesX
+#: src/modules/views/view-contract/utils/getViewContractDraftMissingItems.ts
+msgid "who keeps it up to date"
+msgstr "who keeps it up to date"
+
+#. js-lingui-id: ak7ZwK
+#: src/modules/views/view-contract/components/ViewContractForm.tsx
+msgid "Who keeps the view up to date?"
+msgstr "Who keeps the view up to date?"
+
+#. js-lingui-id: M7yKPw
+#: src/modules/views/view-contract/components/ViewContractEventCard.tsx
+msgid "Who reacts to it"
+msgstr "Who reacts to it"
+
+#. js-lingui-id: EmCyFa
+#: src/modules/views/view-contract/components/ViewContractTriggerCheckCallout.tsx
+msgid "You can still save. If an event has no active trigger, the contract will be Incomplete and its owner will get a task."
+msgstr "You can still save. If an event has no active trigger, the contract will be Incomplete and its owner will get a task."

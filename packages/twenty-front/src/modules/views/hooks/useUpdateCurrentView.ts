@@ -12,6 +12,8 @@ import { type GraphQLView } from '@/views/types/GraphQLView';
 import { type View } from '@/views/types/View';
 import { type ViewGroup } from '@/views/types/ViewGroup';
 import { type ViewType } from '@/views/types/ViewType';
+import { useOpenViewContractDialog } from '@/views/view-contract/hooks/useOpenViewContractDialog';
+import { isViewContractRequiredError } from '@/views/view-contract/utils/isViewContractRequiredError';
 import { convertUpdateViewInputToGql } from '@/views/utils/convertUpdateViewInputToGql';
 import { useCallback, useMemo } from 'react';
 import { isDefined } from 'twenty-shared/utils';
@@ -33,6 +35,7 @@ export const useUpdateCurrentView = () => {
   const store = useStore();
 
   const [updateOneView] = useMutation(UpdateViewDocument);
+  const { openViewContractDialog } = useOpenViewContractDialog();
 
   const getViewGroupsToCreateAtViewUpdate = useMemo(() => {
     return ({
@@ -110,12 +113,23 @@ export const useUpdateCurrentView = () => {
       if (isDefined(currentViewId)) {
         const input = convertUpdateViewInputToGql(view);
 
-        await updateOneView({
-          variables: {
-            id: currentViewId,
-            input,
-          },
-        });
+        try {
+          await updateOneView({
+            variables: {
+              id: currentViewId,
+              input,
+            },
+          });
+        } catch (error) {
+          if (isViewContractRequiredError(error)) {
+            openViewContractDialog({
+              viewId: currentViewId,
+              shouldPublish: true,
+            });
+          }
+
+          throw error;
+        }
 
         if (
           input.mainGroupByFieldMetadataId !== undefined &&
@@ -148,6 +162,7 @@ export const useUpdateCurrentView = () => {
       getViewGroupsToCreateAtViewUpdate,
       loadRecordIndexStates,
       objectMetadataItem,
+      openViewContractDialog,
       setRecordIndexViewType,
       store,
       updateOneView,

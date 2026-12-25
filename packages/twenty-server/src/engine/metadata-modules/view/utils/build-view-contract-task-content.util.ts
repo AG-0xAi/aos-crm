@@ -6,6 +6,15 @@ import { buildUndeclaredViewContractTaskTitle } from 'src/engine/metadata-module
 
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
 
+const MISSING_ITEM_LABELS: Record<string, string> = {
+  purpose: 'para qué sirve',
+  universe: 'qué registros muestra',
+  fieldSources: 'el origen de cada campo',
+  events: 'los eventos',
+  responsible: 'quién la mantiene al día',
+  ownerWorkspaceMemberId: 'el propietario',
+};
+
 const quote = (values: string[]): string =>
   values.map((value) => `«${value}»`).join(', ');
 
@@ -60,7 +69,7 @@ const buildStatusContent = ({
               isArchivingEnabled,
             }),
             lines: [
-              `Falta por declarar: ${missingItems.join(', ')}.`,
+              `Falta por declarar: ${missingItems.map((item) => MISSING_ITEM_LABELS[item] ?? item).join(', ')}.`,
               ...archiveLines,
             ],
           }

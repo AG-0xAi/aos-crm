@@ -14,6 +14,7 @@ import { TooltipDelay } from '@/ui/layout/tooltip/constants/TooltipDelay';
 import { useAtomComponentStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomComponentStateValue';
 import { useCanPersistViewChanges } from '@/views/hooks/useCanPersistViewChanges';
 import { useGetCurrentViewOnly } from '@/views/hooks/useGetCurrentViewOnly';
+import { useOpenViewContractDialog } from '@/views/view-contract/hooks/useOpenViewContractDialog';
 import { useUpdateCurrentView } from '@/views/hooks/useUpdateCurrentView';
 import { useLingui } from '@lingui/react/macro';
 import { createPath, useLocation } from 'react-router-dom';
@@ -33,7 +34,9 @@ import { useCopyToClipboard } from '~/hooks/useCopyToClipboard';
 export const ObjectOptionsDropdownVisibilityContent = () => {
   const { t } = useLingui();
   const location = useLocation();
-  const { resetContent, dropdownId } = useObjectOptionsDropdown();
+  const { resetContent, closeDropdown, dropdownId } =
+    useObjectOptionsDropdown();
+  const { openViewContractDialog } = useOpenViewContractDialog();
   const { currentView } = useGetCurrentViewOnly();
   const { updateCurrentView } = useUpdateCurrentView();
   const { copyToClipboard } = useCopyToClipboard();
@@ -52,6 +55,20 @@ export const ObjectOptionsDropdownVisibilityContent = () => {
 
   const handleVisibilityChange = (visibility: ViewVisibility) => {
     if (!canPersistChanges || !currentView) return;
+
+    if (currentView.visibility === visibility) {
+      resetContent();
+
+      return;
+    }
+
+    if (visibility === ViewVisibility.WORKSPACE) {
+      closeDropdown();
+      openViewContractDialog({ viewId: currentView.id, shouldPublish: true });
+
+      return;
+    }
+
     updateCurrentView({
       visibility,
     });
@@ -95,7 +112,7 @@ export const ObjectOptionsDropdownVisibilityContent = () => {
             }
           >
             <Tooltip
-              content={t`Workspace views require manage views permission`}
+              content={t`Team views require manage views permission`}
               positionMethod="fixed"
               delay={TooltipDelay.mediumDelay}
               disabled={!!hasViewsPermission}
@@ -113,7 +130,7 @@ export const ObjectOptionsDropdownVisibilityContent = () => {
                   indicator="check"
                   description={t`Everyone`}
                   startIcon={<IconCircle />}
-                >{t`Workspace`}</ListItemButton>
+                >{t`Team`}</ListItemButton>
               </div>
             </Tooltip>
           </SelectableListItem>

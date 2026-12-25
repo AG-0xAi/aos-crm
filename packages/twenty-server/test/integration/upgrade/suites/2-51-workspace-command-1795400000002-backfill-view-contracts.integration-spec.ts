@@ -31,6 +31,7 @@ import { deleteConfigVariable } from 'test/integration/twenty-config/utils/delet
 import { generateYCombinatorAdminAccessToken } from 'test/integration/utils/generate-ycombinator-admin-access-token.util';
 import { getAppProviderByClassName } from 'test/integration/utils/get-app-provider-by-class-name.util';
 import { jestExpectToBeDefined } from 'test/utils/jest-expect-to-be-defined.util.test';
+import { allowTeamViewsWithoutContract } from 'test/integration/twenty-config/utils/allow-team-views-without-contract.util';
 import { STANDARD_OBJECTS } from 'twenty-shared/metadata';
 import {
   PageLayoutTabLayoutMode,
@@ -58,6 +59,8 @@ import {
   SEED_YCOMBINATOR_WORKSPACE_ID,
 } from 'src/engine/workspace-manager/dev-seeder/core/constants/seeder-workspaces.constant';
 import { WORKSPACE_MEMBER_DATA_SEED_IDS } from 'src/engine/workspace-manager/dev-seeder/data/constants/workspace-member-data-seeds.constant';
+
+allowTeamViewsWithoutContract();
 
 const PREFIX = `Backfill ${randomUUID().slice(0, 8)}`;
 const APP_ID = randomUUID();
@@ -148,6 +151,24 @@ const findTasks = async (): Promise<TaskRecord[]> => {
 
   return response.body.data.tasks.edges.map(
     ({ node }: { node: TaskRecord }) => node,
+  );
+};
+
+const findTrashedTaskIds = async (): Promise<string[]> => {
+  const response = await makeGraphqlApiRequest(
+    findManyOperationFactory({
+      objectMetadataSingularName: 'task',
+      objectMetadataPluralName: 'tasks',
+      gqlFields: 'id',
+      filter: { ...TASK_FILTER, deletedAt: { is: 'NOT_NULL' } },
+      first: 200,
+    }),
+  );
+
+  expect(response.body.errors).toBeUndefined();
+
+  return response.body.data.tasks.edges.map(
+    ({ node }: { node: { id: string } }) => node.id,
   );
 };
 
@@ -744,7 +765,7 @@ describe('2-51 view contract steps (integration)', () => {
     ).toEqual([]);
   });
 
-  it('down() deletes the tasks the backfill created and no other, so a rerun leaves one per view', async () => {
+  it('down() sends the tasks the backfill created to the trash and no other, so a rerun leaves one per view', async () => {
     const ownTaskTitle = `${TASK_TITLE_PREFIX} (${PREFIX} written by a person)`;
     const ownTaskId = await createTask(ownTaskTitle);
 
@@ -756,6 +777,15 @@ describe('2-51 view contract steps (integration)', () => {
 
     await runDown();
     expect((await findTasks()).map(({ id }) => id)).toEqual([ownTaskId]);
+    // Earlier tests leave their own backfill tasks in the trash too
+    const trashedTaskIds = await findTrashedTaskIds();
+
+    expect(trashedTaskIds).toEqual(
+      expect.arrayContaining(
+        tasksOfFirstRun.map(({ id }) => id).filter((id) => id !== ownTaskId),
+      ),
+    );
+    expect(trashedTaskIds).not.toContain(ownTaskId);
 
     await createTable(SEED_APPLE_WORKSPACE_ID);
     await backfillCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID));
