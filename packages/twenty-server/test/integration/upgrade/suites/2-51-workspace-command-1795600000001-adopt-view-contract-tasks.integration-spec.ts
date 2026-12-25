@@ -9,6 +9,8 @@ import { updateOneOperationFactory } from 'test/integration/graphql/utils/update
 import { findManyObjectMetadata } from 'test/integration/metadata/suites/object-metadata/utils/find-many-object-metadata.util';
 import { createOneView } from 'test/integration/metadata/suites/view/utils/create-one-view.util';
 import { destroyOneView } from 'test/integration/metadata/suites/view/utils/destroy-one-view.util';
+import { createConfigVariable } from 'test/integration/twenty-config/utils/create-config-variable.util';
+import { deleteConfigVariable } from 'test/integration/twenty-config/utils/delete-config-variable.util';
 import { getAppProviderByClassName } from 'test/integration/utils/get-app-provider-by-class-name.util';
 import { jestExpectToBeDefined } from 'test/utils/jest-expect-to-be-defined.util.test';
 import { isDefined } from 'twenty-shared/utils';
@@ -28,6 +30,8 @@ import {
 
 const PREFIX = `Adopt ${randomUUID().slice(0, 8)}`;
 const BACKFILL_TITLE = 'Esta vista no tiene contrato: decláralo o se archivará';
+const BACKFILL_TITLE_WITHOUT_ARCHIVING =
+  'Esta vista no tiene contrato: decláralo';
 const OWNER_NOTE = 'Nota del responsable';
 const DAY_IN_MS = 24 * 60 * 60 * 1000;
 const OPEN_STATUS = expect.not.stringMatching(/^DONE$/);
@@ -229,7 +233,7 @@ describe('2-51 adoption of the view contract tasks (integration)', () => {
       await destroyOneView({ viewId, expectToFail: false });
     }
 
-    for (const text of [PREFIX, BACKFILL_TITLE]) {
+    for (const text of [PREFIX, BACKFILL_TITLE_WITHOUT_ARCHIVING]) {
       await makeGraphqlApiRequest(
         destroyManyOperationFactory({
           objectMetadataSingularName: 'task',
@@ -394,4 +398,52 @@ describe('2-51 adoption of the view contract tasks (integration)', () => {
       ]);
     }
   });
+
+  // The setting can change between the backfill and the adoption
+  it.each([
+    { backfillDays: 0, adoptionDays: 0 },
+    { backfillDays: 0, adoptionDays: 14 },
+    { backfillDays: 14, adoptionDays: 0 },
+  ])(
+    'links the task of a backfill run with $backfillDays days when adopting with $adoptionDays',
+    async ({ backfillDays, adoptionDays }) => {
+      const runWithArchiveAfterDays = async (
+        value: number,
+        command: BackfillViewContractsCommand | AdoptViewContractTasksCommand,
+      ) => {
+        await createConfigVariable({
+          input: { key: 'VIEW_CONTRACT_ARCHIVE_AFTER_DAYS', value },
+        });
+
+        try {
+          await command.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID));
+        } finally {
+          await deleteConfigVariable({
+            input: { key: 'VIEW_CONTRACT_ARCHIVE_AFTER_DAYS' },
+          });
+        }
+      };
+      const { id, viewName } = await createView(
+        `backfilled ${backfillDays} adopted ${adoptionDays}`,
+      );
+
+      await runWithArchiveAfterDays(backfillDays, backfillCommand);
+
+      const [task, ...otherTasks] = await findTasks(viewName);
+
+      expect(otherTasks).toEqual([]);
+      expect(task.title).toBe(
+        `${backfillDays === 0 ? BACKFILL_TITLE_WITHOUT_ARCHIVING : BACKFILL_TITLE} («${viewName}»)`,
+      );
+
+      await runInstanceCommand('down');
+      await runWithArchiveAfterDays(adoptionDays, adoptCommand);
+      await setContract(id, []);
+
+      // Only a linked task is closed by the contract
+      expect(await findTasks(viewName)).toMatchObject([
+        { id: task.id, status: 'DONE' },
+      ]);
+    },
+  );
 });

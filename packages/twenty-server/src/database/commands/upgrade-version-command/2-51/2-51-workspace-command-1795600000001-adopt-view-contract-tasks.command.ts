@@ -2,7 +2,7 @@ import { InjectDataSource } from '@nestjs/typeorm';
 
 import { Command } from 'nest-commander';
 import { isDefined } from 'twenty-shared/utils';
-import { DataSource, Like } from 'typeorm';
+import { DataSource, In, Like } from 'typeorm';
 
 import { ProvisionedWorkspaceCommandRunner } from 'src/database/commands/command-runners/provisioned-workspace.command-runner';
 import { WorkspaceIteratorService } from 'src/database/commands/command-runners/workspace-iterator.service';
@@ -16,6 +16,7 @@ import { resolveEffectiveFlatEntity } from 'src/engine/metadata-modules/override
 import { type ViewContractInput } from 'src/engine/metadata-modules/view/types/view-contract-input.type';
 import { ViewContractStatus } from 'src/engine/metadata-modules/view/enums/view-contract-status.enum';
 import { type ViewContractRow } from 'src/engine/metadata-modules/view/types/view-contract-row.type';
+import { buildUndeclaredViewContractTaskTitle } from 'src/engine/metadata-modules/view/utils/build-undeclared-view-contract-task-title.util';
 import { buildViewContractTaskContent } from 'src/engine/metadata-modules/view/utils/build-view-contract-task-content.util';
 import { findFinalTaskStatuses } from 'src/engine/metadata-modules/view/utils/find-final-task-statuses.util';
 import { findMissingViewContractItems } from 'src/engine/metadata-modules/view/utils/find-missing-view-contract-items.util';
@@ -150,12 +151,19 @@ export class AdoptViewContractTasksCommand extends ProvisionedWorkspaceCommandRu
               markdown: Like(`%${getSavedTaskReference(viewId)}%`),
             },
           },
-          // The tasks of the 2.51 backfill have no body, only this title
+          // The tasks of the 2.51 backfill have no body, only one of these titles
           ...(isDefined(contract.purpose)
             ? []
             : [
                 {
-                  title: `Esta vista no tiene contrato: decláralo o se archivará («${view.name}»)`,
+                  title: In(
+                    [true, false].map((isArchivingEnabled) =>
+                      buildUndeclaredViewContractTaskTitle({
+                        viewName: view.name,
+                        isArchivingEnabled,
+                      }),
+                    ),
+                  ),
                 },
               ]),
         ],
@@ -221,6 +229,7 @@ export class AdoptViewContractTasksCommand extends ProvisionedWorkspaceCommandRu
         taskLine?.includes(`«${eventName}»`),
       ),
       selectWarnings: [],
+      isArchivingEnabled: false,
       archiveWarningDate: null,
       isExpired: false,
     }).body;

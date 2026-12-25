@@ -108,7 +108,7 @@ Ask which views depend on an event with `list_views_by_event` and `{ "eventName"
 
 ## Existing views
 
-The 2.51 upgrade creates the table and then, once per workspace, gives every hand-made team view an `INCOMPLETE` contract and creates a task: «Esta vista no tiene contrato: decláralo o se archivará», followed by the view name. The owner is the creator if still a member, otherwise the first admin. With no admin, the contract has no owner and the task no assignee.
+The 2.51 upgrade creates the table and then, once per workspace, gives every hand-made team view an `INCOMPLETE` contract and creates a task: «Esta vista no tiene contrato: decláralo o se archivará», followed by the view name. With archiving off the title is «Esta vista no tiene contrato: decláralo». The owner is the creator if still a member, otherwise the first admin. With no admin, the contract has no owner and the task no assignee.
 
 A hand-made team view is one that is not exempt, belongs to the workspace's own custom application, is on an active object, is not of a widget type, is not shown by any page layout widget and is not the initial "All ..." view the server adds to each object. So these get neither a contract nor a task:
 
@@ -160,11 +160,13 @@ Saving a contract gives `VALID` or `INCOMPLETE`, as before. `STALE` only comes f
 
 The view becomes `UNLISTED` and is not deleted. Only its creator can see an unlisted view, so the owner of the contract becomes its creator. A standard view that someone gave a contract is archived too.
 
+**Task texts.** The tasks of a contract that is missing something mention archiving only when it is on, that is, when `VIEW_CONTRACT_ARCHIVE_AFTER_DAYS` is greater than `0`. The beta starts with it off (`0`). The texts use the value at the moment they are written: changing the variable does not rewrite an open task until there is something else to say. A view archived because its contract expired still gets a task that says so, with any value.
+
 **Restoring.** The owner publishes the view and sends a contract in the same call: `update_view` with `visibility: "WORKSPACE"` and `contract`. The contract goes back to `VALID` or `INCOMPLETE`. A contract whose `expiresOn` has already passed is refused with `INVALID_VIEW_DATA`, on this and on any other save, so an expired view needs a later date or none, and its task says so. The day of `expiresOn` itself still counts as valid. The AI tools refuse to publish an archived view without a contract. The interface accepts it while `VIEW_CONTRACT_ENFORCED_IN_UI` is `false`: the view is back in the team list, but its contract stays `ARCHIVED`.
 
 **Before deploying.** The contracts written by the 2a backfill are archived 14 days after they became `INCOMPLETE`, that is, 14 days after the 2a deploy unless someone declares them. If this delivery is deployed later than that, the first check archives them at once, without the three days of warning. To avoid it, set `VIEW_CONTRACT_ARCHIVE_AFTER_DAYS` to `0` or a higher number first.
 
-**Upgrade.** The 2.51 step `1795600000001` adds the columns to `core."viewContract"` and links each `INCOMPLETE` contract to its open task, once. Tasks written by a save are found by their body line. Those of the backfill have no body, so they are found by their exact title, and one whose view was renamed since is not linked. If a contract had several open tasks, the newest is linked and the others stay open. A linked task is not rewritten, so the notes of its owner stay, until there is something it does not say yet: other events without a trigger, or the archive date. `down()` of `AddViewContractTaskFastInstanceCommand` drops the columns.
+**Upgrade.** The 2.51 step `1795600000001` adds the columns to `core."viewContract"` and links each `INCOMPLETE` contract to its open task, once. Tasks written by a save are found by their body line. Those of the backfill have no body, so they are found by their exact title, with or without «o se archivará», and one whose view was renamed since is not linked. If a contract had several open tasks, the newest is linked and the others stay open. A linked task is not rewritten, so the notes of its owner stay, until there is something it does not say yet: other events without a trigger, or the archive date. `down()` of `AddViewContractTaskFastInstanceCommand` drops the columns.
 
 ## Not in this delivery
 
