@@ -1,6 +1,6 @@
 import { getAppProviderByClassName } from 'test/integration/utils/get-app-provider-by-class-name.util';
 
-import { type AskForViewContractInSkillsCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-workspace-command-1795500000001-ask-for-view-contract-in-skills.command';
+import { type AskForViewContractInSkillsCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-workspace-command-1798164714000-ask-for-view-contract-in-skills.command';
 import { type WorkspaceCacheService } from 'src/engine/workspace-cache/services/workspace-cache.service';
 import {
   SEED_APPLE_WORKSPACE_ID,
@@ -30,7 +30,7 @@ const findSkills = (workspaceId: string): Promise<SkillRow[]> =>
 
 const isRewritten = ({ name }: SkillRow) => SKILL_NAMES.includes(name);
 
-describe('2.51 workspace command 1795500000001 - ask for the view contract in skills (integration)', () => {
+describe('2.51 workspace command 1798164714000 - ask for the view contract in skills (integration)', () => {
   it.each([SEED_APPLE_WORKSPACE_ID, SEED_YCOMBINATOR_WORKSPACE_ID])(
     'R1.1: rewrites only its four skills of workspace %s, once',
     async (workspaceId) => {

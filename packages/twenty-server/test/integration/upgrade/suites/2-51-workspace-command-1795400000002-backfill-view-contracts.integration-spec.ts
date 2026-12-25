@@ -154,6 +154,24 @@ const findTasks = async (): Promise<TaskRecord[]> => {
   );
 };
 
+const findTrashedTaskIds = async (): Promise<string[]> => {
+  const response = await makeGraphqlApiRequest(
+    findManyOperationFactory({
+      objectMetadataSingularName: 'task',
+      objectMetadataPluralName: 'tasks',
+      gqlFields: 'id',
+      filter: { ...TASK_FILTER, deletedAt: { is: 'NOT_NULL' } },
+      first: 200,
+    }),
+  );
+
+  expect(response.body.errors).toBeUndefined();
+
+  return response.body.data.tasks.edges.map(
+    ({ node }: { node: { id: string } }) => node.id,
+  );
+};
+
 const createTask = async (title: string): Promise<string> => {
   const response = await makeGraphqlApiRequest(
     createOneOperationFactory({
@@ -747,7 +765,7 @@ describe('2-51 view contract steps (integration)', () => {
     ).toEqual([]);
   });
 
-  it('down() deletes the tasks the backfill created and no other, so a rerun leaves one per view', async () => {
+  it('down() sends the tasks the backfill created to the trash and no other, so a rerun leaves one per view', async () => {
     const ownTaskTitle = `${TASK_TITLE_PREFIX} (${PREFIX} written by a person)`;
     const ownTaskId = await createTask(ownTaskTitle);
 
@@ -759,6 +777,15 @@ describe('2-51 view contract steps (integration)', () => {
 
     await runDown();
     expect((await findTasks()).map(({ id }) => id)).toEqual([ownTaskId]);
+    // Earlier tests leave their own backfill tasks in the trash too
+    const trashedTaskIds = await findTrashedTaskIds();
+
+    expect(trashedTaskIds).toEqual(
+      expect.arrayContaining(
+        tasksOfFirstRun.map(({ id }) => id).filter((id) => id !== ownTaskId),
+      ),
+    );
+    expect(trashedTaskIds).not.toContain(ownTaskId);
 
     await createTable(SEED_APPLE_WORKSPACE_ID);
     await backfillCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID));

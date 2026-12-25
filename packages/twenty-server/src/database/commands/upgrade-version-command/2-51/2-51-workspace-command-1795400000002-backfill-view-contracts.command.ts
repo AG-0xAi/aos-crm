@@ -165,7 +165,7 @@ export class BackfillViewContractsCommand extends ProvisionedWorkspaceCommandRun
       createdTaskIds.push(taskId);
     }
 
-    // down() deletes exactly these tasks
+    // down() sends exactly these tasks to the trash
     await transactionScope.executeRawQuery(
       `UPDATE "core"."keyValuePair" SET "value" = $1::jsonb WHERE "id" = $2`,
       [JSON.stringify(createdTaskIds), insertedMarkers[0].id],

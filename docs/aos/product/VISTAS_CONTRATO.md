@@ -100,7 +100,7 @@ The integration tests run with the default. The suites whose fixtures are team v
 
 ## Skills
 
-`view-building`, `dashboard-building` and `workflow-building` ask for the contract before a team view is published, leave the owner to whoever asks, explain the Incomplete state and check `list_views_by_event` when a workflow writes fields. Existing workspaces get the new content through the 2.51 command `1795500000001`, which rewrites only those three skills and `workspace-demo-seeding`. `dashboard-building` creates the view of a table widget as `TABLE_WIDGET`, without a contract, and asks for one only if the list is also wanted as a team view of its own. `workspace-demo-seeding` sends a contract with each team view it creates.
+`view-building`, `dashboard-building` and `workflow-building` ask for the contract before a team view is published, leave the owner to whoever asks, explain the Incomplete state and check `list_views_by_event` when a workflow writes fields. Existing workspaces get the new content through the 2.51 command `1798164714000`, which rewrites only those three skills and `workspace-demo-seeding`. `dashboard-building` creates the view of a table widget as `TABLE_WIDGET`, without a contract, and asks for one only if the list is also wanted as a team view of its own. `workspace-demo-seeding` sends a contract with each team view it creates.
 
 ## Tools
 
@@ -177,7 +177,7 @@ The tasks take the default status of the workspace, so the step also works where
 
 If one task cannot be created, the step fails for that workspace and writes nothing there: no contracts, no tasks, no marker. The next `upgrade` tries again.
 
-`down()` of `AddViewContractFastInstanceCommand` deletes the tasks the step created, whatever their state, then the markers, and drops the table. The step can then run again and still leave one task per view. Each marker keeps the ids of its tasks, so tasks written by people or by a contract save are not touched.
+`down()` of `AddViewContractFastInstanceCommand` sends the tasks the step created to the trash (`deletedAt`), whatever their state, then deletes the markers, and drops the table. The step can then run again and still leave one task per view. Each marker keeps the ids of its tasks, so tasks written by people or by a contract save are not touched.
 
 ## Frescura y archivado
 

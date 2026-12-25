@@ -117,3 +117,27 @@ run "captcha_on_passes_driver_and_site_key" {
     error_message = "With captcha on, every task definition must carry CAPTCHA_DRIVER and CAPTCHA_SITE_KEY."
   }
 }
+
+run "view_contract_archiving_stays_off" {
+  command = apply
+
+  plan_options {
+    target = [
+      aws_acm_certificate.this,
+      aws_ecs_task_definition.migrate,
+      aws_ecs_task_definition.server,
+      aws_ecs_task_definition.worker,
+    ]
+  }
+
+  assert {
+    condition = alltrue([
+      for def in [
+        aws_ecs_task_definition.migrate.container_definitions,
+        aws_ecs_task_definition.server.container_definitions,
+        aws_ecs_task_definition.worker.container_definitions,
+      ] : strcontains(def, "{\"name\":\"VIEW_CONTRACT_ARCHIVE_AFTER_DAYS\",\"value\":\"0\"}")
+    ])
+    error_message = "Every task definition must carry VIEW_CONTRACT_ARCHIVE_AFTER_DAYS=0: the beta starts with view archiving off until the founder turns it on."
+  }
+}
