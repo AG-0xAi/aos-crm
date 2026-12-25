@@ -16,6 +16,7 @@ import { ViewWidgetUpsertService } from 'src/engine/metadata-modules/view/servic
 import { ViewController } from 'src/engine/metadata-modules/view/controllers/view.controller';
 import { ViewContractModule } from 'src/engine/metadata-modules/view/view-contract.module';
 import { ViewEntity } from 'src/engine/metadata-modules/view/entities/view.entity';
+import { ViewContractBannerResolver } from 'src/engine/metadata-modules/view/resolvers/view-contract-banner.resolver';
 import { ViewContractResolver } from 'src/engine/metadata-modules/view/resolvers/view-contract.resolver';
 import { ViewResolver } from 'src/engine/metadata-modules/view/resolvers/view.resolver';
 import { ViewContractResponsibleOptionService } from 'src/engine/metadata-modules/view/services/view-contract-responsible-option.service';
@@ -44,6 +45,7 @@ import { WorkspaceMigrationModule } from 'src/engine/workspace-manager/workspace
     CompleteViewUpsertService,
     ViewContractFreshnessCronJob,
     ViewContractFreshnessService,
+    ViewContractBannerResolver,
     ViewContractResolver,
     ViewContractResponsibleOptionService,
     ViewResolver,
