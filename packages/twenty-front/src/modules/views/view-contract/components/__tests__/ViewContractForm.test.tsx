@@ -174,6 +174,61 @@ describe('ViewContractForm', () => {
     expect(getSaveButton()).toBeEnabled();
   });
 
+  it('does not say that a workflow the user cannot see has no active trigger', async () => {
+    const reference = '20202020-0000-4000-8000-000000000001';
+    const hiddenEvent = {
+      eventName: 'opportunity.deleted',
+      fieldNames: ['stage'],
+    };
+    const responsible = {
+      type: ViewContractResponsibleType.WORKFLOW,
+      reference,
+    };
+    const hiddenEventDraft = {
+      ...hiddenEvent,
+      id: 'event-2',
+      responsibleKey: `WORKFLOW:${reference}`,
+      integrationName: '',
+    };
+    const buildMock = (events: object[], missingTriggers: string[]) => ({
+      request: {
+        query: ViewContractMissingTriggersDocument,
+        variables: { events },
+      },
+      result: { data: { viewContractMissingTriggers: missingTriggers } },
+    });
+
+    renderForm({
+      initialDraft: {
+        ...draftWithEvent,
+        events: [hiddenEventDraft, ...draftWithEvent.events],
+      },
+      mocks: [
+        buildMock(
+          [{ ...hiddenEvent, responsible }, eventInput],
+          ['opportunity.deleted', 'proposal sent'],
+        ),
+        buildMock([{ ...hiddenEvent, responsible }], ['opportunity.deleted']),
+      ],
+    });
+
+    expect(
+      await screen.findByText(/No active trigger covers: proposal sent\./),
+    ).toBeVisible();
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Remove event 2' }),
+    );
+
+    expect(
+      await screen.findByText('The triggers could not be checked'),
+    ).toBeVisible();
+    expect(
+      screen.queryByText('This contract will be Incomplete'),
+    ).not.toBeInTheDocument();
+    expect(getSaveButton()).toBeEnabled();
+  });
+
   it('lists what is missing and does not save', () => {
     renderForm({
       initialDraft: {

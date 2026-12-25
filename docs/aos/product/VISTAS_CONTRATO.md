@@ -25,7 +25,7 @@ A view that already is `WORKSPACE` can be edited without a contract, whatever th
 
 **Who owns it.** A contract without an owner belongs to the member who sends it. Saving a contract replaces the whole of it, so send the current owner again to keep it.
 
-**What is checked.** Every field named exists on the view's object, the owner is a member of the workspace, and the agents, skills and workflows named exist. Otherwise the write fails with `INVALID_VIEW_DATA` and nothing is written. A private workflow the caller cannot see gets the same answer as one that does not exist, also when the saved contract already named it: whoever edits that contract has to choose another one. The interface shows the first item refused, in the language of the user.
+**What is checked.** Every field named exists on the view's object, the owner is a member of the workspace, and the agents, skills and workflows named exist. Otherwise the write fails with `INVALID_VIEW_DATA` and nothing is written. A private workflow the caller cannot see gets the same answer as one that does not exist, and the message says that it does not exist or is private. The exception is a workflow the saved contract already names by its id, in the same place (the contract, or the same event): it can be sent back unchanged, so whoever cannot see it can still change the rest. One saved by its name, as the AI tools can do, has to be chosen again, because accepting the name would let somebody find out whether a private workflow is called like that.. The interface shows the first item refused, in the language of the user.
 
 **Triggers.** Each event needs one of these:
 
@@ -60,7 +60,7 @@ Choosing «Equipo» in the visibility of a personal view opens the contract form
 - Next to «Caduca el», the form says that the view is shared until that date, included, and that the owner gets a task three days before.
 - If the server cannot be reached when saving, the form says so and keeps what was written.
 - Only agents and workflows with an active trigger can be picked for an event, plus «Integración».
-- Before saving, the form asks the server which events have no active trigger, with the rules of the save. If there are any, it says that the contract will be Incomplete and who gets the task. If the check fails, it says so and still lets the user save.
+- Before saving, the form asks the server which events have no active trigger, with the rules of the save. If there are any, it says that the contract will be Incomplete and who gets the task. A private workflow the user cannot see gets the answer of one that does not exist, so for an event it keeps up the form says that the trigger could not be checked, not that it is missing. If the check fails, it also says so and still lets the user save.
 - A new view starts personal, even when it is created from a team view. Before, it copied the visibility of that view.
 - Editing a team view that has no contract is saved as usual and does not open the form.
 - If the server answers an edit with `VIEW_CONTRACT_REQUIRED`, for example because another session made the view personal, the form opens to share it: saving publishes the view and stores the contract in one call.
@@ -90,7 +90,7 @@ The rest need the `VIEWS` permission. All of them only see the caller's workspac
 | `viewContracts(status, objectMetadataId)` | Team views with their contract, plus the caller's archived views. `status` also accepts `NONE`. `contract.statusChangedAt` of an archived one is the archive date, and `archiveReason` is `INCOMPLETE` or `EXPIRED` |
 | `viewContract(viewId)` | One contract, `null` when it has none |
 | `viewContractResponsibleOptions` | Agents, workflows and skills to choose from, and whether they have an active trigger |
-| `viewContractMissingTriggers(events)` | Events that would leave the contract Incomplete, without saving |
+| `viewContractMissingTriggers(events)` | Events that would leave the contract Incomplete, without saving. A private workflow the caller cannot see counts as missing |
 | `setViewContract(viewId, contract, shouldPublish)` | Saves the contract and, with `shouldPublish`, shares the view |
 
 ### `VIEW_CONTRACT_ENFORCED_IN_UI`
@@ -214,7 +214,7 @@ Saving a contract gives `VALID` or `INCOMPLETE`, as before. `STALE` only comes f
 - a contract that has been `INCOMPLETE` for more than `VIEW_CONTRACT_ARCHIVE_AFTER_DAYS` days (default 14, `0` disables it), counted in UTC days from when it became `INCOMPLETE`. Saving it still `INCOMPLETE` does not restart the count. From three days before, its open task says the date;
 - a contract whose `expiresOn` has passed, whatever the variable says. The view is shared until the end of that day (UTC) and the check of the next day withdraws it.
 
-**Expiry warning.** From three days before `expiresOn`, whatever the variable says, the daily check writes the date in the task of the contract, and creates that task if there is none open. It says it once per date: a task the owner finishes is not created again. Saving the contract with a later date, or none, closes the task. Saving it with the same date leaves the task open. A contract saved with less than three days left gets the task in the next daily check, so one that expires the same day gets no warning.
+**Expiry warning.** From three days before `expiresOn`, whatever the variable says, the daily check writes the date in the task of the contract, and creates that task if there is none open. It says it once per date: a task the owner finishes is not created again. Saving the contract with a later date, or none, closes the task, and going back to the first date gives a new warning, also if the owner had finished the first one. Saving it with the same date leaves the task open. A contract saved with less than three days left gets the task in the next daily check, so one that expires the same day gets no warning.
 
 The view becomes `UNLISTED` and is not deleted. Only its creator can see an unlisted view, so the owner of the contract becomes its creator. A standard view that someone gave a contract is archived too.
 
