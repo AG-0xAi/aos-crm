@@ -53,7 +53,7 @@ describe('buildViewContractTaskContent', () => {
     ).toEqual({
       title:
         'Esta vista no tiene contrato: decláralo o se archivará («Pipeline»)',
-      body: 'Vista «Pipeline» (view-id).\n\nFalta por declarar: purpose.\n\nSi sigue así, la vista se archivará el 2027-01-01.',
+      body: 'Vista «Pipeline» (view-id).\n\nFalta por declarar: para qué sirve.\n\nSi sigue así, la vista se archivará el 2027-01-01.',
     });
   });
 
