@@ -70,25 +70,25 @@ msgstr "The contract of this view is incomplete"
 msgid "No active trigger when: {missingEvents}"
 msgstr "No active trigger when: {missingEvents}"
 
-#. js-lingui-id: 8AG1RR
+#. js-lingui-id: tkr7EN
 #: src/modules/views/view-contract/utils/getViewContractEventLabel.ts
-msgid "a record is created"
-msgstr "a record is created"
+msgid "{objectLabel}: a record is created"
+msgstr "{objectLabel}: a record is created"
 
-#. js-lingui-id: paPp9h
+#. js-lingui-id: qYnLT8
 #: src/modules/views/view-contract/utils/getViewContractEventLabel.ts
-msgid "a record is updated"
-msgstr "a record is updated"
+msgid "{objectLabel}: a record is updated"
+msgstr "{objectLabel}: a record is updated"
 
-#. js-lingui-id: y3YubL
+#. js-lingui-id: JhtwCX
 #: src/modules/views/view-contract/utils/getViewContractEventLabel.ts
-msgid "a record is created or updated"
-msgstr "a record is created or updated"
+msgid "{objectLabel}: a record is created or updated"
+msgstr "{objectLabel}: a record is created or updated"
 
-#. js-lingui-id: XwamQQ
+#. js-lingui-id: uTAkyn
 #: src/modules/views/view-contract/utils/getViewContractEventLabel.ts
-msgid "a record is deleted"
-msgstr "a record is deleted"
+msgid "{objectLabel}: a record is deleted"
+msgstr "{objectLabel}: a record is deleted"
 
 #. js-lingui-id: koiGSQ
 #: src/modules/views/view-contract/components/ViewContractBanner.tsx

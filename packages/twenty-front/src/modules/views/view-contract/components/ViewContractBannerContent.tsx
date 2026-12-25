@@ -1,4 +1,5 @@
 import { currentWorkspaceMemberState } from '@/auth/states/currentWorkspaceMemberState';
+import { useObjectMetadataItems } from '@/object-metadata/hooks/useObjectMetadataItems';
 import { useHasPermissionFlag } from '@/settings/roles/hooks/useHasPermissionFlag';
 import { useAtomState } from '@/ui/utilities/state/jotai/hooks/useAtomState';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
@@ -33,6 +34,7 @@ export const ViewContractBannerContent = ({ viewId }: { viewId: string }) => {
     useAtomState(viewContractBannerDismissalsState);
   const hasViewsPermission = useHasPermissionFlag(PermissionFlagType.VIEWS);
   const { openViewContractDialog } = useOpenViewContractDialog();
+  const { objectMetadataItems } = useObjectMetadataItems();
 
   const { data } = useQuery(ViewContractBannerDocument, {
     variables: { viewId },
@@ -71,7 +73,9 @@ export const ViewContractBannerContent = ({ viewId }: { viewId: string }) => {
   };
 
   const missingEvents = banner.missingEventNames
-    .map(getViewContractEventLabel)
+    .map((eventName) =>
+      getViewContractEventLabel(eventName, objectMetadataItems),
+    )
     .join(', ');
   const { ownerName } = banner;
 

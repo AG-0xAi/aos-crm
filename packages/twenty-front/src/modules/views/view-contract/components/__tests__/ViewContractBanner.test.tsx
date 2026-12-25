@@ -152,7 +152,7 @@ describe('ViewContractBanner', () => {
 
     expect(
       await screen.findByText(
-        'No active trigger when: proposal sent, a record is deleted',
+        'No active trigger when: proposal sent, Opportunity: a record is deleted',
       ),
     ).toBeVisible();
     expect(
