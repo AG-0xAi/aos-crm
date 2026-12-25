@@ -19,7 +19,7 @@ const SKILL_NAMES = [
   'workspace-demo-seeding',
 ] as const;
 
-@RegisteredWorkspaceCommand('2.51.0', 1795500000001)
+@RegisteredWorkspaceCommand('2.51.0', 1798164714000)
 @Command({
   name: 'upgrade:2-51:ask-for-view-contract-in-skills',
   description:
