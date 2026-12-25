@@ -781,16 +781,23 @@ export class ViewContractService {
         continue;
       }
 
-      // Only an id: a saved name could be used to find out whether somebody has
-      // a private workflow called like that
-      const isUnchangedId =
-        isValidUuid(responsible.reference) &&
-        storedResponsibles.some(
-          (stored) =>
-            stored?.type === responsible.type &&
-            stored.reference === responsible.reference,
-        );
-      const responsibleIds = isUnchangedId
+      const isUnchangedReference = storedResponsibles.some(
+        (stored) =>
+          stored?.type === responsible.type &&
+          stored.reference === responsible.reference,
+      );
+
+      // Looking up an unchanged workflow name would tell whether somebody now
+      // has a private workflow called like that, so it is kept as it was
+      if (
+        isUnchangedReference &&
+        responsible.type === 'WORKFLOW' &&
+        !isValidUuid(responsible.reference)
+      ) {
+        continue;
+      }
+
+      const responsibleIds = isUnchangedReference
         ? findResponsibleIds(responsible)
         : findVisibleResponsibleIds(responsible);
 

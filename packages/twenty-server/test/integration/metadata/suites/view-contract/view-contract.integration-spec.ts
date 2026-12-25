@@ -546,32 +546,38 @@ describe('View contract through GraphQL (integration)', () => {
     }
   });
 
-  it.each([
-    {
-      place: 'the contract',
-      buildOverrides: (reference: string) => ({
-        responsible: { type: 'WORKFLOW', reference },
-      }),
-    },
-    {
-      place: 'an event',
-      buildOverrides: (reference: string) => ({
-        events: [
-          {
-            eventName: UNCOVERED_EVENT,
-            fieldNames: ['stage'],
-            responsible: { type: 'WORKFLOW', reference },
-          },
-        ],
-      }),
-    },
-  ])(
-    'lets whoever cannot see the saved responsible of $place change the rest, but not name another private one',
-    async ({ place, buildOverrides }) => {
+  it.each(
+    [
+      {
+        place: 'the contract',
+        buildOverrides: (reference: string) => ({
+          responsible: { type: 'WORKFLOW', reference },
+        }),
+      },
+      {
+        place: 'an event',
+        buildOverrides: (reference: string) => ({
+          events: [
+            {
+              eventName: UNCOVERED_EVENT,
+              fieldNames: ['stage'],
+              responsible: { type: 'WORKFLOW', reference },
+            },
+          ],
+        }),
+      },
+    ].flatMap((placeCase) =>
+      (['id', 'name'] as const).map((storedAs) => ({ ...placeCase, storedAs })),
+    ),
+  )(
+    'lets whoever cannot see the saved responsible of $place, stored by $storedAs, change the rest, but not name another private one',
+    async ({ place, buildOverrides, storedAs }) => {
       const otherName = `${PREFIX} other private ${randomUUID()}`;
-      const saved = await createCoreWorkflow({
-        name: `${PREFIX} saved private ${randomUUID()}`,
-      });
+      const savedName = `${PREFIX} saved private ${randomUUID()}`;
+      const saved = await createCoreWorkflow({ name: savedName });
+      const savedReference =
+        storedAs === 'id' ? saved.coreWorkflowId : savedName;
+      const workflowIdsToDelete = [saved.coreWorkflowId, other.coreWorkflowId];
       const other = await createCoreWorkflow({ name: otherName });
 
       try {
@@ -579,8 +585,8 @@ describe('View contract through GraphQL (integration)', () => {
         await makeWorkflowPrivate(other.coreWorkflowId);
 
         const viewId = await createTeamView(
-          `private responsible of ${place}`,
-          buildViewContract(buildOverrides(saved.coreWorkflowId)),
+          `private responsible of ${place} by ${storedAs}`,
+          buildViewContract(buildOverrides(savedReference)),
         );
         const saveAsApiKey = (reference: string, expiresOn: string) =>
           setContract(
@@ -595,7 +601,7 @@ describe('View contract through GraphQL (integration)', () => {
           );
 
         expect(
-          (await saveAsApiKey(saved.coreWorkflowId, '2099-01-01')).errors,
+          (await saveAsApiKey(savedReference, '2099-01-01')).errors,
         ).toBeUndefined();
 
         for (const reference of [otherName, other.coreWorkflowId]) {
@@ -615,10 +621,26 @@ describe('View contract through GraphQL (integration)', () => {
         );
 
         expect(expiresOn).toBe('2099-01-01');
+
+        if (storedAs === 'name') {
+          const whilePrivate = await saveAsApiKey(savedReference, '2099-01-03');
+
+          await deleteCoreWorkflows({
+            coreWorkflowIds: workflowIdsToDelete.splice(0, 1),
+          });
+
+          const afterDeletion = await saveAsApiKey(
+            savedReference,
+            '2099-01-03',
+          );
+
+          expect(whilePrivate.errors).toBeUndefined();
+          expect(JSON.stringify(afterDeletion)).toBe(
+            JSON.stringify(whilePrivate),
+          );
+        }
       } finally {
-        await deleteCoreWorkflows({
-          coreWorkflowIds: [saved.coreWorkflowId, other.coreWorkflowId],
-        });
+        await deleteCoreWorkflows({ coreWorkflowIds: workflowIdsToDelete });
       }
     },
   );
