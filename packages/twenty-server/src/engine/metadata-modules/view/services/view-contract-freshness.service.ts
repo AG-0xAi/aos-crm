@@ -61,7 +61,9 @@ export class ViewContractFreshnessService {
     now: Date;
   }): Promise<void> {
     await this.workspaceOrmManager.executeInWorkspaceContext(async () => {
-      const views = await this.findViewsWithContract(workspaceId);
+      const views = (await this.findViewsWithContract(workspaceId)).filter(
+        ({ visibility }) => visibility === ViewVisibility.WORKSPACE,
+      );
 
       if (views.length === 0) {
         return;
@@ -225,11 +227,6 @@ export class ViewContractFreshnessService {
         });
         const isTransition = next.contract.status !== contract.status;
 
-        // Before the contract: if the rest fails, the next run archives again
-        if (next.contract.status === ViewContractStatus.ARCHIVED) {
-          await this.unlistView({ transactionScope, view, contract });
-        }
-
         if (
           isTransition ||
           contract.lastDataChangeAt?.getTime() !== lastDataChangeAt?.getTime()
@@ -258,6 +255,11 @@ export class ViewContractFreshnessService {
           closingReason: CLOSING_REASON_BY_PREVIOUS_STATUS[contract.status],
           now,
         });
+
+        // Last: if anything before fails, the view stays shared and the next run tries again
+        if (next.contract.status === ViewContractStatus.ARCHIVED) {
+          await this.unlistView({ transactionScope, view, contract });
+        }
       },
     );
   }
