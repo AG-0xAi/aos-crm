@@ -110,6 +110,23 @@ const readContract = async (viewId: string): Promise<ContractOutput> => {
   return contract;
 };
 
+const withArchiveAfterDays = async (
+  value: number,
+  callback: () => Promise<void>,
+) => {
+  await createConfigVariable({
+    input: { key: 'VIEW_CONTRACT_ARCHIVE_AFTER_DAYS', value },
+  });
+
+  try {
+    await callback();
+  } finally {
+    await deleteConfigVariable({
+      input: { key: 'VIEW_CONTRACT_ARCHIVE_AFTER_DAYS' },
+    });
+  }
+};
+
 // Reading a contract selects every column, so it fails when one is missing
 const canReadContracts = async () =>
   (
@@ -407,27 +424,13 @@ describe('2-51 adoption of the view contract tasks (integration)', () => {
   ])(
     'links the task of a backfill run with $backfillDays days when adopting with $adoptionDays',
     async ({ backfillDays, adoptionDays }) => {
-      const runWithArchiveAfterDays = async (
-        value: number,
-        command: BackfillViewContractsCommand | AdoptViewContractTasksCommand,
-      ) => {
-        await createConfigVariable({
-          input: { key: 'VIEW_CONTRACT_ARCHIVE_AFTER_DAYS', value },
-        });
-
-        try {
-          await command.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID));
-        } finally {
-          await deleteConfigVariable({
-            input: { key: 'VIEW_CONTRACT_ARCHIVE_AFTER_DAYS' },
-          });
-        }
-      };
       const { id, viewName } = await createView(
         `backfilled ${backfillDays} adopted ${adoptionDays}`,
       );
 
-      await runWithArchiveAfterDays(backfillDays, backfillCommand);
+      await withArchiveAfterDays(backfillDays, () =>
+        backfillCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID)),
+      );
 
       const [task, ...otherTasks] = await findTasks(viewName);
 
@@ -437,7 +440,9 @@ describe('2-51 adoption of the view contract tasks (integration)', () => {
       );
 
       await runInstanceCommand('down');
-      await runWithArchiveAfterDays(adoptionDays, adoptCommand);
+      await withArchiveAfterDays(adoptionDays, () =>
+        adoptCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID)),
+      );
       await setContract(id, []);
 
       // Only a linked task is closed by the contract
@@ -446,4 +451,32 @@ describe('2-51 adoption of the view contract tasks (integration)', () => {
       ]);
     },
   );
+
+  it('stops mentioning archiving in a task that gave the date once the variable is 0', async () => {
+    const { viewName } = await createView('no longer archived');
+
+    await backfillCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID));
+    await adoptCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID));
+
+    const now = new Date(Date.now() + 12 * DAY_IN_MS);
+
+    await job.handle({ now });
+
+    const [warnedTask] = await findTasks(viewName);
+
+    expect(warnedTask).toMatchObject({
+      title: `${BACKFILL_TITLE} («${viewName}»)`,
+      bodyV2: { markdown: expect.stringContaining('se archivará el') },
+    });
+
+    await withArchiveAfterDays(0, () => job.handle({ now }));
+
+    expect(await findTasks(viewName)).toMatchObject([
+      {
+        id: warnedTask.id,
+        title: `${BACKFILL_TITLE_WITHOUT_ARCHIVING} («${viewName}»)`,
+        bodyV2: { markdown: expect.not.stringContaining('archivará') },
+      },
+    ]);
+  });
 });
