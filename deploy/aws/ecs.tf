@@ -27,6 +27,9 @@ locals {
     SENTRY_FRONT_DSN                      = ""
     ENTERPRISE_KEY                        = ""
     ENTERPRISE_VALIDITY_TOKEN             = ""
+    # View contracts (CRM-070): no team view is archived until the founder
+    # turns it on. Without this the server default (14 days) applies.
+    VIEW_CONTRACT_ARCHIVE_AFTER_DAYS = "0"
     # Private S3 driver (s3.tf), task-role credentials only (no static
     # STORAGE_S3_ACCESS_KEY_ID/SECRET -- see that file's comment).
     STORAGE_TYPE      = "s3"
