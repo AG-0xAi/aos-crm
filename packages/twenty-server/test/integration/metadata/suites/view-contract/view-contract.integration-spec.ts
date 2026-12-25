@@ -577,8 +577,8 @@ describe('View contract through GraphQL (integration)', () => {
       const saved = await createCoreWorkflow({ name: savedName });
       const savedReference =
         storedAs === 'id' ? saved.coreWorkflowId : savedName;
-      const workflowIdsToDelete = [saved.coreWorkflowId, other.coreWorkflowId];
       const other = await createCoreWorkflow({ name: otherName });
+      const workflowIdsToDelete = [saved.coreWorkflowId, other.coreWorkflowId];
 
       try {
         await makeWorkflowPrivate(saved.coreWorkflowId);
