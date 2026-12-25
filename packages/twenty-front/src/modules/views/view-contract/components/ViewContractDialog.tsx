@@ -10,6 +10,7 @@ import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
 import { useStore } from 'jotai';
 import { type KeyboardEvent } from 'react';
+import { doNotTranslate } from 'twenty-shared/i18n';
 import { isDefined } from 'twenty-shared/utils';
 import { IconButton } from 'twenty-ui/components/input';
 import { IconX } from 'twenty-ui/icon';
@@ -68,7 +69,7 @@ export const ViewContractDialog = () => {
   const findFinalFocus = () =>
     (isDefined(openerDropdownId) &&
       document.querySelector<HTMLElement>(
-        `[aria-controls="${openerDropdownId}-options"] button`,
+        doNotTranslate(`[aria-controls="${openerDropdownId}-options"] button`),
       )) ||
     true;
 
