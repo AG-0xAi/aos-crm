@@ -3,9 +3,12 @@ import { randomUUID } from 'node:crypto';
 import gql from 'graphql-tag';
 import { buildViewContract } from 'test/integration/ai/utils/build-view-contract.util';
 import {
+  activateCoreWorkflowVersion,
   coreWorkflowGraphqlRequest,
   createCoreWorkflow,
+  createCoreWorkflowVersionStep,
   deleteCoreWorkflows,
+  updateCoreWorkflowVersionTrigger,
 } from 'test/integration/graphql/suites/workflow/utils/core-workflow.util';
 import { destroyManyOperationFactory } from 'test/integration/graphql/utils/destroy-many-operation-factory.util';
 import { findManyOperationFactory } from 'test/integration/graphql/utils/find-many-operation-factory.util';
@@ -177,6 +180,33 @@ const makeStale = (viewId: string, ownerWorkspaceMemberId: string) =>
      WHERE "viewId" = $1`,
     [viewId, ownerWorkspaceMemberId],
   );
+
+const makeWorkflowPrivate = (coreWorkflowId: string) =>
+  coreWorkflowGraphqlRequest({
+    query: `
+      mutation UpdateCoreWorkflowVisibility(
+        $input: UpdateCoreWorkflowVisibilityInput!
+      ) {
+        updateCoreWorkflowVisibility(input: $input) {
+          id
+        }
+      }
+    `,
+    variables: {
+      input: { coreWorkflowId, visibility: WorkflowVisibility.PRIVATE },
+    },
+  });
+
+const previewMissingTriggers = async (events: object[], token: string) => {
+  const { body } = await makeMetadataApiRequest(
+    { query: MISSING_TRIGGERS_QUERY, variables: { events } },
+    token,
+  );
+
+  expect(body.errors).toBeUndefined();
+
+  return body.data.viewContractMissingTriggers;
+};
 
 const findVisibility = async (viewId: string) => {
   const response = await makeMetadataApiRequest({
@@ -507,20 +537,7 @@ describe('View contract through GraphQL (integration)', () => {
     try {
       expect(await offeredNames(API_KEY_ACCESS_TOKEN)).toContain(name);
 
-      await coreWorkflowGraphqlRequest({
-        query: `
-          mutation UpdateCoreWorkflowVisibility(
-            $input: UpdateCoreWorkflowVisibilityInput!
-          ) {
-            updateCoreWorkflowVisibility(input: $input) {
-              id
-            }
-          }
-        `,
-        variables: {
-          input: { coreWorkflowId, visibility: WorkflowVisibility.PRIVATE },
-        },
-      });
+      await makeWorkflowPrivate(coreWorkflowId);
 
       expect(await offeredNames(APPLE_JANE_ADMIN_ACCESS_TOKEN)).toContain(name);
       expect(await offeredNames(API_KEY_ACCESS_TOKEN)).not.toContain(name);
@@ -528,6 +545,149 @@ describe('View contract through GraphQL (integration)', () => {
       await deleteCoreWorkflows({ coreWorkflowIds: [coreWorkflowId] });
     }
   });
+
+  it.each([
+    {
+      place: 'the contract',
+      buildOverrides: (reference: string) => ({
+        responsible: { type: 'WORKFLOW', reference },
+      }),
+    },
+    {
+      place: 'an event',
+      buildOverrides: (reference: string) => ({
+        events: [
+          {
+            eventName: UNCOVERED_EVENT,
+            fieldNames: ['stage'],
+            responsible: { type: 'WORKFLOW', reference },
+          },
+        ],
+      }),
+    },
+  ])(
+    'lets whoever cannot see the saved responsible of $place change the rest, but not name another private one',
+    async ({ place, buildOverrides }) => {
+      const otherName = `${PREFIX} other private ${randomUUID()}`;
+      const saved = await createCoreWorkflow({
+        name: `${PREFIX} saved private ${randomUUID()}`,
+      });
+      const other = await createCoreWorkflow({ name: otherName });
+
+      try {
+        await makeWorkflowPrivate(saved.coreWorkflowId);
+        await makeWorkflowPrivate(other.coreWorkflowId);
+
+        const viewId = await createTeamView(
+          `private responsible of ${place}`,
+          buildViewContract(buildOverrides(saved.coreWorkflowId)),
+        );
+        const saveAsApiKey = (reference: string, expiresOn: string) =>
+          setContract(
+            {
+              viewId,
+              contract: buildViewContract({
+                ...buildOverrides(reference),
+                expiresOn,
+              }),
+            },
+            API_KEY_ACCESS_TOKEN,
+          );
+
+        expect(
+          (await saveAsApiKey(saved.coreWorkflowId, '2099-01-01')).errors,
+        ).toBeUndefined();
+
+        for (const reference of [otherName, other.coreWorkflowId]) {
+          const missingReference = randomUUID();
+          const refused = await saveAsApiKey(reference, '2099-01-02');
+          const missing = await saveAsApiKey(missingReference, '2099-01-02');
+
+          expect(refused.errors[0].message).toContain('does not exist');
+          expect(JSON.stringify(refused)).toBe(
+            JSON.stringify(missing).replaceAll(missingReference, reference),
+          );
+        }
+
+        const [{ expiresOn }] = await global.testDataSource.query(
+          `SELECT "expiresOn"::text FROM core."viewContract" WHERE "viewId" = $1`,
+          [viewId],
+        );
+
+        expect(expiresOn).toBe('2099-01-01');
+      } finally {
+        await deleteCoreWorkflows({
+          coreWorkflowIds: [saved.coreWorkflowId, other.coreWorkflowId],
+        });
+      }
+    },
+  );
+
+  it.each([
+    {
+      triggerType: 'CRON',
+      settings: { type: 'CUSTOM', pattern: '0 0 1 1 *', outputSchema: {} },
+    },
+    {
+      triggerType: 'DATABASE_EVENT',
+      settings: { eventName: 'opportunity.deleted', outputSchema: {} },
+    },
+  ])(
+    'previews a private workflow with an active $triggerType trigger as a missing one, except for its creator',
+    async ({ triggerType, settings }) => {
+      const name = `${PREFIX} previewed ${randomUUID()}`;
+      const { coreWorkflowId, coreWorkflowVersionId } =
+        await createCoreWorkflow({ name });
+      const buildEvents = (reference: string) =>
+        ['opportunity.deleted', 'opportunity.created', UNCOVERED_EVENT].map(
+          (eventName) => ({
+            eventName,
+            fieldNames: ['stage'],
+            responsible: { type: 'WORKFLOW', reference },
+          }),
+        );
+
+      try {
+        await updateCoreWorkflowVersionTrigger({
+          coreWorkflowVersionId,
+          trigger: {
+            name: triggerType,
+            type: triggerType,
+            settings,
+            nextStepIds: [],
+            position: { x: 0, y: 0 },
+          },
+        });
+        await createCoreWorkflowVersionStep({
+          coreWorkflowVersionId,
+          stepType: 'FIND_RECORDS',
+        });
+        await activateCoreWorkflowVersion({ coreWorkflowVersionId });
+        await makeWorkflowPrivate(coreWorkflowId);
+
+        const missingAnswer = await previewMissingTriggers(
+          buildEvents(randomUUID()),
+          API_KEY_ACCESS_TOKEN,
+        );
+
+        for (const reference of [name, coreWorkflowId]) {
+          const events = buildEvents(reference);
+
+          expect(
+            await previewMissingTriggers(events, API_KEY_ACCESS_TOKEN),
+          ).toEqual(missingAnswer);
+          expect(
+            await previewMissingTriggers(
+              triggerType === 'CRON' ? events : events.slice(0, 1),
+              APPLE_JANE_ADMIN_ACCESS_TOKEN,
+            ),
+          ).toEqual([]);
+        }
+      } finally {
+        await deleteCoreWorkflows({ coreWorkflowIds: [coreWorkflowId] });
+      }
+    },
+  );
 
   it('R3.1: says a trigger is missing before saving, then shares the view with an incomplete contract and a task', async () => {
     const viewId = await createPersonalView('missing trigger');
@@ -704,7 +864,19 @@ describe('View contract through GraphQL (integration)', () => {
         responsible: { type: 'AGENT', reference: randomUUID() },
       }),
       expected:
-        'El agente, la habilidad o el flujo de trabajo que mantiene la vista al día no existe. Elige otro.',
+        'El agente, la habilidad o el flujo de trabajo que mantiene la vista al día no existe o es privado. Elige otro.',
+    },
+    {
+      contract: buildViewContract({
+        events: [
+          {
+            ...UNCOVERED_EVENTS[0],
+            responsible: { type: 'WORKFLOW', reference: randomUUID() },
+          },
+        ],
+      }),
+      expected:
+        'El agente o el flujo de trabajo que reacciona a «proposal sent» no existe o es privado. Elige otro.',
     },
   ])(
     'says in Spanish what was refused: $expected',
