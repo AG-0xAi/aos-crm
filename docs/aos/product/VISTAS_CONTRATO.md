@@ -190,7 +190,7 @@ Delivery 3. It replaces three things said above: the status no longer waits for 
 
 | Status | When |
 | --- | --- |
-| `INCOMPLETE` | An event has no active trigger, or the contract was never declared (upgrade backfill) |
+| `INCOMPLETE` | An event has no active trigger, the `responsible` of the contract no longer exists, or the contract was never declared (upgrade backfill) |
 | `STALE` | Nothing is missing, and the data has not changed for more than `expectedFreshnessDays` |
 | `VALID` | Neither of the above |
 | `ARCHIVED` | See below. The check does not look at it again |
@@ -198,6 +198,8 @@ Delivery 3. It replaces three things said above: the status no longer waits for 
 **Freshness is that of the whole object.** `lastDataChangeAt` is the latest creation, edit or deletion of any record of the view's object. The filters of the view are not evaluated, so a view of won deals counts as fresh when any deal changes. An object without records is never `STALE`. For a view of tasks, tasks created by the system do not count.
 
 Saving a contract gives `VALID` or `INCOMPLETE`, as before. `STALE` only comes from the daily check.
+
+**Missing responsible.** The check looks for the agent, skill or workflow named in the `responsible` of the contract, by id or by name, so a deletion or a rename is noticed. Every workflow counts: one that is private to another member still exists. `INTEGRATION` is accepted as declared. The task names a missing agent or skill, but not a workflow: it can have been private, and people without `VIEWS` read tasks. It closes on the first check that finds the responsible again. Saving does not change: an unchanged workflow name is accepted without looking it up, so it can give `VALID` until the next check.
 
 **One task per contract.** The contract keeps the id of its task (`taskId`).
 
@@ -229,5 +231,4 @@ The view becomes `UNLISTED` and is not deleted. Only its creator can see an unli
 ## Not in this delivery
 
 - Freshness of the filtered records only.
-- Event status and private workflows. The status of an event that names a workflow as `responsible` counts every workflow, also private ones the caller cannot see. So `VALID` or `INCOMPLETE` tells whether an active workflow with that name exists. Closing this needs the save and the daily pass to change together.
-- A contract `responsible` saved by name whose workflow is later deleted or renamed stays `VALID` with no task. The daily pass does not flag it yet, as it does for events.
+- Event status and private workflows. The status of an event that names a workflow as `responsible` counts every workflow, also private ones the caller cannot see. So `VALID` or `INCOMPLETE` tells whether an active workflow with that name exists. Closing this needs the save and the daily pass to change together. In the same way, the status of the contract tells whether a `responsible` with that name exists.

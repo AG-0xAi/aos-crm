@@ -1,4 +1,4 @@
-import { assertUnreachable } from 'twenty-shared/utils';
+import { assertUnreachable, capitalize, isDefined } from 'twenty-shared/utils';
 
 import { ViewContractStatus } from 'src/engine/metadata-modules/view/enums/view-contract-status.enum';
 import { type ViewContractRow } from 'src/engine/metadata-modules/view/types/view-contract-row.type';
@@ -30,6 +30,7 @@ type ViewContractTaskContentArgs = {
   >;
   missingItems: string[];
   missingTriggers: string[];
+  missingResponsible?: string;
   selectWarnings: string[];
   isArchivingEnabled: boolean;
   archiveWarningDate: string | null;
@@ -46,6 +47,7 @@ const buildStatusContent = ({
   contract,
   missingItems,
   missingTriggers,
+  missingResponsible,
   isArchivingEnabled,
   archiveWarningDate,
   isExpired,
@@ -53,7 +55,11 @@ const buildStatusContent = ({
   switch (contract.status) {
     case ViewContractStatus.INCOMPLETE: {
       // A trigger was activated since the last check, which will make it VALID
-      if (missingItems.length === 0 && missingTriggers.length === 0) {
+      if (
+        missingItems.length === 0 &&
+        missingTriggers.length === 0 &&
+        !isDefined(missingResponsible)
+      ) {
         return buildSelectWarningContent(view.name);
       }
 
@@ -62,24 +68,35 @@ const buildStatusContent = ({
           ? [`Si sigue así, la vista se archivará el ${archiveWarningDate}.`]
           : [];
 
-      return missingItems.length > 0
-        ? {
-            title: buildUndeclaredViewContractTaskTitle({
-              viewName: view.name,
-              isArchivingEnabled,
-            }),
-            lines: [
-              `Falta por declarar: ${missingItems.map((item) => MISSING_ITEM_LABELS[item] ?? item).join(', ')}.`,
-              ...archiveLines,
-            ],
-          }
-        : {
-            title: `Completa el contrato de la vista «${view.name}»: sin disparador activo para ${missingTriggers.join(', ')}`,
-            lines: [
-              `Sin disparador activo para ${quote(missingTriggers)}.`,
-              ...archiveLines,
-            ],
-          };
+      if (missingItems.length > 0) {
+        return {
+          title: buildUndeclaredViewContractTaskTitle({
+            viewName: view.name,
+            isArchivingEnabled,
+          }),
+          lines: [
+            `Falta por declarar: ${missingItems.map((item) => MISSING_ITEM_LABELS[item] ?? item).join(', ')}.`,
+            ...archiveLines,
+          ],
+        };
+      }
+
+      const problem = isDefined(missingResponsible)
+        ? `${missingResponsible} ya no existe`
+        : `sin disparador activo para ${missingTriggers.join(', ')}`;
+
+      return {
+        title: `Completa el contrato de la vista «${view.name}»: ${problem}`,
+        lines: [
+          ...(isDefined(missingResponsible)
+            ? [`${capitalize(missingResponsible)} ya no existe.`]
+            : []),
+          ...(missingTriggers.length > 0
+            ? [`Sin disparador activo para ${quote(missingTriggers)}.`]
+            : []),
+          ...archiveLines,
+        ],
+      };
     }
     case ViewContractStatus.STALE: {
       const lastDataChangeAt = contract.lastDataChangeAt ?? new Date(0);

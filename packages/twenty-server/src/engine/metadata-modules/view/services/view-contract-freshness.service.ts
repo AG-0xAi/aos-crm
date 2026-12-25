@@ -30,15 +30,20 @@ const DAY_IN_MS = 24 * 60 * 60 * 1000;
 
 const CLOSING_REASON_BY_PREVIOUS_STATUS: Record<ViewContractStatus, string> = {
   [ViewContractStatus.INCOMPLETE]:
-    'todos los eventos del contrato tienen ya un disparador activo',
+    'el responsable del contrato existe y todos sus eventos tienen un disparador activo',
   [ViewContractStatus.STALE]: 'los datos de la vista han vuelto a cambiar',
   [ViewContractStatus.VALID]: 'el contrato es válido',
   [ViewContractStatus.ARCHIVED]: 'el contrato es válido',
 };
 
+type MissingResponsibleFinder = Awaited<
+  ReturnType<ViewContractService['loadMissingResponsibleFinder']>
+>;
+
 type NextState = {
   contract: ViewContractRow;
   missingTriggers: string[];
+  missingResponsible?: string;
   isExpired: boolean;
 };
 
@@ -71,6 +76,10 @@ export class ViewContractFreshnessService {
 
       const findMissingTriggers =
         await this.viewContractService.loadMissingTriggersFinder(workspaceId);
+      const findMissingResponsible =
+        await this.viewContractService.loadMissingResponsibleFinder(
+          workspaceId,
+        );
       const lastDataChangeByObjectId = new Map<string, Date | null>();
       const errors: unknown[] = [];
 
@@ -88,6 +97,7 @@ export class ViewContractFreshnessService {
             lastDataChangeAt:
               lastDataChangeByObjectId.get(view.objectMetadataId) ?? null,
             findMissingTriggers,
+            findMissingResponsible,
             now,
           });
         } catch (error) {
@@ -131,6 +141,10 @@ export class ViewContractFreshnessService {
         });
         const findMissingTriggers =
           await this.viewContractService.loadMissingTriggersFinder(workspaceId);
+        const findMissingResponsible =
+          await this.viewContractService.loadMissingResponsibleFinder(
+            workspaceId,
+          );
 
         const teamViews = (
           await this.findViewsWithContract(workspaceId)
@@ -142,6 +156,7 @@ export class ViewContractFreshnessService {
               view,
               isUsedByView,
               findMissingTriggers,
+              findMissingResponsible,
               newSelectWarning,
             });
           } catch (error) {
@@ -164,11 +179,13 @@ export class ViewContractFreshnessService {
     view,
     isUsedByView,
     findMissingTriggers,
+    findMissingResponsible,
     newSelectWarning,
   }: {
     view: FlatView;
     isUsedByView: (view: FlatView, contract: ViewContractRow) => boolean;
     findMissingTriggers: (events: CompleteViewContract['events']) => string[];
+    findMissingResponsible: MissingResponsibleFinder;
     newSelectWarning: string;
   }): Promise<void> {
     await this.workspaceOrmManager.runInWorkspaceTransaction(
@@ -188,6 +205,7 @@ export class ViewContractFreshnessService {
           view,
           contract,
           missingTriggers: findMissingTriggers(contract.events),
+          missingResponsible: findMissingResponsible(contract.responsible),
           isTransition: false,
           newSelectWarning,
           closingReason: CLOSING_REASON_BY_PREVIOUS_STATUS[contract.status],
@@ -201,11 +219,13 @@ export class ViewContractFreshnessService {
     view,
     lastDataChangeAt,
     findMissingTriggers,
+    findMissingResponsible,
     now,
   }: {
     view: FlatView;
     lastDataChangeAt: Date | null;
     findMissingTriggers: (events: CompleteViewContract['events']) => string[];
+    findMissingResponsible: MissingResponsibleFinder;
     now: Date;
   }): Promise<void> {
     await this.workspaceOrmManager.runInWorkspaceTransaction(
@@ -223,6 +243,7 @@ export class ViewContractFreshnessService {
           contract,
           lastDataChangeAt,
           missingTriggers: findMissingTriggers(contract.events),
+          missingResponsible: findMissingResponsible(contract.responsible),
           now,
         });
         const isTransition = next.contract.status !== contract.status;
@@ -272,17 +293,20 @@ export class ViewContractFreshnessService {
     contract,
     lastDataChangeAt,
     missingTriggers,
+    missingResponsible,
     now,
   }: {
     contract: ViewContractRow;
     lastDataChangeAt: Date | null;
     missingTriggers: string[];
+    missingResponsible?: string;
     now: Date;
   }): NextState {
     const today = addDaysToUtcDate(now, 0);
     const isExpired = isViewContractExpired(contract.expiresOn, now);
     const isIncomplete =
       missingTriggers.length > 0 ||
+      isDefined(missingResponsible) ||
       this.viewContractService.findMissingItems(contract).length > 0;
     const archiveDate = isIncomplete
       ? this.viewContractService.getArchiveDate(contract)
@@ -310,6 +334,7 @@ export class ViewContractFreshnessService {
         lastDataChangeAt,
       },
       missingTriggers,
+      missingResponsible,
       isExpired,
     };
   }
