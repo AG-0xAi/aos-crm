@@ -13,6 +13,10 @@ on:
         description: "Existing image digest to deploy instead of building (sha256:...). Set this for a rollback: it skips build/push entirely."
         type: string
         required: false
+      skip_migrate:
+        description: "Skip the migrate task. Set it when rolling back to an image older than the database: that image does not know the newer upgrade steps and its strict migrate exits 1."
+        type: boolean
+        default: false
 
 permissions:
   id-token: write
@@ -158,6 +162,7 @@ jobs:
       # on) moves to the new image here, so the server and worker keep running
       # the previous one until the migrate task below has succeeded.
       - name: Terraform plan (migrate task definition only)
+        if: ${{ !inputs.skip_migrate }}
         working-directory: deploy/aws
         env:
           DEPLOY_DIGEST: ${{ steps.deploy-digest.outputs.value }}
@@ -174,6 +179,7 @@ jobs:
       # the infrastructure session's to apply, not CI's (BETA_RUNBOOK.md).
       # Runs on every plan this job applies.
       - name: Stop if the migrate plan touches any IAM resource
+        if: ${{ !inputs.skip_migrate }}
         working-directory: deploy/aws
         env:
           PLAN_FILE: tfplan-migrate
@@ -193,33 +199,16 @@ jobs:
           fi
 
       - name: Terraform apply (migrate task definition only)
+        if: ${{ !inputs.skip_migrate }}
         working-directory: deploy/aws
         run: terraform apply -input=false -auto-approve tfplan-migrate
 
       # One-off task, never a service (AWS_DEPLOYMENT_PLAN.md CRM-013 R4 step
       # 7): the full apply below never runs if this one fails.
       - name: Run the migrate task and wait for it
+        if: ${{ !inputs.skip_migrate }}
         working-directory: deploy/aws
-        run: |
-          cluster=$(terraform output -raw ecs_cluster_name)
-          subnets=$(terraform output -json private_subnet_ids | tr -d '[]" ')
-          security_group=$(terraform output -raw ecs_tasks_security_group_id)
-
-          task_arn=$(aws ecs run-task \
-            --cluster "$cluster" \
-            --task-definition "$(terraform output -raw ecs_migrate_task_definition_arn)" \
-            --launch-type FARGATE \
-            --network-configuration "awsvpcConfiguration={subnets=[$subnets],securityGroups=[$security_group],assignPublicIp=DISABLED}" \
-            --query 'tasks[0].taskArn' --output text)
-
-          aws ecs wait tasks-stopped --cluster "$cluster" --tasks "$task_arn"
-
-          exit_code=$(aws ecs describe-tasks --cluster "$cluster" --tasks "$task_arn" \
-            --query 'tasks[0].containers[0].exitCode' --output text)
-          if [ "$exit_code" != "0" ]; then
-            echo "migrate task exited with $exit_code, see the migrate log group"
-            exit 1
-          fi
+        run: bash scripts/run-migrate-task.sh
 
       - name: Terraform plan (full)
         working-directory: deploy/aws
@@ -257,6 +246,14 @@ jobs:
           aws ecs wait services-stable \
             --cluster "$(terraform output -raw ecs_cluster_name)" \
             --services "$(terraform output -raw ecs_server_service_name)" "$(terraform output -raw ecs_worker_service_name)"
+
+      # A catalogue read between the first migrate and the image change can
+      # leave the old list in Redis. The second run flushes the caches again
+      # against the new image; repeating the upgrade adds nothing.
+      - name: Run the migrate task again to refresh caches
+        if: ${{ !inputs.skip_migrate }}
+        working-directory: deploy/aws
+        run: bash scripts/run-migrate-task.sh
 
       - name: Job summary
         if: always()

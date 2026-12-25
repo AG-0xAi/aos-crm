@@ -268,6 +268,7 @@ resource "aws_ecs_task_definition" "migrate" {
         for k, v in merge(local.privacy_env, local.captcha_env, {
           DISABLE_DB_MIGRATIONS          = "false"
           DISABLE_CRON_JOBS_REGISTRATION = "false"
+          MIGRATIONS_STRICT              = "true"
         }) : { name = k, value = v }
       ]
       secrets = local.app_secrets
