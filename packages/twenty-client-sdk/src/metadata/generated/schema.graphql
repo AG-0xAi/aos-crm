@@ -4116,6 +4116,7 @@ type Query {
   validatePasswordResetToken(passwordResetToken: String!): ValidatePasswordResetToken!
   validationRules(objectMetadataId: UUID!): [ValidationRule!]!
   viewContract(viewId: UUID!): ViewContract
+  viewContractBanner(viewId: UUID!): ViewContractBanner
 
   """Events that would leave a contract incomplete, without saving it"""
   viewContractMissingTriggers(events: [ViewContractEventInput!]!): [String!]!
@@ -4673,6 +4674,7 @@ type TasksConfiguration {
 }
 
 type TeamViewContract {
+  archiveReason: ViewContractArchiveReason
   contract: ViewContract
   view: View!
 }
@@ -5846,8 +5848,29 @@ type ViewContract {
   purpose: String
   responsible: ViewContractResponsible
   status: ViewContractStatus!
+
+  """
+  When the contract entered its current status. For an archived one, the archive date.
+  """
+  statusChangedAt: DateTime
   universe: ViewContractUniverse
   viewId: UUID!
+}
+
+enum ViewContractArchiveReason {
+  EXPIRED
+  INCOMPLETE
+}
+
+type ViewContractBanner {
+  daysWithoutDataChanges: Int
+  isOwnedByCurrentMember: Boolean!
+  missingEventNames: [String!]!
+  ownerName: String
+  status: ViewContractStatus!
+
+  """Opaque, changes when the status changes"""
+  statusKey: String!
 }
 
 type ViewContractEvent {

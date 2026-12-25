@@ -61,6 +61,13 @@ export class ViewContractDTO {
   @Field(() => ViewContractStatus)
   status: ViewContractStatus;
 
+  @Field(() => Date, {
+    nullable: true,
+    description:
+      'When the contract entered its current status. For an archived one, the archive date.',
+  })
+  statusChangedAt: Date | null;
+
   @Field(() => String, { nullable: true })
   purpose: string | null;
 

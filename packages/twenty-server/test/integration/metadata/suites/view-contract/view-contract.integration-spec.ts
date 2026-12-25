@@ -104,6 +104,19 @@ const SET_VIEW_CONTRACT_MUTATION = gql`
   }
 `;
 
+const VIEW_CONTRACT_BANNER_QUERY = gql`
+  query ViewContractBanner($viewId: UUID!) {
+    viewContractBanner(viewId: $viewId) {
+      status
+      daysWithoutDataChanges
+      missingEventNames
+      ownerName
+      isOwnedByCurrentMember
+      statusKey
+    }
+  }
+`;
+
 type ListedContract = {
   view: { id: string; name: string; objectMetadataId: string };
   contract: { status: string; ownerWorkspaceMemberId: string } | null;
@@ -143,6 +156,27 @@ const setContract = async (
       token,
     ).set('x-locale', locale)
   ).body;
+
+const readBanner = async (viewId: string, token: string) => {
+  const { body } = await makeMetadataApiRequest(
+    { query: VIEW_CONTRACT_BANNER_QUERY, variables: { viewId } },
+    token,
+  );
+
+  expect(body.errors).toBeUndefined();
+
+  return body.data.viewContractBanner;
+};
+
+const makeStale = (viewId: string, ownerWorkspaceMemberId: string) =>
+  global.testDataSource.query(
+    `UPDATE core."viewContract"
+     SET "status" = 'STALE', "statusChangedAt" = now(),
+       "lastDataChangeAt" = now() - interval '9 days 1 minute',
+       "ownerWorkspaceMemberId" = $2
+     WHERE "viewId" = $1`,
+    [viewId, ownerWorkspaceMemberId],
+  );
 
 const findVisibility = async (viewId: string) => {
   const response = await makeMetadataApiRequest({
@@ -357,6 +391,75 @@ describe('View contract through GraphQL (integration)', () => {
       expect(body.errors[0].extensions.code).toBe('FORBIDDEN');
     },
   );
+
+  it('shows the banner of a stale team view to a member without the VIEWS permission', async () => {
+    const viewId = await createTeamView('banner stale', buildViewContract());
+
+    expect(await readBanner(viewId, APPLE_PHIL_GUEST_ACCESS_TOKEN)).toBeNull();
+
+    await makeStale(viewId, WORKSPACE_MEMBER_DATA_SEED_IDS.TIM);
+
+    const banner = await readBanner(viewId, APPLE_PHIL_GUEST_ACCESS_TOKEN);
+
+    expect(banner).toEqual({
+      status: 'STALE',
+      daysWithoutDataChanges: 9,
+      missingEventNames: [],
+      ownerName: 'Tim Apple',
+      isOwnedByCurrentMember: false,
+      statusKey: expect.any(String),
+    });
+    expect(await readBanner(viewId, ycombinatorToken)).toBeNull();
+
+    await makeStale(viewId, WORKSPACE_MEMBER_DATA_SEED_IDS.PHIL);
+
+    const ownedBanner = await readBanner(viewId, APPLE_PHIL_GUEST_ACCESS_TOKEN);
+
+    expect(ownedBanner.isOwnedByCurrentMember).toBe(true);
+    expect(ownedBanner.statusKey).not.toBe(banner.statusKey);
+
+    const contractRead = await makeMetadataApiRequest(
+      { query: VIEW_CONTRACT_QUERY, variables: { viewId } },
+      APPLE_PHIL_GUEST_ACCESS_TOKEN,
+    );
+
+    expect(contractRead.body.errors[0].extensions.code).toBe('FORBIDDEN');
+
+    await updateOneView({
+      viewId,
+      input: { id: viewId, visibility: ViewVisibility.UNLISTED },
+      expectToFail: false,
+    });
+
+    expect(await readBanner(viewId, APPLE_PHIL_GUEST_ACCESS_TOKEN)).toBeNull();
+  });
+
+  it('names the missing events in the banner of an incomplete view', async () => {
+    const viewId = await createTeamView(
+      'banner incomplete',
+      buildViewContract({ events: UNCOVERED_EVENTS }),
+    );
+
+    expect(
+      await readBanner(viewId, APPLE_PHIL_GUEST_ACCESS_TOKEN),
+    ).toMatchObject({
+      status: 'INCOMPLETE',
+      missingEventNames: [UNCOVERED_EVENT],
+      ownerName: 'Tim Apple',
+    });
+  });
+
+  it('refuses the banner to an API key', async () => {
+    const { body } = await makeMetadataApiRequest(
+      {
+        query: VIEW_CONTRACT_BANNER_QUERY,
+        variables: { viewId: randomUUID() },
+      },
+      API_KEY_ACCESS_TOKEN,
+    );
+
+    expect(body.errors[0].extensions.code).toBe('FORBIDDEN');
+  });
 
   it('offers agents, skills and workflows, and says which have an active trigger', async () => {
     const { body } = await makeMetadataApiRequest({

@@ -3045,6 +3045,7 @@ export interface Query {
     validatePasswordResetToken: ValidatePasswordResetToken
     validationRules: ValidationRule[]
     viewContract?: ViewContract
+    viewContractBanner?: ViewContractBanner
     /** Events that would leave a contract incomplete, without saving it */
     viewContractMissingTriggers: Scalars['String'][]
     viewContractResponsibleOptions: ViewContractResponsibleOption[]
@@ -3435,6 +3436,7 @@ export interface TasksConfiguration {
 }
 
 export interface TeamViewContract {
+    archiveReason?: ViewContractArchiveReason
     contract?: ViewContract
     view: View
     __typename: 'TeamViewContract'
@@ -3865,9 +3867,24 @@ export interface ViewContract {
     purpose?: Scalars['String']
     responsible?: ViewContractResponsible
     status: ViewContractStatus
+    /** When the contract entered its current status. For an archived one, the archive date. */
+    statusChangedAt?: Scalars['DateTime']
     universe?: ViewContractUniverse
     viewId: Scalars['UUID']
     __typename: 'ViewContract'
+}
+
+export type ViewContractArchiveReason = 'EXPIRED' | 'INCOMPLETE'
+
+export interface ViewContractBanner {
+    daysWithoutDataChanges?: Scalars['Int']
+    isOwnedByCurrentMember: Scalars['Boolean']
+    missingEventNames: Scalars['String'][]
+    ownerName?: Scalars['String']
+    status: ViewContractStatus
+    /** Opaque, changes when the status changes */
+    statusKey: Scalars['String']
+    __typename: 'ViewContractBanner'
 }
 
 export interface ViewContractEvent {
@@ -7598,6 +7615,7 @@ export interface QueryGenqlSelection{
     validatePasswordResetToken?: (ValidatePasswordResetTokenGenqlSelection & { __args: {passwordResetToken: Scalars['String']} })
     validationRules?: (ValidationRuleGenqlSelection & { __args: {objectMetadataId: Scalars['UUID']} })
     viewContract?: (ViewContractGenqlSelection & { __args: {viewId: Scalars['UUID']} })
+    viewContractBanner?: (ViewContractBannerGenqlSelection & { __args: {viewId: Scalars['UUID']} })
     /** Events that would leave a contract incomplete, without saving it */
     viewContractMissingTriggers?: { __args: {events: ViewContractEventInput[]} }
     viewContractResponsibleOptions?: ViewContractResponsibleOptionGenqlSelection
@@ -8040,6 +8058,7 @@ export interface TasksConfigurationGenqlSelection{
 }
 
 export interface TeamViewContractGenqlSelection{
+    archiveReason?: boolean | number
     contract?: ViewContractGenqlSelection
     view?: ViewGenqlSelection
     __typename?: boolean | number
@@ -8740,8 +8759,22 @@ export interface ViewContractGenqlSelection{
     purpose?: boolean | number
     responsible?: ViewContractResponsibleGenqlSelection
     status?: boolean | number
+    /** When the contract entered its current status. For an archived one, the archive date. */
+    statusChangedAt?: boolean | number
     universe?: ViewContractUniverseGenqlSelection
     viewId?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+export interface ViewContractBannerGenqlSelection{
+    daysWithoutDataChanges?: boolean | number
+    isOwnedByCurrentMember?: boolean | number
+    missingEventNames?: boolean | number
+    ownerName?: boolean | number
+    status?: boolean | number
+    /** Opaque, changes when the status changes */
+    statusKey?: boolean | number
     __typename?: boolean | number
     __scalar?: boolean | number
 }
@@ -11734,6 +11767,14 @@ export interface WorkspaceUrlsAndIdGenqlSelection{
     
 
 
+    const ViewContractBanner_possibleTypes: string[] = ['ViewContractBanner']
+    export const isViewContractBanner = (obj?: { __typename?: any } | null): obj is ViewContractBanner => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isViewContractBanner"')
+      return ViewContractBanner_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
     const ViewContractEvent_possibleTypes: string[] = ['ViewContractEvent']
     export const isViewContractEvent = (obj?: { __typename?: any } | null): obj is ViewContractEvent => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isViewContractEvent"')
@@ -12804,6 +12845,11 @@ export const enumViewCalendarLayout = {
    DAY: 'DAY' as const,
    MONTH: 'MONTH' as const,
    WEEK: 'WEEK' as const
+}
+
+export const enumViewContractArchiveReason = {
+   EXPIRED: 'EXPIRED' as const,
+   INCOMPLETE: 'INCOMPLETE' as const
 }
 
 export const enumViewContractFieldSource = {

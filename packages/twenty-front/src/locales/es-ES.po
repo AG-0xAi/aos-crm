@@ -40,6 +40,86 @@ msgstr " debe ser uno de los valores {ratingValues}"
 msgid " per {intervalLabel}"
 msgstr " por {intervalLabel}"
 
+#. js-lingui-id: d+xnZm
+#: src/modules/settings/view-contracts/components/SettingsViewContractsList.tsx
+msgid "Archived on"
+msgstr "Archivada el"
+
+#. js-lingui-id: Rfha/E
+#: src/modules/settings/view-contracts/components/SettingsViewContractsList.tsx
+msgid "Archived views"
+msgstr "Vistas archivadas"
+
+#. js-lingui-id: /WzM33
+#: src/modules/settings/view-contracts/components/SettingsViewContractsList.tsx
+msgid "Incomplete for too long"
+msgstr "Demasiado tiempo incompleta"
+
+#. js-lingui-id: fS9/82
+#: src/modules/views/view-contract/components/ViewContractBanner.tsx
+msgid "It has no owner"
+msgstr "No tiene propietario"
+
+#. js-lingui-id: AGlNuH
+#: src/modules/views/view-contract/components/ViewContractBannerContent.tsx
+msgid "Some events of this view have no active trigger"
+msgstr "Algunos eventos de esta vista no tienen disparador activo"
+
+#. js-lingui-id: dLpYqy
+#: src/modules/views/view-contract/components/ViewContractBannerContent.tsx
+msgid "The contract of this view is incomplete"
+msgstr "El contrato de esta vista está incompleto"
+
+#. js-lingui-id: cWOON1
+#: src/modules/views/view-contract/components/ViewContractBannerContent.tsx
+msgid "No active trigger when: {missingEvents}"
+msgstr "Sin disparador activo cuando: {missingEvents}"
+
+#. js-lingui-id: tkr7EN
+#: src/modules/views/view-contract/utils/getViewContractEventLabel.ts
+msgid "{objectLabel}: a record is created"
+msgstr "{objectLabel}: se crea un registro"
+
+#. js-lingui-id: qYnLT8
+#: src/modules/views/view-contract/utils/getViewContractEventLabel.ts
+msgid "{objectLabel}: a record is updated"
+msgstr "{objectLabel}: se actualiza un registro"
+
+#. js-lingui-id: JhtwCX
+#: src/modules/views/view-contract/utils/getViewContractEventLabel.ts
+msgid "{objectLabel}: a record is created or updated"
+msgstr "{objectLabel}: se crea o actualiza un registro"
+
+#. js-lingui-id: uTAkyn
+#: src/modules/views/view-contract/utils/getViewContractEventLabel.ts
+msgid "{objectLabel}: a record is deleted"
+msgstr "{objectLabel}: se borra un registro"
+
+#. js-lingui-id: koiGSQ
+#: src/modules/views/view-contract/components/ViewContractBanner.tsx
+msgid "Owner: {ownerName}"
+msgstr "Propietario: {ownerName}"
+
+#. js-lingui-id: 5ixQr6
+#: src/modules/settings/view-contracts/components/SettingsViewContractsList.tsx
+msgid "Restore {viewName}"
+msgstr "Restaurar {viewName}"
+
+#. js-lingui-id: P2+agY
+#: src/modules/views/view-contract/components/ViewContractBanner.tsx
+msgid "This view is out of date"
+msgstr "Esta vista está desactualizada"
+
+#. js-lingui-id: btoCWP
+#: src/modules/settings/view-contracts/components/SettingsViewContractsList.tsx
+msgid "Views that left the team list. Restoring one shares it with your team again."
+msgstr "Vistas que salieron de la lista del equipo. Al restaurar una, vuelve a compartirse con tu equipo."
+
+#. js-lingui-id: BRAlEu
+#: src/modules/views/view-contract/components/ViewContractBanner.tsx
+msgid "{days, plural, one {This view has not been updated for # day} other {This view has not been updated for # days}}"
+msgstr "{days, plural, one {Esta vista no se actualiza desde hace # día} other {Esta vista no se actualiza desde hace # días}}"
+
 #. js-lingui-id: h47p9L
 #: src/modules/workflow/workflow-steps/workflow-actions/components/WorkflowRunStepLogsEmailDetail.tsx
 msgid "—"

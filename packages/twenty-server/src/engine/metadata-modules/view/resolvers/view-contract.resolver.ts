@@ -33,6 +33,7 @@ import { ViewContractService } from 'src/engine/metadata-modules/view/services/v
 import { CompleteViewUpsertService } from 'src/engine/metadata-modules/view/tools/services/complete-view-upsert.service';
 import { ViewToolAccessService } from 'src/engine/metadata-modules/view/tools/services/view-tool-access.service';
 import { fromFlatViewToViewDto } from 'src/engine/metadata-modules/view/utils/from-flat-view-to-view-dto.util';
+import { getViewContractArchiveReason } from 'src/engine/metadata-modules/view/utils/get-view-contract-archive-reason.util';
 import { parseViewContractInputOrThrow } from 'src/engine/metadata-modules/view/utils/parse-view-contract-input-or-throw.util';
 import { ViewGraphqlApiExceptionFilter } from 'src/engine/metadata-modules/view/utils/view-graphql-api-exception.filter';
 
@@ -71,15 +72,22 @@ export class ViewContractResolver {
   @Query(() => [TeamViewContractDTO])
   async viewContracts(
     @AuthWorkspace() { id: workspaceId }: WorkspaceEntity,
+    @AuthUserWorkspaceId({ allowUndefined: true })
+    userWorkspaceId: string | undefined,
     @Args('status', { type: () => ViewContractStatusFilter, nullable: true })
     status?: ViewContractStatusFilter,
     @Args('objectMetadataId', { type: () => UUIDScalarType, nullable: true })
     objectMetadataId?: string,
   ): Promise<TeamViewContractDTO[]> {
-    const teamViewContracts =
-      await this.viewContractService.findTeamViewContracts({ workspaceId });
+    const [teamViewContracts, archivedViewContracts] = await Promise.all([
+      this.viewContractService.findTeamViewContracts({ workspaceId }),
+      this.viewContractService.findArchivedViewContracts({
+        workspaceId,
+        userWorkspaceId,
+      }),
+    ]);
 
-    return teamViewContracts
+    return [...teamViewContracts, ...archivedViewContracts]
       .filter(
         ({ view, contract }) =>
           (!isDefined(status) ||
@@ -90,6 +98,7 @@ export class ViewContractResolver {
       .map(({ view, contract }) => ({
         view: fromFlatViewToViewDto(view),
         contract,
+        archiveReason: getViewContractArchiveReason(contract),
       }));
   }
 

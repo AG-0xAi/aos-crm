@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import gql from 'graphql-tag';
 import { buildViewContract } from 'test/integration/ai/utils/build-view-contract.util';
 import { executeToolThroughMcp } from 'test/integration/ai/utils/execute-tool-through-mcp.util';
 import { createOneOperationFactory } from 'test/integration/graphql/utils/create-one-operation-factory.util';
@@ -23,6 +24,7 @@ import { findManyObjectMetadata } from 'test/integration/metadata/suites/object-
 import { updateOneObjectMetadata } from 'test/integration/metadata/suites/object-metadata/utils/update-one-object-metadata.util';
 import { createOnePageLayoutTab } from 'test/integration/metadata/suites/page-layout-tab/utils/create-one-page-layout-tab.util';
 import { createOnePageLayoutWidget } from 'test/integration/metadata/suites/page-layout-widget/utils/create-one-page-layout-widget.util';
+import { makeMetadataApiRequest } from 'test/integration/metadata/suites/utils/make-metadata-api-request.util';
 import { createOneView } from 'test/integration/metadata/suites/view/utils/create-one-view.util';
 import { destroyOneView } from 'test/integration/metadata/suites/view/utils/destroy-one-view.util';
 import { findViews } from 'test/integration/metadata/suites/view/utils/find-views.util';
@@ -638,6 +640,35 @@ describe('2-51 view contract steps (integration)', () => {
     ]);
 
     await expectOneContractAndTaskPerHandMadeView();
+  });
+
+  it('shows no banner on a view whose contract only the backfill wrote, to any member', async () => {
+    const [{ id: viewId }] = handMadeViews;
+
+    await backfillCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID));
+    expect(await getContract(viewId)).toMatchObject({ status: 'INCOMPLETE' });
+
+    for (const token of [
+      APPLE_JANE_ADMIN_ACCESS_TOKEN,
+      APPLE_PHIL_GUEST_ACCESS_TOKEN,
+    ]) {
+      const { body } = await makeMetadataApiRequest(
+        {
+          query: gql`
+            query ViewContractBanner($viewId: UUID!) {
+              viewContractBanner(viewId: $viewId) {
+                status
+              }
+            }
+          `,
+          variables: { viewId },
+        },
+        token,
+      );
+
+      expect(body.errors).toBeUndefined();
+      expect(body.data.viewContractBanner).toBeNull();
+    }
   });
 
   it('does not mention archiving in the task titles when the variable is 0', async () => {

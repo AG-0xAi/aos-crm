@@ -1,3 +1,5 @@
+import { createHash } from 'crypto';
+
 import { Injectable } from '@nestjs/common';
 
 import { type MessageDescriptor } from '@lingui/core';
@@ -10,6 +12,7 @@ import { findFlatEntityByIdInFlatEntityMaps } from 'src/engine/metadata-modules/
 import { type FlatView } from 'src/engine/metadata-modules/flat-view/types/flat-view.type';
 import { resolveEffectiveFlatEntity } from 'src/engine/metadata-modules/overrides/utils/resolve-effective-flat-entity.util';
 import { VIEW_CONTRACT_ARCHIVE_WARNING_DAYS } from 'src/engine/metadata-modules/view/constants/view-contract-archive-warning-days.constant';
+import { type ViewContractBannerDTO } from 'src/engine/metadata-modules/view/dtos/view-contract-banner.dto';
 import { ViewContractEntity } from 'src/engine/metadata-modules/view/entities/view-contract.entity';
 import { ViewContractStatus } from 'src/engine/metadata-modules/view/enums/view-contract-status.enum';
 import {
@@ -38,6 +41,8 @@ import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager
 import { InjectWorkspaceScopedRepository } from 'src/engine/twenty-orm/workspace-scoped-repository/inject-workspace-scoped-repository.decorator';
 import { WorkspaceScopedRepository } from 'src/engine/twenty-orm/workspace-scoped-repository/workspace-scoped-repository';
 import { WorkspaceCacheService } from 'src/engine/workspace-cache/services/workspace-cache.service';
+
+const DAY_IN_MS = 24 * 60 * 60 * 1000;
 
 type ViewContractContext = { workspaceId: string };
 
@@ -100,6 +105,70 @@ export class ViewContractService {
     return this.viewContractRepository.findOneBy(workspaceId, { viewId });
   }
 
+  // null unless the view is a team view of this workspace that needs a banner
+  async findBanner(
+    viewId: string,
+    {
+      workspaceId,
+      userWorkspaceId,
+    }: ViewContractContext & { userWorkspaceId: string },
+  ): Promise<ViewContractBannerDTO | null> {
+    const isTeamView = (await this.findTeamViews(workspaceId)).some(
+      ({ id }) => id === viewId,
+    );
+    const contract = isTeamView
+      ? await this.findByViewId(viewId, { workspaceId })
+      : null;
+
+    // The 2.51 backfill gave every hand-made team view an empty contract: until
+    // someone declares it, only its owner is told, with a task
+    if (
+      !isDefined(contract?.purpose) ||
+      (contract.status !== ViewContractStatus.STALE &&
+        contract.status !== ViewContractStatus.INCOMPLETE)
+    ) {
+      return null;
+    }
+
+    const {
+      id,
+      status,
+      statusChangedAt,
+      events,
+      ownerWorkspaceMemberId,
+      lastDataChangeAt,
+    } = contract;
+    const { flatWorkspaceMemberMaps } =
+      await this.workspaceCacheService.getOrRecompute(workspaceId, [
+        'flatWorkspaceMemberMaps',
+      ]);
+    const owner = isDefined(ownerWorkspaceMemberId)
+      ? flatWorkspaceMemberMaps.byId[ownerWorkspaceMemberId]
+      : undefined;
+    const ownerName =
+      `${owner?.name?.firstName ?? ''} ${owner?.name?.lastName ?? ''}`.trim() ||
+      (owner?.userEmail ?? null);
+
+    return {
+      status,
+      daysWithoutDataChanges: isDefined(lastDataChangeAt)
+        ? Math.floor((Date.now() - lastDataChangeAt.getTime()) / DAY_IN_MS)
+        : null,
+      missingEventNames:
+        status === ViewContractStatus.INCOMPLETE
+          ? (await this.loadMissingTriggersFinder(workspaceId))(events)
+          : [],
+      ownerName,
+      isOwnedByCurrentMember:
+        isDefined(ownerWorkspaceMemberId) &&
+        flatWorkspaceMemberMaps.idByUserWorkspaceId[userWorkspaceId] ===
+          ownerWorkspaceMemberId,
+      statusKey: createHash('sha256')
+        .update(`${id}:${status}:${statusChangedAt?.toISOString()}`)
+        .digest('hex'),
+    };
+  }
+
   // Team views with their contract. Exempt views are left out unless they have one.
   async findTeamViewContracts({
     workspaceId,
@@ -122,6 +191,50 @@ export class ViewContractService {
         ({ view, contract }) =>
           isDefined(contract) || !isViewContractExempt(view),
       );
+  }
+
+  // Archiving makes a view unlisted and gives it to the owner of its contract,
+  // so nobody else gets it back
+  async findArchivedViewContracts({
+    workspaceId,
+    userWorkspaceId,
+  }: ViewContractWriteContext): Promise<
+    { view: FlatView; contract: ViewContractEntity }[]
+  > {
+    if (!isDefined(userWorkspaceId)) {
+      return [];
+    }
+
+    const contracts = await this.viewContractRepository.find(workspaceId, {
+      where: { status: ViewContractStatus.ARCHIVED },
+    });
+    const { flatViewMaps } = await this.workspaceCacheService.getOrRecompute(
+      workspaceId,
+      ['flatViewMaps'],
+    );
+
+    return contracts.flatMap((contract) => {
+      const flatView = findFlatEntityByIdInFlatEntityMaps({
+        flatEntityId: contract.viewId,
+        flatEntityMaps: flatViewMaps,
+      });
+
+      if (!isDefined(flatView)) {
+        return [];
+      }
+
+      const view = resolveEffectiveFlatEntity({
+        metadataName: 'view',
+        flatEntity: flatView,
+      });
+
+      return view.visibility === ViewVisibility.UNLISTED &&
+        view.createdByUserWorkspaceId === userWorkspaceId &&
+        view.isActive &&
+        !isDefined(view.deletedAt)
+        ? [{ view, contract }]
+        : [];
+    });
   }
 
   async findByEvent(

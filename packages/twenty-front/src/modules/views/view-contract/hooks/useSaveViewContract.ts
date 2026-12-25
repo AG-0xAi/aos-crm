@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { useToast } from 'twenty-ui/components/feedback';
 import {
   SetViewContractDocument,
+  ViewContractBannerDocument,
   type ViewContractInput,
   ViewContractsDocument,
   ViewContractStatus,
@@ -28,7 +29,7 @@ export const useSaveViewContract = ({
   const [saveErrorMessage, setSaveErrorMessage] = useState<string>();
   const [setViewContract, { loading: isSaving }] = useMutation(
     SetViewContractDocument,
-    { refetchQueries: [ViewContractsDocument] },
+    { refetchQueries: [ViewContractsDocument, ViewContractBannerDocument] },
   );
 
   const saveViewContract = async (contract: ViewContractInput) => {
