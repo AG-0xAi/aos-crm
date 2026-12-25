@@ -16952,15 +16952,15 @@ msgstr "Only team views have a contract."
 msgid "Say which records the view shows."
 msgstr "Say which records the view shows."
 
-#. js-lingui-id: smev6X
+#. js-lingui-id: yEWKgz
 #: src/engine/metadata-modules/view/services/view-contract.service.ts
-msgid "The agent or workflow that reacts to \"{eventName}\" does not exist. Choose another one."
-msgstr "The agent or workflow that reacts to \"{eventName}\" does not exist. Choose another one."
+msgid "The agent or workflow that reacts to \"{eventName}\" does not exist or is private. Choose another one."
+msgstr "The agent or workflow that reacts to \"{eventName}\" does not exist or is private. Choose another one."
 
-#. js-lingui-id: 2mjsxn
+#. js-lingui-id: +WgWkr
 #: src/engine/metadata-modules/view/services/view-contract.service.ts
-msgid "The agent, skill or workflow that keeps the view up to date does not exist. Choose another one."
-msgstr "The agent, skill or workflow that keeps the view up to date does not exist. Choose another one."
+msgid "The agent, skill or workflow that keeps the view up to date does not exist or is private. Choose another one."
+msgstr "The agent, skill or workflow that keeps the view up to date does not exist or is private. Choose another one."
 
 #. js-lingui-id: w+ZsmQ
 #: src/engine/metadata-modules/view/services/view-contract.service.ts
