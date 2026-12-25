@@ -294,7 +294,11 @@ describe('View contract freshness (integration)', () => {
     const lastDataChange = await readLastDataChange(id);
     const personalName = `${PREFIX} renamed while personal`;
 
-    await run('update_view', { id, visibility: 'UNLISTED', name: personalName });
+    await run('update_view', {
+      id,
+      visibility: 'UNLISTED',
+      name: personalName,
+    });
 
     await job.handle({
       now: new Date(lastDataChange + 8 * DAY_IN_MS + 60_000),
