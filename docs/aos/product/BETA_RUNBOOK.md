@@ -736,6 +736,12 @@ CloudWatch, en el grupo de logs de la tarea `migrate`
 `upgrade` nombra cada espacio de trabajo con error. El fallo puede dejar la base
 migrada a medias aunque `server` y `worker` sigan con la imagen anterior.
 
+Si falla la **segunda** ejecución («Run the migrate task again to refresh
+caches»), `server` y `worker` ya están en la imagen nueva: no hay que volver
+atrás por eso. Mira el mismo log; lo normal es un fallo al vaciar la caché o al
+registrar los crons. Vuelve a lanzar **Deploy beta** con el mismo `ref`, o la
+tarea `migrate` a mano.
+
 Para reintentar, corrige la causa y vuelve a lanzar **Deploy beta** con el mismo
 `ref`: `upgrade` retoma desde el último paso registrado. Si lo que falló fue
 `database:init:prod` sobre una base vacía, el reintento ya ve el esquema `core`
@@ -748,8 +754,9 @@ impreso como «Previous digest» en el despliegue que se quiere deshacer) y
 **`skip_migrate` marcado**. La imagen anterior no conoce los pasos de
 actualización que la nueva ya registró en la base, así que su `migrate`, en
 modo estricto, saldría con 1 y pararía la vuelta atrás. Con `skip_migrate` el
-workflow no aplica ni lanza la tarea `migrate` (ni la primera vez ni la
-segunda) y solo cambia `server` y `worker`. No lo marques en un despliegue
+workflow no lanza la tarea `migrate` (ni la primera vez ni la segunda). El
+`apply` completo sí registra la definición de `migrate` con el digest de la
+vuelta atrás, pero no la ejecuta. No lo marques en un despliegue
 hacia delante: la base se quedaría sin migrar.
 Con `image_digest` relleno, el workflow **no construye ni sube nada**: aplica
 ese digest directamente. Terraform hace el *rolling* hacia atrás en ECS, igual
