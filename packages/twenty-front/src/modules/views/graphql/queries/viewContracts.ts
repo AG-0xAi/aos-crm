@@ -15,10 +15,12 @@ export const VIEW_CONTRACTS = gql`
       contract {
         viewId
         status
+        statusChangedAt
         ownerWorkspaceMemberId
         lastDataChangeAt
         lastReviewedAt
       }
+      archiveReason
     }
   }
 `;

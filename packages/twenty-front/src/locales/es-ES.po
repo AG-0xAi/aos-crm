@@ -40,6 +40,61 @@ msgstr " debe ser uno de los valores {ratingValues}"
 msgid " per {intervalLabel}"
 msgstr " por {intervalLabel}"
 
+#. js-lingui-id: d+xnZm
+#: src/modules/settings/view-contracts/components/SettingsViewContractsList.tsx
+msgid "Archived on"
+msgstr "Archivada el"
+
+#. js-lingui-id: Rfha/E
+#: src/modules/settings/view-contracts/components/SettingsViewContractsList.tsx
+msgid "Archived views"
+msgstr "Vistas archivadas"
+
+#. js-lingui-id: /WzM33
+#: src/modules/settings/view-contracts/components/SettingsViewContractsList.tsx
+msgid "Incomplete for too long"
+msgstr "Demasiado tiempo incompleta"
+
+#. js-lingui-id: fS9/82
+#: src/modules/views/view-contract/components/ViewContractBanner.tsx
+msgid "It has no owner"
+msgstr "No tiene responsable"
+
+#. js-lingui-id: sgyQ5K
+#: src/modules/views/view-contract/components/ViewContractBanner.tsx
+msgid "Missing events: {missingEvents}"
+msgstr "Eventos que faltan: {missingEvents}"
+
+#. js-lingui-id: OANyLX
+#: src/modules/views/view-contract/components/ViewContractBanner.tsx
+msgid "Nobody is set to keep this view up to date"
+msgstr "A esta vista le falta quién la mantenga al día"
+
+#. js-lingui-id: koiGSQ
+#: src/modules/views/view-contract/components/ViewContractBanner.tsx
+msgid "Owner: {ownerName}"
+msgstr "Responsable: {ownerName}"
+
+#. js-lingui-id: 5ixQr6
+#: src/modules/settings/view-contracts/components/SettingsViewContractsList.tsx
+msgid "Restore {viewName}"
+msgstr "Restaurar {viewName}"
+
+#. js-lingui-id: P2+agY
+#: src/modules/views/view-contract/components/ViewContractBanner.tsx
+msgid "This view is out of date"
+msgstr "Esta vista está desactualizada"
+
+#. js-lingui-id: btoCWP
+#: src/modules/settings/view-contracts/components/SettingsViewContractsList.tsx
+msgid "Views that left the team list. Restoring one shares it with your team again."
+msgstr "Vistas que salieron de la lista del equipo. Al restaurar una, vuelve a compartirse con tu equipo."
+
+#. js-lingui-id: BRAlEu
+#: src/modules/views/view-contract/components/ViewContractBanner.tsx
+msgid "{days, plural, one {This view has not been updated for # day} other {This view has not been updated for # days}}"
+msgstr "{days, plural, one {Esta vista no se actualiza desde hace # día} other {Esta vista no se actualiza desde hace # días}}"
+
 #. js-lingui-id: h47p9L
 #: src/modules/workflow/workflow-steps/workflow-actions/components/WorkflowRunStepLogsEmailDetail.tsx
 msgid "—"

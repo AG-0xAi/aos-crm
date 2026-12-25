@@ -13,6 +13,7 @@ import { RecordIndexFiltersToContextStoreEffect } from '@/object-record/record-i
 import { useHasCurrentViewNonReadableFields } from '@/object-record/record-index/hooks/useHasCurrentViewNonReadableFields';
 import { RecordList } from '@/object-record/record-list/components/RecordList';
 import { ViewType } from '@/views/types/ViewType';
+import { ViewContractBanner } from '@/views/view-contract/components/ViewContractBanner';
 import { themeCssVariables } from 'twenty-ui/theme';
 
 const StyledContainer = styled.div`
@@ -50,6 +51,7 @@ export const RecordIndexContainer = () => {
       ) : (
         <>
           <RecordIndexFiltersToContextStoreEffect />
+          {recordIndexViewType !== ViewType.LIST && <ViewContractBanner />}
           {recordIndexViewType === ViewType.TABLE && (
             <RecordIndexTableContainer recordTableId={recordIndexId} />
           )}

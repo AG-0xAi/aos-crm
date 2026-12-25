@@ -10,11 +10,13 @@ import { SOURCE_LOCALE } from 'twenty-shared/translations';
 
 import { currentWorkspaceMembersState } from '@/auth/states/currentWorkspaceMembersState';
 import { SettingsViewContractsList } from '@/settings/view-contracts/components/SettingsViewContractsList';
+import { viewContractDialogState } from '@/views/view-contract/states/viewContractDialogState';
 import {
   jotaiStore,
   resetJotaiStore,
 } from '@/ui/utilities/state/jotai/jotaiStore';
 import {
+  ViewContractArchiveReason,
   ViewContractsDocument,
   type ViewContractsQuery,
   ViewContractStatus,
@@ -38,6 +40,7 @@ const buildRow = (
   id: string,
   status: ViewContractStatus | null,
   type = ViewType.TABLE,
+  archiveReason: ViewContractArchiveReason | null = null,
 ): TeamViewContract => ({
   __typename: 'TeamViewContract',
   view: {
@@ -54,10 +57,12 @@ const buildRow = (
           __typename: 'ViewContract',
           viewId: id,
           status,
+          statusChangedAt: '2026-12-22T04:00:00.000Z',
           ownerWorkspaceMemberId: 'member-id',
           lastDataChangeAt: null,
           lastReviewedAt: '2026-12-20T10:00:00.000Z',
         },
+  archiveReason,
 });
 
 const validRow = buildRow('valid', ViewContractStatus.VALID);
@@ -133,6 +138,34 @@ describe('SettingsViewContractsList', () => {
     expect(await screen.findByText('No contract')).toBeVisible();
     expect(screen.getAllByText('—')).toHaveLength(3);
     expect(screen.queryByText('View widget')).not.toBeInTheDocument();
+  });
+
+  it('lists an archived view apart, with its reason, and restores it from the contract form', async () => {
+    renderList([
+      buildMock([
+        validRow,
+        buildRow(
+          'old',
+          ViewContractStatus.ARCHIVED,
+          ViewType.TABLE,
+          ViewContractArchiveReason.EXPIRED,
+        ),
+      ]),
+    ]);
+
+    expect(await screen.findByText('Archived views')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'View old' })).toBeVisible();
+    expect(screen.getByText('Archived')).toBeVisible();
+    expect(screen.getByText('Expired')).toBeVisible();
+
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Restore View old' }),
+    );
+
+    expect(jotaiStore.get(viewContractDialogState.atom)).toEqual({
+      viewId: 'old',
+      shouldPublish: true,
+    });
   });
 
   it('says there are no team views', async () => {

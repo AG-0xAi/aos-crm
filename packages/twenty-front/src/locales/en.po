@@ -35,6 +35,61 @@ msgstr " must be one of {ratingValues} values"
 msgid " per {intervalLabel}"
 msgstr " per {intervalLabel}"
 
+#. js-lingui-id: d+xnZm
+#: src/modules/settings/view-contracts/components/SettingsViewContractsList.tsx
+msgid "Archived on"
+msgstr "Archived on"
+
+#. js-lingui-id: Rfha/E
+#: src/modules/settings/view-contracts/components/SettingsViewContractsList.tsx
+msgid "Archived views"
+msgstr "Archived views"
+
+#. js-lingui-id: /WzM33
+#: src/modules/settings/view-contracts/components/SettingsViewContractsList.tsx
+msgid "Incomplete for too long"
+msgstr "Incomplete for too long"
+
+#. js-lingui-id: fS9/82
+#: src/modules/views/view-contract/components/ViewContractBanner.tsx
+msgid "It has no owner"
+msgstr "It has no owner"
+
+#. js-lingui-id: sgyQ5K
+#: src/modules/views/view-contract/components/ViewContractBanner.tsx
+msgid "Missing events: {missingEvents}"
+msgstr "Missing events: {missingEvents}"
+
+#. js-lingui-id: OANyLX
+#: src/modules/views/view-contract/components/ViewContractBanner.tsx
+msgid "Nobody is set to keep this view up to date"
+msgstr "Nobody is set to keep this view up to date"
+
+#. js-lingui-id: koiGSQ
+#: src/modules/views/view-contract/components/ViewContractBanner.tsx
+msgid "Owner: {ownerName}"
+msgstr "Owner: {ownerName}"
+
+#. js-lingui-id: 5ixQr6
+#: src/modules/settings/view-contracts/components/SettingsViewContractsList.tsx
+msgid "Restore {viewName}"
+msgstr "Restore {viewName}"
+
+#. js-lingui-id: P2+agY
+#: src/modules/views/view-contract/components/ViewContractBanner.tsx
+msgid "This view is out of date"
+msgstr "This view is out of date"
+
+#. js-lingui-id: btoCWP
+#: src/modules/settings/view-contracts/components/SettingsViewContractsList.tsx
+msgid "Views that left the team list. Restoring one shares it with your team again."
+msgstr "Views that left the team list. Restoring one shares it with your team again."
+
+#. js-lingui-id: BRAlEu
+#: src/modules/views/view-contract/components/ViewContractBanner.tsx
+msgid "{days, plural, one {This view has not been updated for # day} other {This view has not been updated for # days}}"
+msgstr "{days, plural, one {This view has not been updated for # day} other {This view has not been updated for # days}}"
+
 #. js-lingui-id: h47p9L
 #: src/modules/workflow/workflow-steps/workflow-actions/components/WorkflowRunStepLogsEmailDetail.tsx
 msgid "—"
