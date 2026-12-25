@@ -66,13 +66,23 @@ Choosing «Equipo» in the visibility of a personal view opens the contract form
 
 A screen in Settings for members with the `VIEWS` permission. It lists the team views with object, owner, status, last data change, last review and a link, and filters by status and object. "—" means there is no value: the last data change stays empty until the first daily check. «Sin contrato» marks a team view without one. Views behind dashboard widgets only appear if they have a contract.
 
+A second table, «Vistas archivadas», has the contracts that are `ARCHIVED`, with the archive date, the reason and «Restaurar», which opens the contract form to publish the view again. An archived view is personal, so only its creator, who is the owner of the contract, gets it. A team view whose contract is still `ARCHIVED` (see Restoring) is listed there too, for every member.
+
+The reason is not stored. It is «expired» when `expiresOn` was already past on the day of the archive, and «incomplete for too long» otherwise.
+
+### Notice in the view
+
+A table, kanban or calendar of a team view with a `STALE` or `INCOMPLETE` contract shows a banner above the records: the days without data changes, or that nobody keeps the view up to date and which events have no active trigger, then the owner, «Contrato de la vista» and «Ocultar». Valid views, views without a contract and personal views show nothing. It also shows nothing to a member without the `VIEWS` permission, who cannot read contracts.
+
+«Ocultar» is remembered per member in the browser, not on the server. The banner comes back when the status changes.
+
 ### GraphQL
 
 All of these need the `VIEWS` permission and only see the caller's workspace. The contract goes through the same schema and the same `ViewContractService` as the AI tools.
 
 | Operation | Use |
 | --- | --- |
-| `viewContracts(status, objectMetadataId)` | Team views with their contract. `status` also accepts `NONE` |
+| `viewContracts(status, objectMetadataId)` | Team views with their contract, plus the caller's archived views. `status` also accepts `NONE`. `contract.statusChangedAt` of an archived one is the archive date, and `archiveReason` is `INCOMPLETE` or `EXPIRED` |
 | `viewContract(viewId)` | One contract, `null` when it has none |
 | `viewContractResponsibleOptions` | Agents, workflows and skills to choose from, and whether they have an active trigger |
 | `viewContractMissingTriggers(events)` | Events that would leave the contract Incomplete, without saving |
@@ -201,7 +211,7 @@ Saving a contract gives `VALID` or `INCOMPLETE`, as before. `STALE` only comes f
 
 The view becomes `UNLISTED` and is not deleted. Only its creator can see an unlisted view, so the owner of the contract becomes its creator. A standard view that someone gave a contract is archived too.
 
-**Restoring.** The owner publishes the view and sends a contract in the same call: `update_view` with `visibility: "WORKSPACE"` and `contract`. The contract goes back to `VALID` or `INCOMPLETE`. A contract whose `expiresOn` has already passed is refused with `INVALID_VIEW_DATA`, on this and on any other save, so an expired view needs a later date or none, and its task says so. The day of `expiresOn` itself still counts as valid. The AI tools refuse to publish an archived view without a contract. The interface accepts it while `VIEW_CONTRACT_ENFORCED_IN_UI` is `false`: the view is back in the team list, but its contract stays `ARCHIVED`.
+**Restoring.** The owner publishes the view and sends a contract in the same call: «Restaurar» in «Contratos de vista», or `update_view` with `visibility: "WORKSPACE"` and `contract`. The contract goes back to `VALID` or `INCOMPLETE`. A contract whose `expiresOn` has already passed is refused with `INVALID_VIEW_DATA`, on this and on any other save, so an expired view needs a later date or none, and its task says so. The day of `expiresOn` itself still counts as valid. The AI tools refuse to publish an archived view without a contract. The interface accepts it while `VIEW_CONTRACT_ENFORCED_IN_UI` is `false`: the view is back in the team list, but its contract stays `ARCHIVED`.
 
 **Before deploying.** The contracts written by the 2a backfill are archived 14 days after they became `INCOMPLETE`, that is, 14 days after the 2a deploy unless someone declares them. If this delivery is deployed later than that, the first check archives them at once, without the three days of warning. To avoid it, set `VIEW_CONTRACT_ARCHIVE_AFTER_DAYS` to `0` or a higher number first.
 
@@ -209,5 +219,4 @@ The view becomes `UNLISTED` and is not deleted. Only its creator can see an unli
 
 ## Not in this delivery
 
-- A notice in the view itself when its contract is `STALE` or `INCOMPLETE`.
 - Freshness of the filtered records only.
