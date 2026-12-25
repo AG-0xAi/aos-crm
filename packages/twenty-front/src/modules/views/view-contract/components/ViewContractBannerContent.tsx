@@ -1,7 +1,7 @@
 import { currentWorkspaceMemberState } from '@/auth/states/currentWorkspaceMemberState';
+import { useHasPermissionFlag } from '@/settings/roles/hooks/useHasPermissionFlag';
 import { useAtomState } from '@/ui/utilities/state/jotai/hooks/useAtomState';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
-import { useGetViewContractOwnerName } from '@/views/view-contract/hooks/useGetViewContractOwnerName';
 import { useOpenViewContractDialog } from '@/views/view-contract/hooks/useOpenViewContractDialog';
 import { viewContractBannerDismissalsState } from '@/views/view-contract/states/viewContractBannerDismissalsState';
 import { useQuery } from '@apollo/client/react';
@@ -12,12 +12,10 @@ import { isDefined } from 'twenty-shared/utils';
 import { Banner } from 'twenty-ui/primitives/feedback';
 import { themeCssVariables } from 'twenty-ui/theme';
 import {
+  PermissionFlagType,
   ViewContractBannerDocument,
-  ViewContractMissingTriggersDocument,
   ViewContractStatus,
 } from '~/generated-metadata/graphql';
-
-const DAY_IN_MS = 24 * 60 * 60 * 1000;
 
 const StyledText = styled.div`
   display: flex;
@@ -32,65 +30,36 @@ export const ViewContractBannerContent = ({ viewId }: { viewId: string }) => {
   const currentWorkspaceMember = useAtomStateValue(currentWorkspaceMemberState);
   const [viewContractBannerDismissals, setViewContractBannerDismissals] =
     useAtomState(viewContractBannerDismissalsState);
-  const { getViewContractOwnerName } = useGetViewContractOwnerName();
+  const hasViewsPermission = useHasPermissionFlag(PermissionFlagType.VIEWS);
   const { openViewContractDialog } = useOpenViewContractDialog();
 
   const { data } = useQuery(ViewContractBannerDocument, {
     variables: { viewId },
     fetchPolicy: 'cache-and-network',
   });
-  const contract = data?.viewContract;
-  const isIncomplete = contract?.status === ViewContractStatus.INCOMPLETE;
+  const banner = data?.viewContractBanner;
 
-  const { data: missingTriggersData } = useQuery(
-    ViewContractMissingTriggersDocument,
-    {
-      variables: {
-        events: (contract?.events ?? []).map(
-          ({ eventName, fieldNames, responsible }) => ({
-            eventName,
-            fieldNames,
-            responsible: isDefined(responsible)
-              ? {
-                  type: responsible.type,
-                  reference: responsible.reference,
-                }
-              : undefined,
-          }),
-        ),
-      },
-      skip: !isIncomplete || contract.events.length === 0,
-      fetchPolicy: 'cache-and-network',
-    },
-  );
-
-  if (
-    !isDefined(contract) ||
-    (!isIncomplete && contract.status !== ViewContractStatus.STALE)
-  ) {
+  if (!isDefined(banner)) {
     return null;
   }
 
-  // The date of the status change tells two periods of the same status apart
+  // The status key tells two periods of the same status apart
   const dismissalKey = `${currentWorkspaceMember?.id}:${viewId}`;
-  const dismissal = `${contract.status}:${contract.statusChangedAt ?? ''}`;
 
-  if (viewContractBannerDismissals[dismissalKey] === dismissal) {
+  if (viewContractBannerDismissals[dismissalKey] === banner.statusKey) {
     return null;
   }
 
   const getTitle = () => {
-    if (isIncomplete) {
+    if (banner.status === ViewContractStatus.INCOMPLETE) {
       return t`Nobody is set to keep this view up to date`;
     }
 
-    if (!isDefined(contract.lastDataChangeAt)) {
+    const days = banner.daysWithoutDataChanges;
+
+    if (!isDefined(days)) {
       return t`This view is out of date`;
     }
-
-    const days = Math.floor(
-      (Date.now() - new Date(contract.lastDataChangeAt).getTime()) / DAY_IN_MS,
-    );
 
     return plural(days, {
       one: 'This view has not been updated for # day',
@@ -98,12 +67,8 @@ export const ViewContractBannerContent = ({ viewId }: { viewId: string }) => {
     });
   };
 
-  const missingEvents = isIncomplete
-    ? (missingTriggersData?.viewContractMissingTriggers ?? []).join(', ')
-    : '';
-  const ownerName = isDefined(contract.ownerWorkspaceMemberId)
-    ? getViewContractOwnerName(contract.ownerWorkspaceMemberId)
-    : null;
+  const missingEvents = banner.missingEventNames.join(', ');
+  const { ownerName } = banner;
 
   return (
     <Banner role="status" status="warning" variant="soft">
@@ -116,14 +81,16 @@ export const ViewContractBannerContent = ({ viewId }: { viewId: string }) => {
           {isDefined(ownerName) ? t`Owner: ${ownerName}` : t`It has no owner`}
         </span>
       </StyledText>
-      <Banner.Action onClick={() => openViewContractDialog({ viewId })}>
-        {t`View contract`}
-      </Banner.Action>
+      {(hasViewsPermission || banner.isOwnedByCurrentMember) && (
+        <Banner.Action onClick={() => openViewContractDialog({ viewId })}>
+          {t`View contract`}
+        </Banner.Action>
+      )}
       <Banner.Action
         onClick={() =>
           setViewContractBannerDismissals((previousDismissals) => ({
             ...previousDismissals,
-            [dismissalKey]: dismissal,
+            [dismissalKey]: banner.statusKey,
           }))
         }
       >

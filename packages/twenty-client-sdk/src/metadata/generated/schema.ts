@@ -3045,6 +3045,7 @@ export interface Query {
     validatePasswordResetToken: ValidatePasswordResetToken
     validationRules: ValidationRule[]
     viewContract?: ViewContract
+    viewContractBanner?: ViewContractBanner
     /** Events that would leave a contract incomplete, without saving it */
     viewContractMissingTriggers: Scalars['String'][]
     viewContractResponsibleOptions: ViewContractResponsibleOption[]
@@ -3874,6 +3875,17 @@ export interface ViewContract {
 }
 
 export type ViewContractArchiveReason = 'EXPIRED' | 'INCOMPLETE'
+
+export interface ViewContractBanner {
+    daysWithoutDataChanges?: Scalars['Int']
+    isOwnedByCurrentMember: Scalars['Boolean']
+    missingEventNames: Scalars['String'][]
+    ownerName?: Scalars['String']
+    status: ViewContractStatus
+    /** Opaque, changes when the status changes */
+    statusKey: Scalars['String']
+    __typename: 'ViewContractBanner'
+}
 
 export interface ViewContractEvent {
     eventName: Scalars['String']
@@ -7603,6 +7615,7 @@ export interface QueryGenqlSelection{
     validatePasswordResetToken?: (ValidatePasswordResetTokenGenqlSelection & { __args: {passwordResetToken: Scalars['String']} })
     validationRules?: (ValidationRuleGenqlSelection & { __args: {objectMetadataId: Scalars['UUID']} })
     viewContract?: (ViewContractGenqlSelection & { __args: {viewId: Scalars['UUID']} })
+    viewContractBanner?: (ViewContractBannerGenqlSelection & { __args: {viewId: Scalars['UUID']} })
     /** Events that would leave a contract incomplete, without saving it */
     viewContractMissingTriggers?: { __args: {events: ViewContractEventInput[]} }
     viewContractResponsibleOptions?: ViewContractResponsibleOptionGenqlSelection
@@ -8750,6 +8763,18 @@ export interface ViewContractGenqlSelection{
     statusChangedAt?: boolean | number
     universe?: ViewContractUniverseGenqlSelection
     viewId?: boolean | number
+    __typename?: boolean | number
+    __scalar?: boolean | number
+}
+
+export interface ViewContractBannerGenqlSelection{
+    daysWithoutDataChanges?: boolean | number
+    isOwnedByCurrentMember?: boolean | number
+    missingEventNames?: boolean | number
+    ownerName?: boolean | number
+    status?: boolean | number
+    /** Opaque, changes when the status changes */
+    statusKey?: boolean | number
     __typename?: boolean | number
     __scalar?: boolean | number
 }
@@ -11738,6 +11763,14 @@ export interface WorkspaceUrlsAndIdGenqlSelection{
     export const isViewContract = (obj?: { __typename?: any } | null): obj is ViewContract => {
       if (!obj?.__typename) throw new Error('__typename is missing in "isViewContract"')
       return ViewContract_possibleTypes.includes(obj.__typename)
+    }
+    
+
+
+    const ViewContractBanner_possibleTypes: string[] = ['ViewContractBanner']
+    export const isViewContractBanner = (obj?: { __typename?: any } | null): obj is ViewContractBanner => {
+      if (!obj?.__typename) throw new Error('__typename is missing in "isViewContractBanner"')
+      return ViewContractBanner_possibleTypes.includes(obj.__typename)
     }
     
 

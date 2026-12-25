@@ -7,13 +7,12 @@ import { PermissionFlagType } from 'twenty-shared/constants';
 import { SOURCE_LOCALE } from 'twenty-shared/translations';
 
 import { currentUserWorkspaceState } from '@/auth/states/currentUserWorkspaceState';
-import { currentWorkspaceMembersState } from '@/auth/states/currentWorkspaceMembersState';
 import { jotaiStore } from '@/ui/utilities/state/jotai/jotaiStore';
 import { ViewContractBanner } from '@/views/view-contract/components/ViewContractBanner';
 import { viewContractDialogState } from '@/views/view-contract/states/viewContractDialogState';
 import {
   ViewContractBannerDocument,
-  ViewContractMissingTriggersDocument,
+  type ViewContractBannerQuery,
   ViewContractStatus,
   ViewVisibility,
 } from '~/generated-metadata/graphql';
@@ -31,40 +30,34 @@ const view = mockedViews.find(
   ({ objectMetadataId }) => objectMetadataId === companyId,
 )!;
 
-const NINE_DAYS_AGO = new Date(
-  Date.now() - 9 * 24 * 60 * 60 * 1000 - 60000,
-).toISOString();
-
-const buildContract = (
+const buildBanner = (
   status: ViewContractStatus,
-  statusChangedAt = '2026-12-20T04:00:00.000Z',
+  overrides: Partial<
+    NonNullable<ViewContractBannerQuery['viewContractBanner']>
+  > = {},
 ) => ({
-  __typename: 'ViewContract' as const,
-  viewId: view.id,
+  __typename: 'ViewContractBanner' as const,
   status,
-  statusChangedAt,
-  events: [
-    {
-      __typename: 'ViewContractEvent' as const,
-      eventName: 'proposal sent',
-      fieldNames: ['name'],
-      responsible: null,
-    },
-  ],
-  ownerWorkspaceMemberId: 'member-id',
-  lastDataChangeAt: NINE_DAYS_AGO,
+  daysWithoutDataChanges: 9,
+  missingEventNames: [] as string[],
+  ownerName: 'Tim Apple',
+  isOwnedByCurrentMember: false,
+  statusKey: 'first-period',
+  ...overrides,
 });
 
 const renderBanner = ({
-  contract,
+  banner,
   visibility = ViewVisibility.WORKSPACE,
-  mocks = [],
+  permissionFlags = [PermissionFlagType.VIEWS],
 }: {
-  contract: ReturnType<typeof buildContract> | null;
+  banner: ReturnType<typeof buildBanner> | null;
   visibility?: ViewVisibility;
-  mocks?: MockedResponse[];
+  permissionFlags?: PermissionFlagType[];
 }) => {
-  const contractResult = jest.fn(() => ({ data: { viewContract: contract } }));
+  const bannerResult = jest.fn(() => ({
+    data: { viewContractBanner: banner },
+  }));
   const Wrapper = getJestMetadataAndApolloMocksAndCommandMenuWrapper({
     apolloMocks: [
       {
@@ -72,9 +65,8 @@ const renderBanner = ({
           query: ViewContractBannerDocument,
           variables: { viewId: view.id },
         },
-        result: contractResult,
+        result: bannerResult,
       },
-      ...mocks,
     ],
     componentInstanceId: 'instanceId',
     contextStoreCurrentObjectMetadataNameSingular: 'company',
@@ -83,21 +75,13 @@ const renderBanner = ({
       setTestViewsInMetadataStore(store, [{ ...view, visibility }]);
       store.set(currentUserWorkspaceState.atom, {
         ...mockedUserData.currentUserWorkspace,
-        permissionFlags: [PermissionFlagType.VIEWS],
+        permissionFlags,
       });
-      store.set(currentWorkspaceMembersState.atom, [
-        {
-          __typename: 'WorkspaceMember',
-          id: 'member-id',
-          name: { __typename: 'FullName', firstName: 'Tim', lastName: 'Apple' },
-          userEmail: 'tim@example.com',
-        } as never,
-      ]);
     },
   });
 
   return {
-    contractResult,
+    bannerResult,
     ...render(
       <I18nProvider i18n={i18n}>
         <Wrapper>
@@ -112,7 +96,7 @@ describe('ViewContractBanner', () => {
   beforeEach(() => localStorage.clear());
 
   it('says how long a stale view has gone without changes, who owns it, and opens the contract', async () => {
-    renderBanner({ contract: buildContract(ViewContractStatus.STALE) });
+    renderBanner({ banner: buildBanner(ViewContractStatus.STALE) });
 
     expect(await screen.findByRole('status')).toHaveTextContent(
       'This view has not been updated for 9 days',
@@ -129,22 +113,40 @@ describe('ViewContractBanner', () => {
     });
   });
 
+  it('shows to a member without the VIEWS permission, without the contract link', async () => {
+    renderBanner({
+      banner: buildBanner(ViewContractStatus.STALE),
+      permissionFlags: [],
+    });
+
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      'This view has not been updated for 9 days',
+    );
+    expect(screen.getByText('Owner: Tim Apple')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Hide' })).toBeVisible();
+    expect(
+      screen.queryByRole('button', { name: 'View contract' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('gives the contract link to an owner without the VIEWS permission', async () => {
+    renderBanner({
+      banner: buildBanner(ViewContractStatus.STALE, {
+        isOwnedByCurrentMember: true,
+      }),
+      permissionFlags: [],
+    });
+
+    expect(
+      await screen.findByRole('button', { name: 'View contract' }),
+    ).toBeVisible();
+  });
+
   it('names the missing events of an incomplete view', async () => {
     renderBanner({
-      contract: buildContract(ViewContractStatus.INCOMPLETE),
-      mocks: [
-        {
-          request: {
-            query: ViewContractMissingTriggersDocument,
-            variables: {
-              events: [{ eventName: 'proposal sent', fieldNames: ['name'] }],
-            },
-          },
-          result: {
-            data: { viewContractMissingTriggers: ['proposal sent'] },
-          },
-        },
-      ],
+      banner: buildBanner(ViewContractStatus.INCOMPLETE, {
+        missingEventNames: ['proposal sent'],
+      }),
     });
 
     expect(
@@ -157,46 +159,42 @@ describe('ViewContractBanner', () => {
   });
 
   it('stays hidden until the status changes', async () => {
-    const staleContract = buildContract(ViewContractStatus.STALE);
-    const first = renderBanner({ contract: staleContract });
+    const staleBanner = buildBanner(ViewContractStatus.STALE);
+    const first = renderBanner({ banner: staleBanner });
 
     await userEvent.click(await screen.findByRole('button', { name: 'Hide' }));
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     first.unmount();
 
-    const second = renderBanner({ contract: staleContract });
+    const second = renderBanner({ banner: staleBanner });
 
-    await waitFor(() => expect(second.contractResult).toHaveBeenCalled());
+    await waitFor(() => expect(second.bannerResult).toHaveBeenCalled());
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     second.unmount();
 
     renderBanner({
-      contract: buildContract(
-        ViewContractStatus.STALE,
-        '2026-12-24T04:00:00.000Z',
-      ),
+      banner: buildBanner(ViewContractStatus.STALE, {
+        statusKey: 'second-period',
+      }),
     });
 
     expect(await screen.findByRole('status')).toBeVisible();
   });
 
-  it.each([
-    ['a valid contract', buildContract(ViewContractStatus.VALID)],
-    ['no contract', null],
-  ])('shows nothing for %s', async (_, contract) => {
-    const { contractResult } = renderBanner({ contract });
+  it('shows nothing when the server has no banner for the view', async () => {
+    const { bannerResult } = renderBanner({ banner: null });
 
-    await waitFor(() => expect(contractResult).toHaveBeenCalled());
+    await waitFor(() => expect(bannerResult).toHaveBeenCalled());
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
-  it('does not ask for the contract of a personal view', () => {
-    const { contractResult } = renderBanner({
-      contract: buildContract(ViewContractStatus.STALE),
+  it('does not ask for the banner of a personal view', () => {
+    const { bannerResult } = renderBanner({
+      banner: buildBanner(ViewContractStatus.STALE),
       visibility: ViewVisibility.UNLISTED,
     });
 
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
-    expect(contractResult).not.toHaveBeenCalled();
+    expect(bannerResult).not.toHaveBeenCalled();
   });
 });

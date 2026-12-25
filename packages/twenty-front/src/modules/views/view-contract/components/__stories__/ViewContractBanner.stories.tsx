@@ -15,27 +15,26 @@ const meta: Meta<typeof ViewContractBannerContent> = {
 export default meta;
 type Story = StoryObj<typeof ViewContractBannerContent>;
 
-const buildContractHandler = (viewId: string, status: string) =>
+const buildBannerHandler = ({
+  status,
+  missingEventNames = [],
+  isOwnedByCurrentMember = false,
+}: {
+  status: string;
+  missingEventNames?: string[];
+  isOwnedByCurrentMember?: boolean;
+}) =>
   graphql.query('ViewContractBanner', () =>
     HttpResponse.json({
       data: {
-        viewContract: {
-          __typename: 'ViewContract',
-          viewId,
+        viewContractBanner: {
+          __typename: 'ViewContractBanner',
           status,
-          statusChangedAt: new Date().toISOString(),
-          events: [
-            {
-              __typename: 'ViewContractEvent',
-              eventName: 'proposal sent',
-              fieldNames: ['stage'],
-              responsible: null,
-            },
-          ],
-          ownerWorkspaceMemberId: null,
-          lastDataChangeAt: new Date(
-            Date.now() - 9 * 24 * 60 * 60 * 1000 - 60000,
-          ).toISOString(),
+          daysWithoutDataChanges: 9,
+          missingEventNames,
+          ownerName: 'Tim Apple',
+          isOwnedByCurrentMember,
+          statusKey: status,
         },
       },
     }),
@@ -44,7 +43,7 @@ const buildContractHandler = (viewId: string, status: string) =>
 export const Stale: Story = {
   args: { viewId: 'stale-view-id' },
   parameters: {
-    msw: { handlers: [buildContractHandler('stale-view-id', 'STALE')] },
+    msw: { handlers: [buildBannerHandler({ status: 'STALE' })] },
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -63,12 +62,11 @@ export const Incomplete: Story = {
   parameters: {
     msw: {
       handlers: [
-        buildContractHandler('incomplete-view-id', 'INCOMPLETE'),
-        graphql.query('ViewContractMissingTriggers', () =>
-          HttpResponse.json({
-            data: { viewContractMissingTriggers: ['proposal sent'] },
-          }),
-        ),
+        buildBannerHandler({
+          status: 'INCOMPLETE',
+          missingEventNames: ['proposal sent'],
+          isOwnedByCurrentMember: true,
+        }),
       ],
     },
   },
