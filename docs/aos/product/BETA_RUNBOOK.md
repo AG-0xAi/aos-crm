@@ -702,7 +702,11 @@ no el OK — por eso el entorno `beta` de GitHub puede exigir su aprobación
    la sube a ECR y despliega el digest resultante.
 4. Si el entorno `beta` exige revisor, alguien con permiso lo aprueba antes de
    que el workflow asuma el rol de AWS.
-5. El resumen del job («Job summary») imprime el digest anterior y el nuevo.
+5. Cuando `server` y `worker` ya están estables, el workflow lanza la tarea
+   `migrate` una segunda vez. No migra nada nuevo: vuelve a vaciar las cachés
+   con la imagen nueva, por si alguien abrió el catálogo de apps entre la
+   primera migración y el cambio de imagen y dejó en Redis la lista vieja.
+6. El resumen del job («Job summary») imprime el digest anterior y el nuevo.
    El job falla si la tarea de migración termina con código distinto de 0, o
    si el servicio de `server`/`worker` no llega a estable — en ambos casos no
    hay que investigar a mano: el propio job ya dice qué paso falló.
@@ -740,7 +744,13 @@ y no repite la inicialización; recrea la base antes de reintentar.
 ### Volver atrás
 
 Mismo workflow, con `image_digest` puesto al digest anterior (el que salió
-impreso como «Previous digest» en el despliegue que se quiere deshacer).
+impreso como «Previous digest» en el despliegue que se quiere deshacer) y
+**`skip_migrate` marcado**. La imagen anterior no conoce los pasos de
+actualización que la nueva ya registró en la base, así que su `migrate`, en
+modo estricto, saldría con 1 y pararía la vuelta atrás. Con `skip_migrate` el
+workflow no aplica ni lanza la tarea `migrate` (ni la primera vez ni la
+segunda) y solo cambia `server` y `worker`. No lo marques en un despliegue
+hacia delante: la base se quedaría sin migrar.
 Con `image_digest` relleno, el workflow **no construye ni sube nada**: aplica
 ese digest directamente. Terraform hace el *rolling* hacia atrás en ECS, igual
 que un `apply` manual. Las migraciones de Twenty no son reversibles por CLI
