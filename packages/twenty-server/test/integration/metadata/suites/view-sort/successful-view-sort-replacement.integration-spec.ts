@@ -1,4 +1,5 @@
 import gql from 'graphql-tag';
+import { buildViewContract } from 'test/integration/ai/utils/build-view-contract.util';
 import { callMcpTool } from 'test/integration/graphql/suites/application-role-intersection/utils/call-mcp-tool.util';
 import { makeMetadataApiRequest } from 'test/integration/metadata/suites/utils/make-metadata-api-request.util';
 import { destroyOneView } from 'test/integration/metadata/suites/view/utils/destroy-one-view.util';
@@ -46,6 +47,7 @@ describe('View Sort replacement should succeed', () => {
       objectNameSingular: 'company',
       name: 'Test View For View Sort Replacement',
       sorts: [{ fieldName: 'name', direction: ViewSortDirection.ASC }],
+      contract: buildViewContract({ objectNameSingular: 'company' }),
     });
 
     createdViewId = createdView.id;

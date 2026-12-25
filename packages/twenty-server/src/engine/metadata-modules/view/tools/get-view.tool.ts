@@ -17,7 +17,7 @@ const getViewInputSchema = z.object({
   category: ToolCategory.VIEW,
   requiredPermissionFlags: [],
   description:
-    'Read the full configuration of one view: type, visibility, group-by field and visible groups, kanban aggregate, calendar fields, columns, filters and sorts.',
+    'Read the full configuration of one view: type, visibility, group-by field and visible groups, kanban aggregate, calendar fields, columns, filters, sorts and contract (null when it has none).',
 })
 export class GetViewTool extends BaseTool<typeof getViewInputSchema> {
   readonly inputSchema = getViewInputSchema;

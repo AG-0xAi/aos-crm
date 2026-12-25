@@ -13,7 +13,10 @@ export const createOneView = async ({
   input,
   gqlFields,
   expectToFail,
-}: PerformMetadataQueryParams<CreateViewInput>): CommonResponseBody<{
+  token,
+}: PerformMetadataQueryParams<CreateViewInput> & {
+  token?: string;
+}): CommonResponseBody<{
   createView: ViewEntity;
 }> => {
   const graphqlOperation = createViewQueryFactory({
@@ -21,7 +24,7 @@ export const createOneView = async ({
     gqlFields,
   });
 
-  const response = await makeMetadataApiRequest(graphqlOperation);
+  const response = await makeMetadataApiRequest(graphqlOperation, token);
 
   if (expectToFail === true) {
     warnIfNoErrorButExpectedToFail({

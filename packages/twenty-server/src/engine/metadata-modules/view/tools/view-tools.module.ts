@@ -22,12 +22,16 @@ import { UpdateViewSortTool } from 'src/engine/metadata-modules/view-sort/tools/
 import { ViewSortModule } from 'src/engine/metadata-modules/view-sort/view-sort.module';
 import { CreateViewTool } from 'src/engine/metadata-modules/view/tools/create-view.tool';
 import { DeleteViewTool } from 'src/engine/metadata-modules/view/tools/delete-view.tool';
+import { GetViewContractTool } from 'src/engine/metadata-modules/view/tools/get-view-contract.tool';
 import { GetViewQueryParametersTool } from 'src/engine/metadata-modules/view/tools/get-view-query-parameters.tool';
 import { GetViewTool } from 'src/engine/metadata-modules/view/tools/get-view.tool';
 import { GetViewsTool } from 'src/engine/metadata-modules/view/tools/get-views.tool';
+import { ListViewContractsTool } from 'src/engine/metadata-modules/view/tools/list-view-contracts.tool';
+import { ListViewsByEventTool } from 'src/engine/metadata-modules/view/tools/list-views-by-event.tool';
 import { ViewToolAccessService } from 'src/engine/metadata-modules/view/tools/services/view-tool-access.service';
 import { ViewToolConfigurationService } from 'src/engine/metadata-modules/view/tools/services/view-tool-configuration.service';
 import { ViewToolIdentifierService } from 'src/engine/metadata-modules/view/tools/services/view-tool-identifier.service';
+import { SetViewContractTool } from 'src/engine/metadata-modules/view/tools/set-view-contract.tool';
 import { UpdateViewTool } from 'src/engine/metadata-modules/view/tools/update-view.tool';
 import { UpsertCompleteViewTool } from 'src/engine/metadata-modules/view/tools/upsert-complete-view.tool';
 import { ViewModule } from 'src/engine/metadata-modules/view/view.module';
@@ -47,6 +51,10 @@ import { ViewModule } from 'src/engine/metadata-modules/view/view.module';
     GetViewsTool,
     GetViewTool,
     GetViewQueryParametersTool,
+    GetViewContractTool,
+    ListViewContractsTool,
+    ListViewsByEventTool,
+    SetViewContractTool,
     GetViewFieldsTool,
     GetViewFiltersTool,
     GetViewSortsTool,

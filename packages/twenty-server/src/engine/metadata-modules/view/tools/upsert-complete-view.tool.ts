@@ -14,6 +14,7 @@ import { DefineTool } from 'src/engine/core-modules/tool-provider/decorators/def
 import { BaseTool } from 'src/engine/core-modules/tool-provider/interfaces/base-tool.interface';
 import { type ToolExecuteArgs } from 'src/engine/core-modules/tool-provider/types/tool-execute-args.type';
 import { type ToolOutput } from 'src/engine/core-modules/tool/types/tool-output.type';
+import { viewContractInputSchema } from 'src/engine/metadata-modules/view/schemas/view-contract-input.schema';
 import { CREATABLE_VIEW_TYPES } from 'src/engine/metadata-modules/view/tools/constants/creatable-view-types.constant';
 import { CompleteViewUpsertService } from 'src/engine/metadata-modules/view/tools/services/complete-view-upsert.service';
 import { ViewToolAccessService } from 'src/engine/metadata-modules/view/tools/services/view-tool-access.service';
@@ -163,6 +164,11 @@ export const upsertCompleteViewInputSchema = z.strictObject({
     .describe(
       'Declarative list of sorts. Provided array REPLACES all existing sorts; [] clears them; omit to leave untouched.',
     ),
+  contract: viewContractInputSchema
+    .optional()
+    .describe(
+      'View contract: who keeps the view up to date and how. Required for a WORKSPACE view that has none yet; replaces the existing one. Not allowed on UNLISTED views.',
+    ),
 });
 
 @DefineTool({
@@ -180,6 +186,8 @@ DECLARATIVE CHILDREN (replace semantics): fields, filters, and sorts each descri
 - An empty array [] CLEARS all entries of that kind.
 - Omitting the key leaves existing entries untouched.
 This means you never need to fetch child ids to edit a view — just pass the desired end state. For surgical single-entry edits, the granular tools (create_view_filter, update_view_sort, etc.) remain available.
+
+CONTRACT: a view that ends up with visibility WORKSPACE needs a contract. Without one the call fails with VIEW_CONTRACT_REQUIRED and lists what is missing. If an event of the contract has no active trigger, the view is saved, its contract is INCOMPLETE and its owner gets a task.
 
 VIEW TYPES: TABLE (default), LIST, KANBAN (requires mainGroupByFieldName, a SELECT field), CALENDAR (requires calendarFieldName + calendarLayout).
 
@@ -299,6 +307,7 @@ export class UpsertCompleteViewTool extends BaseTool<
       fields,
       filters,
       sorts,
+      contract: input.contract,
     });
 
     return {

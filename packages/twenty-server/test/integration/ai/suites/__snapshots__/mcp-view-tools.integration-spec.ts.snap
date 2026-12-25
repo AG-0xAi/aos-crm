@@ -21,7 +21,7 @@ exports[`MCP view tools (integration) should describe the view tools to the mode
     "name": "get_views",
   },
   {
-    "description": "Read the full configuration of one view: type, visibility, group-by field and visible groups, kanban aggregate, calendar fields, columns, filters and sorts.",
+    "description": "Read the full configuration of one view: type, visibility, group-by field and visible groups, kanban aggregate, calendar fields, columns, filters, sorts and contract (null when it has none).",
     "inputSchema": {
       "properties": {
         "id": {
@@ -53,6 +53,231 @@ exports[`MCP view tools (integration) should describe the view tools to the mode
       "type": "object",
     },
     "name": "get_view_query_parameters",
+  },
+  {
+    "description": "Read the contract of one view: purpose, universe, source of each field, events that update it, responsible, owner, expected freshness and status. The contract is null when the view has none.",
+    "inputSchema": {
+      "properties": {
+        "viewId": {
+          "description": "View ID (see get_views)",
+          "format": "uuid",
+          "type": "string",
+        },
+      },
+      "required": [
+        "viewId",
+      ],
+      "type": "object",
+    },
+    "name": "get_view_contract",
+  },
+  {
+    "description": "List the team views with the status and owner of their contract. Standard views are left out unless they have one.",
+    "inputSchema": {
+      "properties": {
+        "status": {
+          "description": "Only views whose contract has this status. NONE lists the team views without a contract.",
+          "enum": [
+            "VALID",
+            "INCOMPLETE",
+            "STALE",
+            "ARCHIVED",
+            "NONE",
+          ],
+          "type": "string",
+        },
+      },
+      "type": "object",
+    },
+    "name": "list_view_contracts",
+  },
+  {
+    "description": "List the team views whose contract depends on an event, with the owner of each view and the fields it declares for that event. Use it after an event to know which views must be kept up to date.",
+    "inputSchema": {
+      "properties": {
+        "eventName": {
+          "description": "Event exactly as contracts declare it (e.g. "opportunity.updated", "proposal sent").",
+          "minLength": 1,
+          "type": "string",
+        },
+      },
+      "required": [
+        "eventName",
+      ],
+      "type": "object",
+    },
+    "name": "list_views_by_event",
+  },
+  {
+    "description": "Set or replace the contract of an existing team view. Returns its status: VALID, or INCOMPLETE with the events that have no active trigger, in which case the owner gets a task.",
+    "inputSchema": {
+      "properties": {
+        "contract": {
+          "additionalProperties": false,
+          "description": "The full contract. It replaces the existing one.",
+          "properties": {
+            "events": {
+              "description": "Required, [] when nothing updates the view automatically. Events that keep the view up to date.",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "eventName": {
+                    "description": "Record event (e.g. "opportunity.updated") or a business event label (e.g. "proposal sent").",
+                    "minLength": 1,
+                    "type": "string",
+                  },
+                  "fieldNames": {
+                    "description": "Fields of the view this event writes.",
+                    "items": {
+                      "minLength": 1,
+                      "type": "string",
+                    },
+                    "type": "array",
+                  },
+                  "responsible": {
+                    "additionalProperties": false,
+                    "description": "Who reacts to the event. An agent or workflow needs an active trigger on this event, or an active CRON trigger. An integration is accepted as declared. Omit to accept any active trigger on the event.",
+                    "properties": {
+                      "reference": {
+                        "description": "Id or name of the agent or workflow, or the name of the integration.",
+                        "minLength": 1,
+                        "type": "string",
+                      },
+                      "type": {
+                        "enum": [
+                          "AGENT",
+                          "WORKFLOW",
+                          "INTEGRATION",
+                        ],
+                        "type": "string",
+                      },
+                    },
+                    "required": [
+                      "type",
+                      "reference",
+                    ],
+                    "type": "object",
+                  },
+                },
+                "required": [
+                  "eventName",
+                  "fieldNames",
+                ],
+                "type": "object",
+              },
+              "type": "array",
+            },
+            "expectedFreshnessDays": {
+              "default": 7,
+              "description": "Days without data changes after which the view is stale.",
+              "type": "integer",
+            },
+            "expiresOn": {
+              "description": "Optional expiry date, YYYY-MM-DD.",
+              "format": "date",
+              "type": "string",
+            },
+            "fieldSources": {
+              "description": "Required, at least one. Where the value of each field comes from.",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "fieldName": {
+                    "minLength": 1,
+                    "type": "string",
+                  },
+                  "note": {
+                    "type": "string",
+                  },
+                  "source": {
+                    "enum": [
+                      "MANUAL",
+                      "AGENT",
+                      "WORKFLOW",
+                      "INTEGRATION",
+                      "FORMULA",
+                    ],
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "fieldName",
+                  "source",
+                ],
+                "type": "object",
+              },
+              "type": "array",
+            },
+            "ownerWorkspaceMemberId": {
+              "description": "Required. Workspace member who answers for the view.",
+              "format": "uuid",
+              "type": "string",
+            },
+            "purpose": {
+              "description": "Required. What the view is for and which decision it supports.",
+              "type": "string",
+            },
+            "responsible": {
+              "additionalProperties": false,
+              "description": "Required. Agent, skill or workflow that maintains the view.",
+              "properties": {
+                "reference": {
+                  "description": "Id or name.",
+                  "minLength": 1,
+                  "type": "string",
+                },
+                "type": {
+                  "enum": [
+                    "AGENT",
+                    "SKILL",
+                    "WORKFLOW",
+                  ],
+                  "type": "string",
+                },
+              },
+              "required": [
+                "type",
+                "reference",
+              ],
+              "type": "object",
+            },
+            "universe": {
+              "additionalProperties": false,
+              "description": "Required. Base object and a description of its filter.",
+              "properties": {
+                "filterDescription": {
+                  "description": "Which records are in the view, in words (e.g. "open opportunities with a proposal").",
+                  "minLength": 1,
+                  "type": "string",
+                },
+                "objectNameSingular": {
+                  "description": "Object the view lists (e.g. "opportunity"). Must be the object of the view.",
+                  "minLength": 1,
+                  "type": "string",
+                },
+              },
+              "required": [
+                "objectNameSingular",
+                "filterDescription",
+              ],
+              "type": "object",
+            },
+          },
+          "type": "object",
+        },
+        "viewId": {
+          "description": "View ID (see get_views)",
+          "format": "uuid",
+          "type": "string",
+        },
+      },
+      "required": [
+        "viewId",
+        "contract",
+      ],
+      "type": "object",
+    },
+    "name": "set_view_contract",
   },
   {
     "description": "List the columns (fields) displayed in a specific view. A view field controls which columns appear in a table or kanban view, their visibility, width, position, and aggregate operation. Use get_views first to find the view ID, then call this to inspect its column configuration.",
@@ -118,6 +343,8 @@ DECLARATIVE CHILDREN (replace semantics): fields, filters, and sorts each descri
 - Omitting the key leaves existing entries untouched.
 This means you never need to fetch child ids to edit a view — just pass the desired end state. For surgical single-entry edits, the granular tools (create_view_filter, update_view_sort, etc.) remain available.
 
+CONTRACT: a view that ends up with visibility WORKSPACE needs a contract. Without one the call fails with VIEW_CONTRACT_REQUIRED and lists what is missing. If an event of the contract has no active trigger, the view is saved, its contract is INCOMPLETE and its owner gets a task.
+
 VIEW TYPES: TABLE (default), LIST, KANBAN (requires mainGroupByFieldName, a SELECT field), CALENDAR (requires calendarFieldName + calendarLayout).
 
 RESULT: the full resulting configuration, in the same shape as get_view. A change that cannot be applied fails with an error and nothing is written.",
@@ -151,6 +378,159 @@ RESULT: the full resulting configuration, in the same shape as get_view. A chang
             "MONTH",
           ],
           "type": "string",
+        },
+        "contract": {
+          "additionalProperties": false,
+          "description": "View contract: who keeps the view up to date and how. Required for a WORKSPACE view that has none yet; replaces the existing one. Not allowed on UNLISTED views.",
+          "properties": {
+            "events": {
+              "description": "Required, [] when nothing updates the view automatically. Events that keep the view up to date.",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "eventName": {
+                    "description": "Record event (e.g. "opportunity.updated") or a business event label (e.g. "proposal sent").",
+                    "minLength": 1,
+                    "type": "string",
+                  },
+                  "fieldNames": {
+                    "description": "Fields of the view this event writes.",
+                    "items": {
+                      "minLength": 1,
+                      "type": "string",
+                    },
+                    "type": "array",
+                  },
+                  "responsible": {
+                    "additionalProperties": false,
+                    "description": "Who reacts to the event. An agent or workflow needs an active trigger on this event, or an active CRON trigger. An integration is accepted as declared. Omit to accept any active trigger on the event.",
+                    "properties": {
+                      "reference": {
+                        "description": "Id or name of the agent or workflow, or the name of the integration.",
+                        "minLength": 1,
+                        "type": "string",
+                      },
+                      "type": {
+                        "enum": [
+                          "AGENT",
+                          "WORKFLOW",
+                          "INTEGRATION",
+                        ],
+                        "type": "string",
+                      },
+                    },
+                    "required": [
+                      "type",
+                      "reference",
+                    ],
+                    "type": "object",
+                  },
+                },
+                "required": [
+                  "eventName",
+                  "fieldNames",
+                ],
+                "type": "object",
+              },
+              "type": "array",
+            },
+            "expectedFreshnessDays": {
+              "default": 7,
+              "description": "Days without data changes after which the view is stale.",
+              "type": "integer",
+            },
+            "expiresOn": {
+              "description": "Optional expiry date, YYYY-MM-DD.",
+              "format": "date",
+              "type": "string",
+            },
+            "fieldSources": {
+              "description": "Required, at least one. Where the value of each field comes from.",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "fieldName": {
+                    "minLength": 1,
+                    "type": "string",
+                  },
+                  "note": {
+                    "type": "string",
+                  },
+                  "source": {
+                    "enum": [
+                      "MANUAL",
+                      "AGENT",
+                      "WORKFLOW",
+                      "INTEGRATION",
+                      "FORMULA",
+                    ],
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "fieldName",
+                  "source",
+                ],
+                "type": "object",
+              },
+              "type": "array",
+            },
+            "ownerWorkspaceMemberId": {
+              "description": "Required. Workspace member who answers for the view.",
+              "format": "uuid",
+              "type": "string",
+            },
+            "purpose": {
+              "description": "Required. What the view is for and which decision it supports.",
+              "type": "string",
+            },
+            "responsible": {
+              "additionalProperties": false,
+              "description": "Required. Agent, skill or workflow that maintains the view.",
+              "properties": {
+                "reference": {
+                  "description": "Id or name.",
+                  "minLength": 1,
+                  "type": "string",
+                },
+                "type": {
+                  "enum": [
+                    "AGENT",
+                    "SKILL",
+                    "WORKFLOW",
+                  ],
+                  "type": "string",
+                },
+              },
+              "required": [
+                "type",
+                "reference",
+              ],
+              "type": "object",
+            },
+            "universe": {
+              "additionalProperties": false,
+              "description": "Required. Base object and a description of its filter.",
+              "properties": {
+                "filterDescription": {
+                  "description": "Which records are in the view, in words (e.g. "open opportunities with a proposal").",
+                  "minLength": 1,
+                  "type": "string",
+                },
+                "objectNameSingular": {
+                  "description": "Object the view lists (e.g. "opportunity"). Must be the object of the view.",
+                  "minLength": 1,
+                  "type": "string",
+                },
+              },
+              "required": [
+                "objectNameSingular",
+                "filterDescription",
+              ],
+              "type": "object",
+            },
+          },
+          "type": "object",
         },
         "fields": {
           "description": "Declarative list of columns, in display order. Provided array REPLACES all existing fields; [] clears them; omit to leave untouched.",
@@ -347,7 +727,7 @@ RESULT: the full resulting configuration, in the same shape as get_view. A chang
     "name": "upsert_complete_view",
   },
   {
-    "description": "Create a new view for an object. Views define how records are displayed. For KANBAN views, mainGroupByFieldName is required and must be a SELECT field (e.g., "stage", "status"). For CALENDAR views, calendarFieldName and calendarLayout are required.",
+    "description": "Create a new view for an object. Views define how records are displayed. For KANBAN views, mainGroupByFieldName is required and must be a SELECT field (e.g., "stage", "status"). For CALENDAR views, calendarFieldName and calendarLayout are required. WORKSPACE views need a contract, otherwise the call fails with VIEW_CONTRACT_REQUIRED and lists what is missing.",
     "inputSchema": {
       "properties": {
         "calendarEndFieldName": {
@@ -366,6 +746,159 @@ RESULT: the full resulting configuration, in the same shape as get_view. A chang
             "MONTH",
           ],
           "type": "string",
+        },
+        "contract": {
+          "additionalProperties": false,
+          "description": "View contract: who keeps the view up to date and how. Required when visibility is WORKSPACE, not allowed when it is UNLISTED.",
+          "properties": {
+            "events": {
+              "description": "Required, [] when nothing updates the view automatically. Events that keep the view up to date.",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "eventName": {
+                    "description": "Record event (e.g. "opportunity.updated") or a business event label (e.g. "proposal sent").",
+                    "minLength": 1,
+                    "type": "string",
+                  },
+                  "fieldNames": {
+                    "description": "Fields of the view this event writes.",
+                    "items": {
+                      "minLength": 1,
+                      "type": "string",
+                    },
+                    "type": "array",
+                  },
+                  "responsible": {
+                    "additionalProperties": false,
+                    "description": "Who reacts to the event. An agent or workflow needs an active trigger on this event, or an active CRON trigger. An integration is accepted as declared. Omit to accept any active trigger on the event.",
+                    "properties": {
+                      "reference": {
+                        "description": "Id or name of the agent or workflow, or the name of the integration.",
+                        "minLength": 1,
+                        "type": "string",
+                      },
+                      "type": {
+                        "enum": [
+                          "AGENT",
+                          "WORKFLOW",
+                          "INTEGRATION",
+                        ],
+                        "type": "string",
+                      },
+                    },
+                    "required": [
+                      "type",
+                      "reference",
+                    ],
+                    "type": "object",
+                  },
+                },
+                "required": [
+                  "eventName",
+                  "fieldNames",
+                ],
+                "type": "object",
+              },
+              "type": "array",
+            },
+            "expectedFreshnessDays": {
+              "default": 7,
+              "description": "Days without data changes after which the view is stale.",
+              "type": "integer",
+            },
+            "expiresOn": {
+              "description": "Optional expiry date, YYYY-MM-DD.",
+              "format": "date",
+              "type": "string",
+            },
+            "fieldSources": {
+              "description": "Required, at least one. Where the value of each field comes from.",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "fieldName": {
+                    "minLength": 1,
+                    "type": "string",
+                  },
+                  "note": {
+                    "type": "string",
+                  },
+                  "source": {
+                    "enum": [
+                      "MANUAL",
+                      "AGENT",
+                      "WORKFLOW",
+                      "INTEGRATION",
+                      "FORMULA",
+                    ],
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "fieldName",
+                  "source",
+                ],
+                "type": "object",
+              },
+              "type": "array",
+            },
+            "ownerWorkspaceMemberId": {
+              "description": "Required. Workspace member who answers for the view.",
+              "format": "uuid",
+              "type": "string",
+            },
+            "purpose": {
+              "description": "Required. What the view is for and which decision it supports.",
+              "type": "string",
+            },
+            "responsible": {
+              "additionalProperties": false,
+              "description": "Required. Agent, skill or workflow that maintains the view.",
+              "properties": {
+                "reference": {
+                  "description": "Id or name.",
+                  "minLength": 1,
+                  "type": "string",
+                },
+                "type": {
+                  "enum": [
+                    "AGENT",
+                    "SKILL",
+                    "WORKFLOW",
+                  ],
+                  "type": "string",
+                },
+              },
+              "required": [
+                "type",
+                "reference",
+              ],
+              "type": "object",
+            },
+            "universe": {
+              "additionalProperties": false,
+              "description": "Required. Base object and a description of its filter.",
+              "properties": {
+                "filterDescription": {
+                  "description": "Which records are in the view, in words (e.g. "open opportunities with a proposal").",
+                  "minLength": 1,
+                  "type": "string",
+                },
+                "objectNameSingular": {
+                  "description": "Object the view lists (e.g. "opportunity"). Must be the object of the view.",
+                  "minLength": 1,
+                  "type": "string",
+                },
+              },
+              "required": [
+                "objectNameSingular",
+                "filterDescription",
+              ],
+              "type": "object",
+            },
+          },
+          "type": "object",
         },
         "fieldNames": {
           "description": "Field names to display in the view as columns (for TABLE) or cards (for KANBAN/CALENDAR). Fields are displayed in the order provided. Use get_field_metadata to find available field names.",
@@ -447,7 +980,7 @@ RESULT: the full resulting configuration, in the same shape as get_view. A chang
     "name": "create_view",
   },
   {
-    "description": "Update an existing view. Accepts the same properties as upsert_complete_view (name, icon, type, visibility, group-by, kanban aggregate, calendar, fields, filters, sorts) and returns the resulting configuration. Omitted properties are left untouched.",
+    "description": "Update an existing view. Accepts the same properties as upsert_complete_view (name, icon, type, visibility, group-by, kanban aggregate, calendar, fields, filters, sorts, contract) and returns the resulting configuration. Omitted properties are left untouched. Publishing a view as WORKSPACE requires a contract: send it in the same call unless the view already has one, or the call fails with VIEW_CONTRACT_REQUIRED.",
     "inputSchema": {
       "$defs": {
         "__schema0": {
@@ -478,6 +1011,159 @@ RESULT: the full resulting configuration, in the same shape as get_view. A chang
             "MONTH",
           ],
           "type": "string",
+        },
+        "contract": {
+          "additionalProperties": false,
+          "description": "View contract: who keeps the view up to date and how. Required for a WORKSPACE view that has none yet; replaces the existing one. Not allowed on UNLISTED views.",
+          "properties": {
+            "events": {
+              "description": "Required, [] when nothing updates the view automatically. Events that keep the view up to date.",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "eventName": {
+                    "description": "Record event (e.g. "opportunity.updated") or a business event label (e.g. "proposal sent").",
+                    "minLength": 1,
+                    "type": "string",
+                  },
+                  "fieldNames": {
+                    "description": "Fields of the view this event writes.",
+                    "items": {
+                      "minLength": 1,
+                      "type": "string",
+                    },
+                    "type": "array",
+                  },
+                  "responsible": {
+                    "additionalProperties": false,
+                    "description": "Who reacts to the event. An agent or workflow needs an active trigger on this event, or an active CRON trigger. An integration is accepted as declared. Omit to accept any active trigger on the event.",
+                    "properties": {
+                      "reference": {
+                        "description": "Id or name of the agent or workflow, or the name of the integration.",
+                        "minLength": 1,
+                        "type": "string",
+                      },
+                      "type": {
+                        "enum": [
+                          "AGENT",
+                          "WORKFLOW",
+                          "INTEGRATION",
+                        ],
+                        "type": "string",
+                      },
+                    },
+                    "required": [
+                      "type",
+                      "reference",
+                    ],
+                    "type": "object",
+                  },
+                },
+                "required": [
+                  "eventName",
+                  "fieldNames",
+                ],
+                "type": "object",
+              },
+              "type": "array",
+            },
+            "expectedFreshnessDays": {
+              "default": 7,
+              "description": "Days without data changes after which the view is stale.",
+              "type": "integer",
+            },
+            "expiresOn": {
+              "description": "Optional expiry date, YYYY-MM-DD.",
+              "format": "date",
+              "type": "string",
+            },
+            "fieldSources": {
+              "description": "Required, at least one. Where the value of each field comes from.",
+              "items": {
+                "additionalProperties": false,
+                "properties": {
+                  "fieldName": {
+                    "minLength": 1,
+                    "type": "string",
+                  },
+                  "note": {
+                    "type": "string",
+                  },
+                  "source": {
+                    "enum": [
+                      "MANUAL",
+                      "AGENT",
+                      "WORKFLOW",
+                      "INTEGRATION",
+                      "FORMULA",
+                    ],
+                    "type": "string",
+                  },
+                },
+                "required": [
+                  "fieldName",
+                  "source",
+                ],
+                "type": "object",
+              },
+              "type": "array",
+            },
+            "ownerWorkspaceMemberId": {
+              "description": "Required. Workspace member who answers for the view.",
+              "format": "uuid",
+              "type": "string",
+            },
+            "purpose": {
+              "description": "Required. What the view is for and which decision it supports.",
+              "type": "string",
+            },
+            "responsible": {
+              "additionalProperties": false,
+              "description": "Required. Agent, skill or workflow that maintains the view.",
+              "properties": {
+                "reference": {
+                  "description": "Id or name.",
+                  "minLength": 1,
+                  "type": "string",
+                },
+                "type": {
+                  "enum": [
+                    "AGENT",
+                    "SKILL",
+                    "WORKFLOW",
+                  ],
+                  "type": "string",
+                },
+              },
+              "required": [
+                "type",
+                "reference",
+              ],
+              "type": "object",
+            },
+            "universe": {
+              "additionalProperties": false,
+              "description": "Required. Base object and a description of its filter.",
+              "properties": {
+                "filterDescription": {
+                  "description": "Which records are in the view, in words (e.g. "open opportunities with a proposal").",
+                  "minLength": 1,
+                  "type": "string",
+                },
+                "objectNameSingular": {
+                  "description": "Object the view lists (e.g. "opportunity"). Must be the object of the view.",
+                  "minLength": 1,
+                  "type": "string",
+                },
+              },
+              "required": [
+                "objectNameSingular",
+                "filterDescription",
+              ],
+              "type": "object",
+            },
+          },
+          "type": "object",
         },
         "fields": {
           "description": "Declarative list of columns, in display order. Provided array REPLACES all existing fields; [] clears them; omit to leave untouched.",

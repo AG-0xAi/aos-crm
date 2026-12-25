@@ -5,7 +5,9 @@ import {
   ViewVisibility,
 } from 'twenty-shared/types';
 
+import { ViewService } from 'src/engine/metadata-modules/view/services/view.service';
 import { CompleteViewUpsertService } from 'src/engine/metadata-modules/view/tools/services/complete-view-upsert.service';
+import { type ViewContractInput } from 'src/engine/metadata-modules/view/types/view-contract-input.type';
 
 const APPLICATION = 'custom-application';
 
@@ -69,6 +71,7 @@ const buildService = () => {
           workspaceCustomFlatApplication: { universalIdentifier: APPLICATION },
         }),
     } as never,
+    { assertViewCanBeSaved: jest.fn() } as never,
   );
 
   const operations = () =>
@@ -116,5 +119,94 @@ describe('CompleteViewUpsertService on an existing view', () => {
     await service.upsertCompleteView({ ...target, ...change });
 
     expect(operations().view.flatEntityToUpdate[0]).toMatchObject(change);
+  });
+});
+
+describe('CompleteViewUpsertService when the contract cannot be stored', () => {
+  const upsertWithFailingContract = async (visibility: ViewVisibility) => {
+    let storedView = {
+      ...flatView,
+      visibility,
+      createdByUserWorkspaceId: 'creator-id',
+    };
+    const migrationService = {
+      validateBuildAndRunWorkspaceMigration: jest.fn(
+        async ({ allFlatEntityOperationByMetadataName: { view } }) => {
+          storedView = view.flatEntityToUpdate[0];
+
+          return { status: 'success' };
+        },
+      ),
+    };
+    const cacheService = {
+      getOrRecomputeManyOrAllFlatEntityMaps: async () => ({
+        flatViewMaps: toMaps([storedView]),
+        flatViewGroupMaps: toMaps([]),
+        flatFieldMetadataMaps: toMaps([
+          selectField('priority-id', 'priority', ['HIGH', 'LOW']),
+        ]),
+      }),
+    };
+    const applicationService = {
+      findWorkspaceTwentyStandardAndCustomApplicationOrThrow: async () => ({
+        workspaceCustomFlatApplication: { universalIdentifier: APPLICATION },
+      }),
+    };
+    const contractService = {
+      assertViewCanBeSaved: jest.fn(),
+      validateAndUpsert: jest.fn().mockRejectedValue(new Error('no contract')),
+    };
+    const service = new CompleteViewUpsertService(
+      new ViewService(
+        {} as never,
+        migrationService as never,
+        cacheService as never,
+        applicationService as never,
+        contractService as never,
+        { get: () => false } as never,
+      ),
+      migrationService as never,
+      cacheService as never,
+      applicationService as never,
+      contractService as never,
+    );
+
+    await expect(
+      service.upsertCompleteView({
+        workspaceId: 'workspace-id',
+        userWorkspaceId: 'caller-id',
+        existingViewId: 'view-id',
+        visibility: ViewVisibility.WORKSPACE,
+        contract: {} as ViewContractInput,
+      }),
+    ).rejects.toThrow('no contract');
+
+    return {
+      storedView,
+      migrationCount:
+        migrationService.validateBuildAndRunWorkspaceMigration.mock.calls
+          .length,
+    };
+  };
+
+  it('should leave a view that was being published unlisted, with its creator', async () => {
+    expect(
+      await upsertWithFailingContract(ViewVisibility.UNLISTED),
+    ).toMatchObject({
+      storedView: {
+        visibility: ViewVisibility.UNLISTED,
+        createdByUserWorkspaceId: 'creator-id',
+      },
+      migrationCount: 2,
+    });
+  });
+
+  it('should not touch the visibility of a view that was already a team view', async () => {
+    expect(
+      await upsertWithFailingContract(ViewVisibility.WORKSPACE),
+    ).toMatchObject({
+      storedView: { visibility: ViewVisibility.WORKSPACE },
+      migrationCount: 1,
+    });
   });
 });

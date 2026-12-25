@@ -1,3 +1,4 @@
+import { buildViewContract } from 'test/integration/ai/utils/build-view-contract.util';
 import { callMcpTool } from 'test/integration/graphql/suites/application-role-intersection/utils/call-mcp-tool.util';
 import { getMcpToolCatalog } from 'test/integration/graphql/suites/application-role-intersection/utils/get-mcp-tool-catalog.util';
 import { jestExpectToBeDefined } from 'test/utils/jest-expect-to-be-defined.util.test';
@@ -12,6 +13,9 @@ const VIEW_READ_TOOL_NAMES = [
   'get_view_fields',
   'get_view_filters',
   'get_view_sorts',
+  'get_view_contract',
+  'list_view_contracts',
+  'list_views_by_event',
 ];
 
 const VIEW_WRITE_TOOL_NAMES = [
@@ -32,6 +36,7 @@ const VIEW_WRITE_TOOL_NAMES = [
   'create_many_view_sorts',
   'update_view_sort',
   'delete_view_sort',
+  'set_view_contract',
 ];
 
 const VIEW_NAME_PREFIX = 'MCP view tools';
@@ -161,6 +166,7 @@ describe('MCP view tools (integration)', () => {
         name: viewName,
         objectNameSingular: 'company',
         fieldNames: ['name', 'domainName'],
+        contract: buildViewContract({ objectNameSingular: 'company' }),
       },
     });
 
@@ -415,6 +421,7 @@ describe('MCP view tools (integration)', () => {
         objectNameSingular: 'opportunity',
         type: 'KANBAN',
         mainGroupByFieldName: 'stage',
+        contract: buildViewContract(),
       },
     });
 
@@ -438,7 +445,7 @@ describe('MCP view tools (integration)', () => {
         mainGroupByFieldName: 'company',
       },
       error:
-        'Field "company" has type "RELATION" and cannot be used as a group-by field. Only SELECT fields are supported for grouping (board columns and table groups).',
+        'INVALID_VIEW_DATA: Field "company" has type "RELATION" and cannot be used as a group-by field. Only SELECT fields are supported for grouping (board columns and table groups).',
     },
     {
       title: 'a table grouped by a text field',
@@ -450,7 +457,7 @@ describe('MCP view tools (integration)', () => {
         mainGroupByFieldName: 'name',
       },
       error:
-        'Field "name" has type "TEXT" and cannot be used as a group-by field. Only SELECT fields are supported for grouping (board columns and table groups).',
+        'INVALID_VIEW_DATA: Field "name" has type "TEXT" and cannot be used as a group-by field. Only SELECT fields are supported for grouping (board columns and table groups).',
     },
     {
       title: 'a table upserted with a text group-by field',
@@ -475,7 +482,7 @@ describe('MCP view tools (integration)', () => {
         calendarFieldName: 'name',
       },
       error:
-        'Field "name" has type "TEXT" and cannot be used as a calendar field. Only DATE or DATE_TIME fields are supported.',
+        'INVALID_VIEW_DATA: Field "name" has type "TEXT" and cannot be used as a calendar field. Only DATE or DATE_TIME fields are supported.',
     },
     {
       title: 'a table with a calendar field that is not a date',
@@ -487,7 +494,7 @@ describe('MCP view tools (integration)', () => {
         calendarFieldName: 'name',
       },
       error:
-        'Field "name" has type "TEXT" and cannot be used as a calendar field. Only DATE or DATE_TIME fields are supported.',
+        'INVALID_VIEW_DATA: Field "name" has type "TEXT" and cannot be used as a calendar field. Only DATE or DATE_TIME fields are supported.',
     },
   ])('should refuse $title', async ({ toolName, toolArguments, error }) => {
     expect(await runFailingViewTool({ toolName, toolArguments })).toEqual({
@@ -513,7 +520,7 @@ describe('MCP view tools (integration)', () => {
       success: false,
       message: 'Failed to execute create_view',
       error:
-        'Field "unknownField" not found on this object. Use get_field_metadata to list available fields.',
+        'INVALID_VIEW_DATA: Field "unknownField" not found on this object. Use get_field_metadata to list available fields.',
     });
     expect(
       (await listViews({ objectNameSingular: 'company' })).map(

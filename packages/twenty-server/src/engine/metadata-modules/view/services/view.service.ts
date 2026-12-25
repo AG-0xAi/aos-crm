@@ -1,9 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 
-import { ViewType } from 'twenty-shared/types';
+import { ViewType, type ViewVisibility } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
 
 import { ApplicationService } from 'src/engine/core-modules/application/application.service';
+import { TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
 import { WorkspaceManyOrAllFlatEntityMapsCacheService } from 'src/engine/metadata-modules/flat-entity/services/workspace-many-or-all-flat-entity-maps-cache.service';
 import { findFlatEntityByIdInFlatEntityMapsOrThrow } from 'src/engine/metadata-modules/flat-entity/utils/find-flat-entity-by-id-in-flat-entity-maps-or-throw.util';
 import { findFlatEntityByIdInFlatEntityMaps } from 'src/engine/metadata-modules/flat-entity/utils/find-flat-entity-by-id-in-flat-entity-maps.util';
@@ -29,6 +30,8 @@ import { DestroyViewInput } from 'src/engine/metadata-modules/view/dtos/inputs/d
 import { UpdateViewInput } from 'src/engine/metadata-modules/view/dtos/inputs/update-view.input';
 import { ViewDTO } from 'src/engine/metadata-modules/view/dtos/view.dto';
 import { ViewEntity } from 'src/engine/metadata-modules/view/entities/view.entity';
+import { ViewContractService } from 'src/engine/metadata-modules/view/services/view-contract.service';
+import { type ViewContractInput } from 'src/engine/metadata-modules/view/types/view-contract-input.type';
 import { fromFlatViewToViewDto } from 'src/engine/metadata-modules/view/utils/from-flat-view-to-view-dto.util';
 import { isViewAvailableToUser } from 'src/engine/metadata-modules/view/utils/is-view-available-to-user.util';
 import { InjectWorkspaceScopedRepository } from 'src/engine/twenty-orm/workspace-scoped-repository/inject-workspace-scoped-repository.decorator';
@@ -39,23 +42,41 @@ import { dispatchIsActiveUpdateToAuthoredOverride } from 'src/engine/metadata-mo
 
 @Injectable()
 export class ViewService {
+  private readonly logger = new Logger(ViewService.name);
+
   constructor(
     @InjectWorkspaceScopedRepository(ViewEntity)
     private readonly viewRepository: WorkspaceScopedRepository<ViewEntity>,
     private readonly workspaceMigrationValidateBuildAndRunService: WorkspaceMigrationValidateBuildAndRunService,
     private readonly flatEntityMapsCacheService: WorkspaceManyOrAllFlatEntityMapsCacheService,
     private readonly applicationService: ApplicationService,
+    private readonly viewContractService: ViewContractService,
+    private readonly twentyConfigService: TwentyConfigService,
   ) {}
 
   async createOne({
     createViewInput,
     workspaceId,
     createdByUserWorkspaceId,
+    contract,
+    isContractRequired = this.twentyConfigService.get(
+      'VIEW_CONTRACT_ENFORCED_IN_UI',
+    ),
   }: {
     createViewInput: CreateViewInput;
     workspaceId: string;
     createdByUserWorkspaceId?: string;
+    contract?: ViewContractInput;
+    isContractRequired?: boolean;
   }): Promise<ViewDTO> {
+    await this.viewContractService.assertViewCanBeSaved({
+      workspaceId,
+      objectMetadataId: createViewInput.objectMetadataId,
+      visibility: createViewInput.visibility,
+      contract,
+      isContractRequired,
+    });
+
     const { workspaceCustomFlatApplication } =
       await this.applicationService.findWorkspaceTwentyStandardAndCustomApplicationOrThrow(
         {
@@ -113,6 +134,14 @@ export class ViewService {
       );
     }
 
+    if (isDefined(contract)) {
+      await this.saveContractOfCreatedView({
+        viewId: flatViewToCreate.id,
+        contract,
+        workspaceId,
+      });
+    }
+
     const { flatViewMaps: recomputedExistingFlatViewMaps } =
       await this.flatEntityMapsCacheService.getOrRecomputeManyOrAllFlatEntityMaps(
         {
@@ -129,6 +158,80 @@ export class ViewService {
     );
   }
 
+  // The view is written by its own migration, so it is removed again when its
+  // contract cannot be stored
+  async saveContractOfCreatedView({
+    viewId,
+    contract,
+    workspaceId,
+  }: {
+    viewId: string;
+    contract: ViewContractInput;
+    workspaceId: string;
+  }): Promise<void> {
+    await this.saveContractOrUndo({
+      viewId,
+      contract,
+      workspaceId,
+      undo: () =>
+        this.destroyOne({ destroyViewInput: { id: viewId }, workspaceId }),
+    });
+  }
+
+  // Same for a view that has just become a team view: it goes back to its
+  // previous visibility, and keeps its creator
+  async saveContractOfPublishedView({
+    viewId,
+    contract,
+    workspaceId,
+    previousVisibility,
+  }: {
+    viewId: string;
+    contract: ViewContractInput;
+    workspaceId: string;
+    previousVisibility: ViewVisibility;
+  }): Promise<void> {
+    await this.saveContractOrUndo({
+      viewId,
+      contract,
+      workspaceId,
+      undo: () =>
+        this.updateOne({
+          updateViewInput: { id: viewId, visibility: previousVisibility },
+          workspaceId,
+        }),
+    });
+  }
+
+  private async saveContractOrUndo({
+    viewId,
+    contract,
+    workspaceId,
+    undo,
+  }: {
+    viewId: string;
+    contract: ViewContractInput;
+    workspaceId: string;
+    undo: () => Promise<unknown>;
+  }): Promise<void> {
+    try {
+      await this.viewContractService.validateAndUpsert(viewId, contract, {
+        workspaceId,
+      });
+    } catch (contractError) {
+      try {
+        await undo();
+      } catch (undoError) {
+        this.logger.error(
+          `Could not store the contract of view ${viewId} (workspace ${workspaceId}): ${contractError}. Undoing the view write also failed: ${undoError}`,
+          contractError instanceof Error ? contractError.stack : undefined,
+        );
+      }
+
+      throw contractError;
+    }
+  }
+
   async updateOne({
     updateViewInput,
     workspaceId,
@@ -138,6 +241,15 @@ export class ViewService {
     workspaceId: string;
     userWorkspaceId?: string;
   }): Promise<ViewDTO> {
+    await this.viewContractService.assertViewCanBeSaved({
+      workspaceId,
+      viewId: updateViewInput.id,
+      visibility: updateViewInput.visibility,
+      isContractRequired: this.twentyConfigService.get(
+        'VIEW_CONTRACT_ENFORCED_IN_UI',
+      ),
+    });
+
     const { workspaceCustomFlatApplication } =
       await this.applicationService.findWorkspaceTwentyStandardAndCustomApplicationOrThrow(
         {

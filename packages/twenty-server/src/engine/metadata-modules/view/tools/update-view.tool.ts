@@ -20,7 +20,7 @@ const updateViewInputSchema = upsertCompleteViewInputSchema.extend({
   category: ToolCategory.VIEW,
   requiredPermissionFlags: [PermissionFlagType.VIEWS],
   description:
-    'Update an existing view. Accepts the same properties as upsert_complete_view (name, icon, type, visibility, group-by, kanban aggregate, calendar, fields, filters, sorts) and returns the resulting configuration. Omitted properties are left untouched.',
+    'Update an existing view. Accepts the same properties as upsert_complete_view (name, icon, type, visibility, group-by, kanban aggregate, calendar, fields, filters, sorts, contract) and returns the resulting configuration. Omitted properties are left untouched. Publishing a view as WORKSPACE requires a contract: send it in the same call unless the view already has one, or the call fails with VIEW_CONTRACT_REQUIRED.',
 })
 export class UpdateViewTool extends BaseTool<typeof updateViewInputSchema> {
   readonly inputSchema = updateViewInputSchema;

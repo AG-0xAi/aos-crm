@@ -14,6 +14,7 @@ import { ViewToolIdentifierService } from 'src/engine/metadata-modules/view/tool
 import { GetViewTool } from 'src/engine/metadata-modules/view/tools/get-view.tool';
 import { UpdateViewTool } from 'src/engine/metadata-modules/view/tools/update-view.tool';
 import { UpsertCompleteViewTool } from 'src/engine/metadata-modules/view/tools/upsert-complete-view.tool';
+import { ViewContractService } from 'src/engine/metadata-modules/view/services/view-contract.service';
 import { ViewService } from 'src/engine/metadata-modules/view/services/view.service';
 
 const VIEW_ID = 'c1f4b2a0-7d3e-4a8b-9c1d-2e3f4a5b6c7d';
@@ -59,6 +60,10 @@ const setUp = async (existingView: object = view) => {
       ViewToolConfigurationService,
       ViewToolIdentifierService,
       { provide: ViewService, useValue: viewService },
+      {
+        provide: ViewContractService,
+        useValue: { findByViewId: jest.fn().mockResolvedValue(null) },
+      },
       {
         provide: CompleteViewUpsertService,
         useValue: { upsertCompleteView },

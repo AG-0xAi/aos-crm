@@ -680,8 +680,15 @@ Orden del founder del 08/11/2026: hacer autónoma la fábrica quitando el PC del
 camino de despliegue. Hasta CRM-024 solo el PC del founder (con su sesión SSO)
 podía desplegar la beta; la VM de la fábrica nunca tuvo permiso de ECR/ECS, a
 propósito. `deploy-beta.yaml` automatiza exactamente los pasos 5 a 7 del
-procedimiento manual (`docs/aos/bootstrap/AWS_DEPLOYMENT_PLAN.md`, CRM-013 R4):
-construir la imagen, subirla por digest, aplicar Terraform y migrar. **Cada
+procedimiento manual (`docs/aos/bootstrap/AWS_DEPLOYMENT_PLAN.md`, CRM-013 R4),
+con la migración por delante: construir la imagen, subirla por digest, aplicar
+solo la definición de la tarea `migrate`, migrar con la imagen nueva y, si la
+tarea termina con código 0, aplicar el resto de Terraform, que es lo que cambia
+`server` y `worker`. Si la tarea falla, siguen con la imagen anterior. Ojo: el
+`entrypoint.sh` solo avisa en el log cuando `upgrade` termina con errores y la
+tarea sale con 0, así que mira el log `migrate` de cada despliegue. Un cambio
+de IAM que solo salga en el plan completo para el job con la migración ya
+corrida: aplícalo antes por separado. **Cada
 despliegue LIVE sigue necesitando el OK del founder**: el workflow quita el PC,
 no el OK — por eso el entorno `beta` de GitHub puede exigir su aprobación
 (§ "Configuración única", abajo).

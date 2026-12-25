@@ -50,6 +50,8 @@ export const viewGraphqlApiExceptionHandler = (error: Error) => {
         throw new UserInputError(error.message, {
           userFriendlyMessage: error.userFriendlyMessage,
         });
+      case ViewExceptionCode.VIEW_CONTRACT_REQUIRED:
+        throw new UserInputError(error);
       case ViewExceptionCode.VIEW_CREATE_PERMISSION_DENIED:
         throw new ForbiddenError(error.message, {
           userFriendlyMessage: error.userFriendlyMessage,

@@ -14,6 +14,7 @@ import { type FlatApplication } from 'src/engine/core-modules/application/types/
 import { WorkspaceManyOrAllFlatEntityMapsCacheService } from 'src/engine/metadata-modules/flat-entity/services/workspace-many-or-all-flat-entity-maps-cache.service';
 import { type AllFlatEntityMaps } from 'src/engine/metadata-modules/flat-entity/types/all-flat-entity-maps.type';
 import { type FlatEntityToCreateDeleteUpdate } from 'src/engine/metadata-modules/flat-entity/types/flat-entity-to-create-delete-update.type';
+import { findFlatEntityByIdInFlatEntityMapsOrThrow } from 'src/engine/metadata-modules/flat-entity/utils/find-flat-entity-by-id-in-flat-entity-maps-or-throw.util';
 import {
   buildCompleteViewChildrenFlatOperations,
   type CompleteViewFieldSpec,
@@ -22,13 +23,16 @@ import {
 } from 'src/engine/metadata-modules/flat-view/utils/build-complete-view-children-flat-operations.util';
 import { fromCreateViewInputToFlatViewToCreate } from 'src/engine/metadata-modules/flat-view/utils/from-create-view-input-to-flat-view-to-create.util';
 import { fromUpdateViewInputToFlatViewToUpdateOrThrow } from 'src/engine/metadata-modules/flat-view/utils/from-update-view-input-to-flat-view-to-update-or-throw.util';
+import { resolveEffectiveFlatEntity } from 'src/engine/metadata-modules/overrides/utils/resolve-effective-flat-entity.util';
 import { type UpdateViewInput } from 'src/engine/metadata-modules/view/dtos/inputs/update-view.input';
 import { ViewDTO } from 'src/engine/metadata-modules/view/dtos/view.dto';
 import {
   ViewException,
   ViewExceptionCode,
 } from 'src/engine/metadata-modules/view/exceptions/view.exception';
+import { ViewContractService } from 'src/engine/metadata-modules/view/services/view-contract.service';
 import { ViewService } from 'src/engine/metadata-modules/view/services/view.service';
+import { type ViewContractInput } from 'src/engine/metadata-modules/view/types/view-contract-input.type';
 import { WorkspaceMigrationBuilderException } from 'src/engine/workspace-manager/workspace-migration/exceptions/workspace-migration-builder-exception';
 import { WorkspaceMigrationValidateBuildAndRunService } from 'src/engine/workspace-manager/workspace-migration/services/workspace-migration-validate-build-and-run-service';
 
@@ -57,6 +61,7 @@ export class CompleteViewUpsertService {
     private readonly workspaceMigrationValidateBuildAndRunService: WorkspaceMigrationValidateBuildAndRunService,
     private readonly flatEntityMapsCacheService: WorkspaceManyOrAllFlatEntityMapsCacheService,
     private readonly applicationService: ApplicationService,
+    private readonly viewContractService: ViewContractService,
   ) {}
 
   async upsertCompleteView({
@@ -77,6 +82,7 @@ export class CompleteViewUpsertService {
     fields,
     filters,
     sorts,
+    contract,
   }: {
     workspaceId: string;
     userWorkspaceId?: string;
@@ -95,7 +101,17 @@ export class CompleteViewUpsertService {
     fields?: CompleteViewFieldSpec[];
     filters?: CompleteViewFilterSpec[];
     sorts?: CompleteViewSortSpec[];
+    contract?: ViewContractInput;
   }): Promise<ViewDTO> {
+    await this.viewContractService.assertViewCanBeSaved({
+      workspaceId,
+      viewId: existingViewId,
+      objectMetadataId,
+      visibility,
+      contract,
+      isContractRequired: true,
+    });
+
     const { workspaceCustomFlatApplication } =
       await this.applicationService.findWorkspaceTwentyStandardAndCustomApplicationOrThrow(
         {
@@ -135,6 +151,16 @@ export class CompleteViewUpsertService {
       );
 
     const isCreatingView = !isDefined(existingViewId);
+
+    const previousVisibility = isDefined(existingViewId)
+      ? resolveEffectiveFlatEntity({
+          metadataName: 'view',
+          flatEntity: findFlatEntityByIdInFlatEntityMapsOrThrow({
+            flatEntityId: existingViewId,
+            flatEntityMaps: flatViewMaps,
+          }),
+        }).visibility
+      : ViewVisibility.WORKSPACE;
 
     const viewProperties = {
       name,
@@ -229,6 +255,30 @@ export class CompleteViewUpsertService {
         validateAndBuildResult,
         'Multiple validation errors occurred while upserting complete view',
       );
+    }
+
+    if (isDefined(contract)) {
+      if (isCreatingView) {
+        await this.viewService.saveContractOfCreatedView({
+          viewId,
+          contract,
+          workspaceId,
+        });
+      } else if (previousVisibility === ViewVisibility.WORKSPACE) {
+        await this.viewContractService.validateAndUpsert(viewId, contract, {
+          workspaceId,
+        });
+      } else {
+        // LEAN-DEBT: if storing the contract fails here, only the visibility
+        // goes back; the view keeps its other edits. Upgrade path: let the
+        // workspace migration runner share its transaction.
+        await this.viewService.saveContractOfPublishedView({
+          viewId,
+          contract,
+          workspaceId,
+          previousVisibility,
+        });
+      }
     }
 
     const view = await this.viewService.findByIdWithRelations(

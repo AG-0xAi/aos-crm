@@ -2504,6 +2504,15 @@ export class ConfigVariables {
   IS_ONBOARDING_AI_CHAT_ENABLED = false;
 
   @ConfigVariablesMetadata({
+    group: ConfigVariablesGroup.ADVANCED_SETTINGS,
+    description:
+      'Require a view contract when a team view is saved through the GraphQL or REST API (the interface). AI tools always require it.',
+    type: ConfigVariableType.BOOLEAN,
+  })
+  @IsOptional()
+  VIEW_CONTRACT_ENFORCED_IN_UI = false;
+
+  @ConfigVariablesMetadata({
     group: ConfigVariablesGroup.AWS_SES_SETTINGS,
     description:
       'Driver used for the emailing domain feature — AWS_SES (requires AWS credentials), RESEND (requires a Resend API key), LOG fakes registration/verification/sends locally',
