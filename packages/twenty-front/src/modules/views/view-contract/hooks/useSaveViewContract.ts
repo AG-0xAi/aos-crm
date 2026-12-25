@@ -56,6 +56,15 @@ export const useSaveViewContract = ({
       );
       onSaved();
     } catch (error) {
+      // fetch rejects with a TypeError when the request never got an answer
+      if (error instanceof TypeError) {
+        setSaveErrorMessage(
+          t`Could not reach the server. Check your connection and try again.`,
+        );
+
+        return;
+      }
+
       setSaveErrorMessage(
         isErrorLike(error)
           ? getErrorMessageFromApolloError(error)

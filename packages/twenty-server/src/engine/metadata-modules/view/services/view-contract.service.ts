@@ -1,11 +1,15 @@
 import { Injectable } from '@nestjs/common';
+import { InjectDataSource } from '@nestjs/typeorm';
 
 import { type MessageDescriptor } from '@lingui/core';
 import { msg } from '@lingui/core/macro';
 import { ViewType, ViewVisibility } from 'twenty-shared/types';
 import { isDefined, isWidgetViewType } from 'twenty-shared/utils';
+import { DataSource } from 'typeorm';
 
 import { TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
+import { WorkflowEntity } from 'src/engine/core-modules/workflow/entities/workflow.entity';
+import { buildCoreWorkflowVisibilityWhere } from 'src/engine/core-modules/workflow/utils/build-core-workflow-visibility-where.util';
 import { findFlatEntityByIdInFlatEntityMaps } from 'src/engine/metadata-modules/flat-entity/utils/find-flat-entity-by-id-in-flat-entity-maps.util';
 import { type FlatView } from 'src/engine/metadata-modules/flat-view/types/flat-view.type';
 import { resolveEffectiveFlatEntity } from 'src/engine/metadata-modules/overrides/utils/resolve-effective-flat-entity.util';
@@ -47,6 +51,9 @@ type ViewContractWriteContext = ViewContractContext & {
   userWorkspaceId?: string;
 };
 
+// Kept among the warnings of the task, next to those of the select options
+const EXPIRY_WARNING_PREFIX = 'Su contrato caduca el ';
+
 type ViewContractProblem = {
   message: string;
   userFriendlyMessage: MessageDescriptor;
@@ -85,13 +92,20 @@ ON CONFLICT ("workspaceId", "viewId") DO UPDATE SET
 
 @Injectable()
 export class ViewContractService {
+  private readonly coreWorkflowRepository: WorkspaceScopedRepository<WorkflowEntity>;
+
   constructor(
     @InjectWorkspaceScopedRepository(ViewContractEntity)
     private readonly viewContractRepository: WorkspaceScopedRepository<ViewContractEntity>,
     private readonly workspaceCacheService: WorkspaceCacheService,
     private readonly workspaceOrmManager: WorkspaceOrmManager,
     private readonly twentyConfigService: TwentyConfigService,
-  ) {}
+    @InjectDataSource() dataSource: DataSource,
+  ) {
+    this.coreWorkflowRepository = new WorkspaceScopedRepository(
+      dataSource.getRepository(WorkflowEntity),
+    );
+  }
 
   findByViewId(
     viewId: string,
@@ -312,6 +326,7 @@ export class ViewContractService {
     missingTriggers,
     now,
     isExpired = false,
+    shouldDropSelectWarnings = false,
     ...taskOptions
   }: {
     transactionScope: WorkspaceTransactionScope;
@@ -343,21 +358,38 @@ export class ViewContractService {
       isDefined(ownerWorkspaceMemberId) &&
       isDefined(flatWorkspaceMemberMaps.byId[ownerWorkspaceMemberId]);
     const archiveDate = this.getArchiveDate(contract);
+    const missingItems = this.findMissingItems(contract);
+    const expiryWarning = this.buildExpiryWarning(contract, now);
+    const isExpiryWarningKept =
+      isDefined(expiryWarning) &&
+      contract.selectWarnings.includes(expiryWarning);
 
     await syncViewContractTask({
       ...taskOptions,
       transactionScope,
-      contract,
+      // A valid contract that is about to expire keeps its task open, and the
+      // warning about a date that is no longer the expiry date goes away
+      shouldDropSelectWarnings:
+        shouldDropSelectWarnings && !isExpiryWarningKept,
+      contract: {
+        ...contract,
+        selectWarnings: contract.selectWarnings.filter(
+          (warning) =>
+            warning === expiryWarning ||
+            (!warning.startsWith(EXPIRY_WARNING_PREFIX) &&
+              !(shouldDropSelectWarnings && isExpiryWarningKept)),
+        ),
+      },
       assigneeId: isOwnerMember ? ownerWorkspaceMemberId : null,
       finalTaskStatuses: findFinalTaskStatuses({
         flatObjectMetadataMaps,
         flatFieldMetadataMaps,
       }),
-      buildContent: (selectWarnings) =>
-        buildViewContractTaskContent({
+      buildContent: (selectWarnings) => {
+        const content = buildViewContractTaskContent({
           view,
           contract,
-          missingItems: this.findMissingItems(contract),
+          missingItems,
           missingTriggers,
           selectWarnings,
           isArchivingEnabled:
@@ -370,8 +402,48 @@ export class ViewContractService {
               ? archiveDate
               : null,
           isExpired,
-        }),
+        });
+        const hasOnlyWarnings =
+          contract.status === ViewContractStatus.VALID ||
+          (contract.status === ViewContractStatus.INCOMPLETE &&
+            missingItems.length === 0 &&
+            missingTriggers.length === 0);
+
+        return hasOnlyWarnings &&
+          isDefined(expiryWarning) &&
+          selectWarnings.includes(expiryWarning)
+          ? {
+              ...content,
+              title: `La vista «${view.name}» dejará de estar compartida: su contrato caduca el ${contract.expiresOn}`,
+            }
+          : content;
+      },
     });
+  }
+
+  // Undefined once the task has said it, so a task its owner finished is not
+  // written again for the same date
+  findNewExpiryWarning(
+    contract: ViewContractRow,
+    now: Date,
+  ): string | undefined {
+    const expiryWarning = this.buildExpiryWarning(contract, now);
+
+    return isDefined(expiryWarning) &&
+      !contract.taskBody?.includes(expiryWarning)
+      ? expiryWarning
+      : undefined;
+  }
+
+  private buildExpiryWarning(
+    { status, expiresOn }: ViewContractRow,
+    now: Date,
+  ): string | undefined {
+    return status !== ViewContractStatus.ARCHIVED &&
+      isDefined(expiresOn) &&
+      expiresOn <= addDaysToUtcDate(now, VIEW_CONTRACT_ARCHIVE_WARNING_DAYS)
+      ? `${EXPIRY_WARNING_PREFIX}${expiresOn}. Al día siguiente la vista dejará de estar compartida con el equipo. Para evitarlo, cambia la fecha de caducidad o quítala.`
+      : undefined;
   }
 
   getArchiveDate(
@@ -550,7 +622,10 @@ export class ViewContractService {
       });
     }
 
-    const findResponsibleIds = await this.buildResponsibleFinder(workspaceId);
+    const findResponsibleIds = await this.buildVisibleResponsibleFinder({
+      workspaceId,
+      userWorkspaceId,
+    });
     const responsibles: {
       responsible?: ContractResponsible;
       userFriendlyMessage: MessageDescriptor;
@@ -608,6 +683,31 @@ export class ViewContractService {
         flatAgentMaps,
         findResponsibleIds,
       });
+  }
+
+  // A private workflow the caller cannot see gets the answer of one that does
+  // not exist. Read from the table: changing the visibility of a workflow does
+  // not refresh its cache
+  private async buildVisibleResponsibleFinder({
+    workspaceId,
+    userWorkspaceId,
+  }: ViewContractWriteContext): Promise<
+    (responsible: ContractResponsible) => string[]
+  > {
+    const findResponsibleIds = await this.buildResponsibleFinder(workspaceId);
+    const visibleWorkflowIds = new Set(
+      (
+        await this.coreWorkflowRepository.find(workspaceId, {
+          where: buildCoreWorkflowVisibilityWhere({ userWorkspaceId }),
+          select: { id: true },
+        })
+      ).map(({ id }) => id),
+    );
+
+    return (responsible) =>
+      findResponsibleIds(responsible).filter(
+        (id) => responsible.type !== 'WORKFLOW' || visibleWorkflowIds.has(id),
+      );
   }
 
   private async buildResponsibleFinder(

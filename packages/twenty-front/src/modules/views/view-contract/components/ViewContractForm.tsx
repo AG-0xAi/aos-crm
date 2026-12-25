@@ -331,6 +331,7 @@ export const ViewContractForm = ({
           <SettingsTextInput
             instanceId="view-contract-expiry"
             label={t`Expires on (optional)`}
+            hint={t`The view is shared until this date, included, and stops being shared with the team the day after. Its owner gets a task three days before.`}
             type="date"
             value={draft.expiresOn}
             onChange={(expiresOn) => updateDraft({ expiresOn })}

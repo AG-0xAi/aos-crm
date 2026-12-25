@@ -72,6 +72,7 @@ describe('ObjectOptionsDropdownVisibilityContent', () => {
     expect(mockOpenViewContractDialog).toHaveBeenCalledWith({
       viewId: 'view-id',
       shouldPublish: true,
+      openerDropdownId: 'options',
     });
     expect(mockUpdateCurrentView).not.toHaveBeenCalled();
   });

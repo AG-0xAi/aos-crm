@@ -12,11 +12,13 @@ export const useOpenViewContractDialog = () => {
     ({
       viewId,
       shouldPublish = false,
+      openerDropdownId,
     }: {
       viewId: string;
       shouldPublish?: boolean;
+      openerDropdownId?: string;
     }) => {
-      setViewContractDialog({ viewId, shouldPublish });
+      setViewContractDialog({ viewId, shouldPublish, openerDropdownId });
       openDialog(VIEW_CONTRACT_DIALOG_ID);
     },
     [openDialog, setViewContractDialog],

@@ -1,7 +1,15 @@
 import crypto from 'crypto';
 
 import bcrypt from 'bcrypt';
+import gql from 'graphql-tag';
 import request from 'supertest';
+import { buildViewContract } from 'test/integration/ai/utils/build-view-contract.util';
+import { executeToolThroughMcp } from 'test/integration/ai/utils/execute-tool-through-mcp.util';
+import {
+  coreWorkflowGraphqlRequest,
+  createCoreWorkflow,
+  deleteCoreWorkflows,
+} from 'test/integration/graphql/suites/workflow/utils/core-workflow.util';
 import { createOneFieldMetadata } from 'test/integration/metadata/suites/field-metadata/utils/create-one-field-metadata.util';
 import { createOneObjectMetadata } from 'test/integration/metadata/suites/object-metadata/utils/create-one-object-metadata.util';
 import { deleteOneObjectMetadata } from 'test/integration/metadata/suites/object-metadata/utils/delete-one-object-metadata.util';
@@ -17,17 +25,15 @@ import { createViewGroupQueryFactory } from 'test/integration/metadata/suites/vi
 import { createOneView } from 'test/integration/metadata/suites/view/utils/create-one-view.util';
 import { createViewQueryFactory } from 'test/integration/metadata/suites/view/utils/create-view-query-factory.util';
 import { makeMetadataApiRequest } from 'test/integration/metadata/suites/utils/make-metadata-api-request.util';
-import { allowTeamViewsWithoutContract } from 'test/integration/twenty-config/utils/allow-team-views-without-contract.util';
 import { SystemPermissionFlag } from 'twenty-shared/constants';
 import {
   FieldMetadataType,
   ViewType,
   ViewVisibility,
+  WorkflowVisibility,
 } from 'twenty-shared/types';
 
 import { SEED_APPLE_WORKSPACE_ID } from 'src/engine/workspace-manager/dev-seeder/core/constants/seeder-workspaces.constant';
-
-allowTeamViewsWithoutContract();
 
 const baseUrl = `http://localhost:${APP_PORT}`;
 
@@ -120,6 +126,8 @@ const installApplicationGrantingViews = async ({
   return { applicationUniversalIdentifier, applicationId, accessToken };
 };
 
+// An application cannot own a personal view, and createView takes no contract:
+// the view of a widget is the team view it can create this way
 const createViewAsApplication = ({
   token,
   name,
@@ -135,7 +143,7 @@ const createViewAsApplication = ({
         name,
         objectMetadataId,
         icon: 'IconTable',
-        type: ViewType.TABLE,
+        type: ViewType.TABLE_WIDGET,
         visibility: ViewVisibility.WORKSPACE,
       },
     }),
@@ -217,12 +225,24 @@ describe('application principal view access (integration)', () => {
         objectMetadataId,
         icon: 'IconLayoutKanban',
         type: ViewType.TABLE,
-        visibility: ViewVisibility.WORKSPACE,
+        visibility: ViewVisibility.UNLISTED,
         mainGroupByFieldMetadataId: createOneField.id,
       },
     });
 
     groupedViewId = groupedView.id;
+
+    const { error } = await executeToolThroughMcp({
+      toolName: 'update_view',
+      toolArguments: {
+        id: groupedViewId,
+        visibility: ViewVisibility.WORKSPACE,
+        contract: buildViewContract({ objectNameSingular: 'appViewTarget' }),
+      },
+      token: APPLE_JANE_ADMIN_ACCESS_TOKEN,
+    });
+
+    expect(error).toBeUndefined();
   }, 180000);
 
   afterAll(async () => {
@@ -309,6 +329,104 @@ describe('application principal view access (integration)', () => {
       expect(response.body.errors).toBeUndefined();
       expect(response.body.data.createViewGroup.id).toBeDefined();
     });
+  });
+
+  describe('a contract that names a private workflow of a member', () => {
+    const saveContractAsApplication = async (
+      contract: Record<string, unknown>,
+    ) => {
+      const { body } = await makeMetadataApiRequest(
+        {
+          query: gql`
+            mutation SetViewContract(
+              $viewId: UUID!
+              $contract: ViewContractInput!
+            ) {
+              setViewContract(viewId: $viewId, contract: $contract) {
+                missingTriggers
+              }
+            }
+          `,
+          variables: {
+            viewId: groupedViewId,
+            contract: buildViewContract({
+              objectNameSingular: 'appViewTarget',
+              ...contract,
+            }),
+          },
+        },
+        authorizedApplication.accessToken,
+      );
+
+      return body;
+    };
+
+    it.each([
+      {
+        place: 'the contract',
+        buildContract: (reference: string) => ({
+          responsible: { type: 'WORKFLOW', reference },
+        }),
+      },
+      {
+        place: 'an event',
+        buildContract: (reference: string) => ({
+          events: [
+            {
+              eventName: 'proposal sent',
+              fieldNames: [],
+              responsible: { type: 'WORKFLOW', reference },
+            },
+          ],
+        }),
+      },
+    ])(
+      'gets the same answer as a missing one, as responsible for $place',
+      async ({ buildContract }) => {
+        const name = `Private workflow ${crypto.randomUUID()}`;
+        const missingAnswer = await saveContractAsApplication(
+          buildContract(name),
+        );
+
+        expect(missingAnswer.errors[0].message).toContain(
+          `workflow "${name}" does not exist`,
+        );
+
+        const { coreWorkflowId } = await createCoreWorkflow({ name });
+
+        try {
+          const visibleAnswer = await saveContractAsApplication(
+            buildContract(name),
+          );
+
+          expect(visibleAnswer.errors).toBeUndefined();
+
+          await coreWorkflowGraphqlRequest({
+            query: `
+              mutation UpdateCoreWorkflowVisibility(
+                $input: UpdateCoreWorkflowVisibilityInput!
+              ) {
+                updateCoreWorkflowVisibility(input: $input) {
+                  id
+                }
+              }
+            `,
+            variables: {
+              input: {
+                coreWorkflowId,
+                visibility: WorkflowVisibility.PRIVATE,
+              },
+            },
+          });
+
+          expect(await saveContractAsApplication(buildContract(name))).toEqual(
+            missingAnswer,
+          );
+        } finally {
+          await deleteCoreWorkflows({ coreWorkflowIds: [coreWorkflowId] });
+        }
+      },
+    );
   });
 
   describe('an application whose role does not grant the VIEWS permission', () => {

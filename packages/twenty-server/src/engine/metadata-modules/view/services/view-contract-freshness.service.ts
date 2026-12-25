@@ -250,6 +250,10 @@ export class ViewContractFreshnessService {
           transactionScope,
           view,
           isTransition,
+          newSelectWarning: this.viewContractService.findNewExpiryWarning(
+            next.contract,
+            now,
+          ),
           shouldDropSelectWarnings:
             isTransition && next.contract.status === ViewContractStatus.VALID,
           closingReason: CLOSING_REASON_BY_PREVIOUS_STATUS[contract.status],

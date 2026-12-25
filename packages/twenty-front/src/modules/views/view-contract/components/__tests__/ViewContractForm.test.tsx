@@ -281,16 +281,39 @@ describe('ViewContractForm', () => {
     expect(screen.queryByText(/Retired skill/)).not.toBeInTheDocument();
   });
 
-  it('says that a deleted responsible no longer exists instead of showing its id', () => {
-    const reference = '20202020-0000-4000-8000-000000000001';
+  it.each([
+    { type: ViewContractResponsibleType.AGENT, label: 'No longer exists' },
+    { type: ViewContractResponsibleType.SKILL, label: 'No longer exists' },
+    {
+      type: ViewContractResponsibleType.WORKFLOW,
+      label: 'You cannot see this workflow: it is private or no longer exists',
+    },
+  ])(
+    'says "$label" instead of the id of a missing $type',
+    ({ type, label }) => {
+      const reference = '20202020-0000-4000-8000-000000000001';
 
-    renderForm({
-      responsibleOptions: [],
-      initialDraft: { ...completeDraft, responsibleKey: `AGENT:${reference}` },
-    });
+      renderForm({
+        responsibleOptions: [],
+        initialDraft: {
+          ...completeDraft,
+          responsibleKey: `${type}:${reference}`,
+        },
+      });
 
-    expect(screen.getByText(/No longer exists/)).toBeVisible();
-    expect(screen.queryByText(new RegExp(reference))).not.toBeInTheDocument();
+      expect(screen.getByText(new RegExp(label))).toBeVisible();
+      expect(screen.queryByText(new RegExp(reference))).not.toBeInTheDocument();
+    },
+  );
+
+  it('says next to the expiry date when the view stops being shared and who is warned', () => {
+    renderForm();
+
+    expect(
+      screen.getByLabelText('Expires on (optional)'),
+    ).toHaveAccessibleDescription(
+      'The view is shared until this date, included, and stops being shared with the team the day after. Its owner gets a task three days before.',
+    );
   });
 
   it('shows the server error and keeps what was written', () => {

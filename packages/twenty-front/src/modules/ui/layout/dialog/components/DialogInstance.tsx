@@ -23,6 +23,7 @@ type DialogInstanceProps = {
   onEnter?: () => void;
   onClose?: () => void;
   dismissible?: boolean;
+  closeOnEscape?: boolean;
   closeOnDismiss?: boolean;
   renderInDocumentBody?: boolean;
 };
@@ -44,6 +45,7 @@ export const DialogInstance = ({
   onEnter,
   onClose,
   dismissible = false,
+  closeOnEscape = dismissible,
   closeOnDismiss = true,
   renderInDocumentBody = false,
 }: DialogInstanceProps) => {
@@ -98,11 +100,15 @@ export const DialogInstance = ({
             const isDismissal =
               eventDetails.reason === 'escape-key' ||
               eventDetails.reason === 'outside-press';
+            const isDismissalAllowed =
+              eventDetails.reason === 'escape-key'
+                ? closeOnEscape
+                : dismissible;
             const isExcludedPress =
               eventDetails.reason === 'outside-press' &&
               isDialogDismissalExcluded(eventDetails.event.target);
 
-            if ((isDismissal && !dismissible) || isExcludedPress) {
+            if ((isDismissal && !isDismissalAllowed) || isExcludedPress) {
               eventDetails.cancel();
               return;
             }

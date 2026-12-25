@@ -169,11 +169,16 @@ export class AdoptViewContractTasksCommand extends ProvisionedWorkspaceCommandRu
         ],
         order: { createdAt: 'DESC' },
       });
-      const openTask = tasks.find(
+      const openTasks = tasks.filter(
         (task) =>
           isViewContractTaskOpen(task, finalTaskStatuses) &&
           !adoptedTaskIds.has(task.id),
       );
+      // Two views can share a name, so the title alone can match the task of another owner
+      const openTask =
+        openTasks.find(
+          ({ assigneeId }) => assigneeId === contract.ownerWorkspaceMemberId,
+        ) ?? openTasks[0];
 
       if (!isDefined(openTask)) {
         continue;

@@ -135,7 +135,10 @@ export const ObjectOptionsDropdownCustomView = ({
     }
 
     closeDropdown();
-    openViewContractDialog({ viewId: customViewData.id });
+    openViewContractDialog({
+      viewId: customViewData.id,
+      openerDropdownId: dropdownId,
+    });
   };
 
   const selectableItemIdArray = [

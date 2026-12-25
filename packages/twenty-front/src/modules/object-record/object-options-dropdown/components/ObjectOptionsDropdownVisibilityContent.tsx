@@ -64,7 +64,11 @@ export const ObjectOptionsDropdownVisibilityContent = () => {
 
     if (visibility === ViewVisibility.WORKSPACE) {
       closeDropdown();
-      openViewContractDialog({ viewId: currentView.id, shouldPublish: true });
+      openViewContractDialog({
+        viewId: currentView.id,
+        shouldPublish: true,
+        openerDropdownId: dropdownId,
+      });
 
       return;
     }

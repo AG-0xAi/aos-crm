@@ -3,6 +3,7 @@ import { createAtomState } from '@/ui/utilities/state/jotai/utils/createAtomStat
 type ViewContractDialogState = {
   viewId: string;
   shouldPublish: boolean;
+  openerDropdownId?: string;
 };
 
 export const viewContractDialogState =

@@ -30656,3 +30656,18 @@ msgstr "Quién reacciona"
 #: src/modules/views/view-contract/components/ViewContractTriggerCheckCallout.tsx
 msgid "You can still save. If an event has no active trigger, the contract will be Incomplete and its owner will get a task."
 msgstr "Puedes guardar igualmente. Si un evento no tiene un disparador activo, el contrato quedará Incompleto y su propietario recibirá una tarea."
+
+#. js-lingui-id: qGBulj
+#: src/modules/views/view-contract/hooks/useSaveViewContract.ts
+msgid "Could not reach the server. Check your connection and try again."
+msgstr "No se ha podido conectar con el servidor. Comprueba tu conexión e inténtalo de nuevo."
+
+#. js-lingui-id: U+Ufe/
+#: src/modules/views/view-contract/components/ViewContractForm.tsx
+msgid "The view is shared until this date, included, and stops being shared with the team the day after. Its owner gets a task three days before."
+msgstr "La vista se comparte hasta esta fecha, incluida, y al día siguiente deja de compartirse con el equipo. Su propietario recibe una tarea tres días antes."
+
+#. js-lingui-id: jL+IZx
+#: src/modules/views/view-contract/utils/buildViewContractResponsibleSelectOptions.ts
+msgid "You cannot see this workflow: it is private or no longer exists"
+msgstr "No puedes ver este flujo: es privado o ya no existe"

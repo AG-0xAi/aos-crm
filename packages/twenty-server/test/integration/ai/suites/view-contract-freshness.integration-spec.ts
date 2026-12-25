@@ -25,6 +25,7 @@ import { STANDARD_OBJECTS } from 'twenty-shared/metadata';
 import { FieldMetadataType } from 'twenty-shared/types';
 
 import { type ViewContractFreshnessCronJob } from 'src/engine/metadata-modules/view/crons/view-contract-freshness.cron.job';
+import { type ViewContractService } from 'src/engine/metadata-modules/view/services/view-contract.service';
 import { WORKSPACE_MEMBER_DATA_SEED_IDS } from 'src/engine/workspace-manager/dev-seeder/data/constants/workspace-member-data-seeds.constant';
 
 const SUFFIX = randomUUID().slice(0, 8);
@@ -815,6 +816,117 @@ describe('View contract freshness (integration)', () => {
       expect(await listTeamViewIds(ycombinatorToken)).toContain(foreign.id);
       expect(await findTasks(viewName, ycombinatorToken)).toMatchObject([
         { status: 'DONE' },
+      ]);
+    });
+
+    it('gives the owner of a valid contract one task three days before it expires, even with archiving off, and then withdraws the view', async () => {
+      const dayFromToday = (days: number) =>
+        new Date(Date.now() + days * DAY_IN_MS).toISOString().slice(0, 10);
+      const runOnDay = (days: number) =>
+        job.handle({ now: new Date(`${dayFromToday(days)}T04:00:00.000Z`) });
+      const expiresOn = dayFromToday(200);
+      const { id, viewName } = await createView('about to expire', {
+        expiresOn,
+        expectedFreshnessDays: 3650,
+      });
+
+      await createConfigVariable({
+        input: { key: 'VIEW_CONTRACT_ARCHIVE_AFTER_DAYS', value: 0 },
+      });
+
+      try {
+        await runOnDay(196);
+        expect(await findTasks(viewName)).toEqual([]);
+
+        await runOnDay(197);
+
+        const tasks = await findTasks(viewName);
+
+        expect(tasks).toEqual([
+          {
+            id: expect.any(String),
+            title: `La vista «${viewName}» dejará de estar compartida: su contrato caduca el ${expiresOn}`,
+            status: OPEN_STATUS,
+            assigneeId: WORKSPACE_MEMBER_DATA_SEED_IDS.JANE,
+            updatedAt: expect.any(String),
+            bodyV2: {
+              markdown: expect.stringContaining(`caduca el ${expiresOn}`),
+            },
+          },
+        ]);
+
+        await runOnDay(200);
+        expect(await findTasks(viewName)).toEqual(tasks);
+        expect((await readContract(id)).status).toBe('VALID');
+        expect(await readVisibility(id)).toBe('WORKSPACE');
+
+        await runOnDay(201);
+        expect((await readContract(id)).status).toBe('ARCHIVED');
+        expect(await readVisibility(id)).toBe('UNLISTED');
+        expect(await findTasks(viewName)).toMatchObject([
+          {
+            id: tasks[0].id,
+            status: OPEN_STATUS,
+            title: expect.stringContaining('se ha archivado'),
+            bodyV2: {
+              markdown: expect.stringContaining(`caducó el ${expiresOn}`),
+            },
+          },
+        ]);
+      } finally {
+        await deleteConfigVariable({
+          input: { key: 'VIEW_CONTRACT_ARCHIVE_AFTER_DAYS' },
+        });
+      }
+    });
+
+    it('keeps an expired view shared when its task cannot be written, and withdraws it on the next run', async () => {
+      const expiresOn = new Date(Date.now() + 220 * DAY_IN_MS)
+        .toISOString()
+        .slice(0, 10);
+      const now = new Date(
+        new Date(`${expiresOn}T04:00:00.000Z`).getTime() + DAY_IN_MS,
+      );
+      const { id, viewName } = await createView('task that fails once', {
+        expiresOn,
+      });
+      const viewContractService =
+        getAppProviderByClassName<ViewContractService>('ViewContractService');
+      const syncTask = viewContractService.syncTask.bind(viewContractService);
+      let failureCount = 0;
+      const syncTaskSpy = jest
+        .spyOn(viewContractService, 'syncTask')
+        .mockImplementation(async (args) => {
+          if (args.view.id === id && failureCount === 0) {
+            failureCount += 1;
+            throw new Error('The task could not be written');
+          }
+
+          return syncTask(args);
+        });
+
+      try {
+        await job.handle({ now });
+
+        expect(failureCount).toBe(1);
+        expect(await readVisibility(id)).toBe('WORKSPACE');
+        expect((await readContract(id)).status).toBe('VALID');
+        expect(await findTasks(viewName)).toEqual([]);
+
+        await job.handle({ now });
+      } finally {
+        syncTaskSpy.mockRestore();
+      }
+
+      expect(await readVisibility(id)).toBe('UNLISTED');
+      expect((await readContract(id)).status).toBe('ARCHIVED');
+      expect(await findTasks(viewName)).toMatchObject([
+        {
+          status: OPEN_STATUS,
+          bodyV2: {
+            markdown: expect.stringContaining(`caducó el ${expiresOn}`),
+          },
+        },
       ]);
     });
 
