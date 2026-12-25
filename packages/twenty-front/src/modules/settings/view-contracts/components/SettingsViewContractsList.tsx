@@ -1,11 +1,14 @@
-import { currentWorkspaceMembersState } from '@/auth/states/currentWorkspaceMembersState';
 import { useObjectMetadataItems } from '@/object-metadata/hooks/useObjectMetadataItems';
 import { SettingsEmptyPlaceholder } from '@/settings/components/SettingsEmptyPlaceholder';
 import { SettingsSectionSkeletonLoader } from '@/settings/components/SettingsSectionSkeletonLoader';
-import { SettingsTableListSection } from '@/settings/components/SettingsTableListSection';
+import {
+  SettingsTableListSection,
+  type SettingsTableListSectionColumn,
+} from '@/settings/components/SettingsTableListSection';
 import { getViewContractStatusBadge } from '@/settings/view-contracts/utils/getViewContractStatusBadge';
 import { Select } from '@/ui/input/components/Select';
-import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
+import { useGetViewContractOwnerName } from '@/views/view-contract/hooks/useGetViewContractOwnerName';
+import { useOpenViewContractDialog } from '@/views/view-contract/hooks/useOpenViewContractDialog';
 import { useQuery } from '@apollo/client/react';
 import { styled } from '@linaria/react';
 import { useLingui } from '@lingui/react/macro';
@@ -18,8 +21,10 @@ import { Status } from 'twenty-ui/primitives/data-display';
 import { Button } from 'twenty-ui/primitives/input';
 import { themeCssVariables } from 'twenty-ui/theme';
 import {
+  ViewContractArchiveReason,
   ViewContractsDocument,
   type ViewContractsQuery,
+  ViewContractStatus,
   ViewContractStatusFilter,
 } from '~/generated-metadata/graphql';
 import { formatToHumanReadableDate } from '~/utils/date-utils';
@@ -55,9 +60,8 @@ export const SettingsViewContractsList = () => {
   const [objectMetadataId, setObjectMetadataId] = useState('');
 
   const { objectMetadataItems } = useObjectMetadataItems();
-  const currentWorkspaceMembers = useAtomStateValue(
-    currentWorkspaceMembersState,
-  );
+  const { getViewContractOwnerName } = useGetViewContractOwnerName();
+  const { openViewContractDialog } = useOpenViewContractDialog();
 
   const { data, loading, error, refetch } = useQuery(ViewContractsDocument, {
     variables: {
@@ -90,24 +94,60 @@ export const SettingsViewContractsList = () => {
       (objectMetadataItem) => objectMetadataItem.id === id,
     );
 
-  const getOwnerName = (ownerWorkspaceMemberId?: string | null) => {
-    if (!isDefined(ownerWorkspaceMemberId)) {
-      return NO_DATA;
-    }
-
-    const owner = currentWorkspaceMembers.find(
-      ({ id }) => id === ownerWorkspaceMemberId,
-    );
-    const name =
-      `${owner?.name?.firstName ?? ''} ${owner?.name?.lastName ?? ''}`.trim();
-
-    return isNonEmptyString(name)
-      ? name
-      : (owner?.userEmail ?? t`Unknown member`);
-  };
-
   const formatDate = (date?: string | null) =>
     isDefined(date) ? formatToHumanReadableDate(date) : NO_DATA;
+
+  const isArchived = ({ contract }: TeamViewContract) =>
+    contract?.status === ViewContractStatus.ARCHIVED;
+  const archivedItems = items.filter(isArchived);
+  const teamItems = items.filter((item) => !isArchived(item));
+
+  const viewColumn: SettingsTableListSectionColumn<TeamViewContract> = {
+    label: t`View`,
+    overflow: 'hidden',
+    Cell: ({ item: { view } }) => {
+      const objectNamePlural = findObject(view.objectMetadataId)?.namePlural;
+
+      return isDefined(objectNamePlural) && !isWidgetViewType(view.type) ? (
+        <StyledViewLink
+          to={getAppPath(
+            AppPath.RecordIndexPage,
+            { objectNamePlural },
+            { viewId: view.id },
+          )}
+        >
+          {view.name}
+        </StyledViewLink>
+      ) : (
+        <StyledEllipsis>{view.name}</StyledEllipsis>
+      );
+    },
+  };
+
+  const objectColumn: SettingsTableListSectionColumn<TeamViewContract> = {
+    label: t`Object`,
+    overflow: 'hidden',
+    Cell: ({ item: { view } }) => (
+      <StyledEllipsis>
+        {findObject(view.objectMetadataId)?.labelPlural ?? NO_DATA}
+      </StyledEllipsis>
+    ),
+  };
+
+  const statusColumn: SettingsTableListSectionColumn<TeamViewContract> = {
+    label: t`Status`,
+    Cell: ({ item: { contract } }) => {
+      const badge = getViewContractStatusBadge(
+        ViewContractStatusFilter[contract?.status ?? 'NONE'],
+      );
+
+      return (
+        <Status color={badge.color} weight="medium">
+          {badge.label}
+        </Status>
+      );
+    },
+  };
 
   return (
     <>
@@ -149,64 +189,22 @@ export const SettingsViewContractsList = () => {
             />
           </StyledToolbar>
         }
-        items={items}
+        items={teamItems}
         columns={[
-          {
-            label: t`View`,
-            overflow: 'hidden',
-            Cell: ({ item: { view } }) => {
-              const objectNamePlural = findObject(
-                view.objectMetadataId,
-              )?.namePlural;
-
-              return isDefined(objectNamePlural) &&
-                !isWidgetViewType(view.type) ? (
-                <StyledViewLink
-                  to={getAppPath(
-                    AppPath.RecordIndexPage,
-                    { objectNamePlural },
-                    { viewId: view.id },
-                  )}
-                >
-                  {view.name}
-                </StyledViewLink>
-              ) : (
-                <StyledEllipsis>{view.name}</StyledEllipsis>
-              );
-            },
-          },
-          {
-            label: t`Object`,
-            overflow: 'hidden',
-            Cell: ({ item: { view } }) => (
-              <StyledEllipsis>
-                {findObject(view.objectMetadataId)?.labelPlural ?? NO_DATA}
-              </StyledEllipsis>
-            ),
-          },
+          viewColumn,
+          objectColumn,
           {
             label: t`Owner`,
             overflow: 'hidden',
             Cell: ({ item: { contract } }) => (
               <StyledEllipsis>
-                {getOwnerName(contract?.ownerWorkspaceMemberId)}
+                {isDefined(contract?.ownerWorkspaceMemberId)
+                  ? getViewContractOwnerName(contract.ownerWorkspaceMemberId)
+                  : NO_DATA}
               </StyledEllipsis>
             ),
           },
-          {
-            label: t`Status`,
-            Cell: ({ item: { contract } }) => {
-              const badge = getViewContractStatusBadge(
-                ViewContractStatusFilter[contract?.status ?? 'NONE'],
-              );
-
-              return (
-                <Status color={badge.color} weight="medium">
-                  {badge.label}
-                </Status>
-              );
-            },
-          },
+          statusColumn,
           {
             label: t`Last data change`,
             Cell: ({ item: { contract } }) => (
@@ -222,6 +220,61 @@ export const SettingsViewContractsList = () => {
         ]}
         gridAutoColumns="1fr 110px 110px 120px 115px 105px"
       />
+      {archivedItems.length > 0 && (
+        <SettingsTableListSection<TeamViewContract>
+          title={t`Archived views`}
+          description={t`Views that left the team list. Restoring one shares it with your team again.`}
+          items={archivedItems}
+          columns={[
+            viewColumn,
+            objectColumn,
+            statusColumn,
+            {
+              label: t`Archived on`,
+              Cell: ({ item: { contract } }) => (
+                <>{formatDate(contract?.statusChangedAt)}</>
+              ),
+            },
+            {
+              label: t`Reason`,
+              overflow: 'hidden',
+              Cell: ({ item: { archiveReason } }) => (
+                <StyledEllipsis>
+                  {archiveReason === ViewContractArchiveReason.EXPIRED
+                    ? t`Expired`
+                    : archiveReason === ViewContractArchiveReason.INCOMPLETE
+                      ? t`Incomplete for too long`
+                      : NO_DATA}
+                </StyledEllipsis>
+              ),
+            },
+            {
+              label: '',
+              align: 'right',
+              Cell: ({ item: { view } }) => {
+                const viewName = view.name;
+
+                return (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    aria-label={t`Restore ${viewName}`}
+                    onClick={() =>
+                      openViewContractDialog({
+                        viewId: view.id,
+                        shouldPublish: true,
+                      })
+                    }
+                  >
+                    {t`Restore`}
+                  </Button>
+                );
+              },
+            },
+          ]}
+          gridAutoColumns="1fr 100px 110px 100px 140px 100px"
+        />
+      )}
       {loading && <SettingsSectionSkeletonLoader />}
       {!loading && isDefined(error) && (
         <div role="alert">
