@@ -8,6 +8,7 @@ import { PermissionsModule } from 'src/engine/metadata-modules/permissions/permi
 import { ViewFieldGroupModule } from 'src/engine/metadata-modules/view-field-group/view-field-group.module';
 import { ViewFieldModule } from 'src/engine/metadata-modules/view-field/view-field.module';
 import { ViewPermissionsModule } from 'src/engine/metadata-modules/view-permissions/view-permissions.module';
+import { WorkflowEntity } from 'src/engine/core-modules/workflow/entities/workflow.entity';
 import { WorkspaceEntity } from 'src/engine/core-modules/workspace/workspace.entity';
 import { ViewContractFreshnessCronJob } from 'src/engine/metadata-modules/view/crons/view-contract-freshness.cron.job';
 import { ViewContractFreshnessService } from 'src/engine/metadata-modules/view/services/view-contract-freshness.service';
@@ -28,7 +29,7 @@ import { WorkspaceMigrationModule } from 'src/engine/workspace-manager/workspace
 @Module({
   imports: [
     ApplicationTranslationCatalogModule,
-    TypeOrmModule.forFeature([ViewEntity, WorkspaceEntity]),
+    TypeOrmModule.forFeature([ViewEntity, WorkflowEntity, WorkspaceEntity]),
     ViewContractModule,
     ViewPermissionsModule,
     ViewFieldGroupModule,
@@ -51,6 +52,7 @@ import { WorkspaceMigrationModule } from 'src/engine/workspace-manager/workspace
     ViewQueryParamsService,
     ViewWidgetUpsertService,
     provideWorkspaceScopedRepository(ViewEntity),
+    provideWorkspaceScopedRepository(WorkflowEntity),
   ],
   exports: [
     ViewPermissionsModule,

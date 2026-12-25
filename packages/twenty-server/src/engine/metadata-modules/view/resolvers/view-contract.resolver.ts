@@ -110,8 +110,13 @@ export class ViewContractResolver {
   @Query(() => [ViewContractResponsibleOptionDTO])
   async viewContractResponsibleOptions(
     @AuthWorkspace() { id: workspaceId }: WorkspaceEntity,
+    @AuthUserWorkspaceId({ allowUndefined: true })
+    userWorkspaceId: string | undefined,
   ): Promise<ViewContractResponsibleOptionDTO[]> {
-    return this.viewContractResponsibleOptionService.findOptions(workspaceId);
+    return this.viewContractResponsibleOptionService.findOptions(
+      workspaceId,
+      userWorkspaceId,
+    );
   }
 
   @Query(() => [String], {

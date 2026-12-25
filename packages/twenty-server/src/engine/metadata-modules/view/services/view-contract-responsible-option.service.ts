@@ -2,16 +2,25 @@ import { Injectable } from '@nestjs/common';
 
 import { isDefined } from 'twenty-shared/utils';
 
+import { WorkflowEntity } from 'src/engine/core-modules/workflow/entities/workflow.entity';
+import { buildCoreWorkflowVisibilityWhere } from 'src/engine/core-modules/workflow/utils/build-core-workflow-visibility-where.util';
+import { InjectWorkspaceScopedRepository } from 'src/engine/twenty-orm/workspace-scoped-repository/inject-workspace-scoped-repository.decorator';
+import { WorkspaceScopedRepository } from 'src/engine/twenty-orm/workspace-scoped-repository/workspace-scoped-repository';
 import { type ViewContractResponsibleOptionDTO } from 'src/engine/metadata-modules/view/dtos/view-contract-responsible-option.dto';
 import { ViewContractResponsibleType } from 'src/engine/metadata-modules/view/enums/view-contract-responsible-type.enum';
 import { WorkspaceCacheService } from 'src/engine/workspace-cache/services/workspace-cache.service';
 
 @Injectable()
 export class ViewContractResponsibleOptionService {
-  constructor(private readonly workspaceCacheService: WorkspaceCacheService) {}
+  constructor(
+    private readonly workspaceCacheService: WorkspaceCacheService,
+    @InjectWorkspaceScopedRepository(WorkflowEntity)
+    private readonly coreWorkflowRepository: WorkspaceScopedRepository<WorkflowEntity>,
+  ) {}
 
   async findOptions(
     workspaceId: string,
+    userWorkspaceId?: string,
   ): Promise<ViewContractResponsibleOptionDTO[]> {
     const {
       flatAgentMaps,
@@ -24,6 +33,15 @@ export class ViewContractResponsibleOptionService {
       'flatWorkflowMaps',
       'workflowAutomatedTriggerMaps',
     ]);
+    // Read from the table: changing the visibility of a workflow does not refresh its cache
+    const visibleWorkflowIds = new Set(
+      (
+        await this.coreWorkflowRepository.find(workspaceId, {
+          where: buildCoreWorkflowVisibilityWhere({ userWorkspaceId }),
+          select: { id: true },
+        })
+      ).map(({ id }) => id),
+    );
     const workflowIdsWithActiveTrigger = new Set(
       Object.values(workflowAutomatedTriggerMaps.byWorkflowId).map(
         ({ workflowId }) => workflowId,
@@ -48,6 +66,7 @@ export class ViewContractResponsibleOptionService {
       flatWorkflowMaps.byUniversalIdentifier,
     )
       .filter(isDefined)
+      .filter(({ id }) => visibleWorkflowIds.has(id))
       .map(({ id, name, workspaceWorkflowId, isSystem }) => ({
         type: ViewContractResponsibleType.WORKFLOW,
         id,
