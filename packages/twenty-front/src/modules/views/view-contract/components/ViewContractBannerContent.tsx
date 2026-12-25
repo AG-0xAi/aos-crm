@@ -4,6 +4,7 @@ import { useAtomState } from '@/ui/utilities/state/jotai/hooks/useAtomState';
 import { useAtomStateValue } from '@/ui/utilities/state/jotai/hooks/useAtomStateValue';
 import { useOpenViewContractDialog } from '@/views/view-contract/hooks/useOpenViewContractDialog';
 import { viewContractBannerDismissalsState } from '@/views/view-contract/states/viewContractBannerDismissalsState';
+import { getViewContractEventLabel } from '@/views/view-contract/utils/getViewContractEventLabel';
 import { useQuery } from '@apollo/client/react';
 import { styled } from '@linaria/react';
 import { plural } from '@lingui/core/macro';
@@ -52,7 +53,9 @@ export const ViewContractBannerContent = ({ viewId }: { viewId: string }) => {
 
   const getTitle = () => {
     if (banner.status === ViewContractStatus.INCOMPLETE) {
-      return t`Nobody is set to keep this view up to date`;
+      return banner.missingEventNames.length > 0
+        ? t`Some events of this view have no active trigger`
+        : t`The contract of this view is incomplete`;
     }
 
     const days = banner.daysWithoutDataChanges;
@@ -67,7 +70,9 @@ export const ViewContractBannerContent = ({ viewId }: { viewId: string }) => {
     });
   };
 
-  const missingEvents = banner.missingEventNames.join(', ');
+  const missingEvents = banner.missingEventNames
+    .map(getViewContractEventLabel)
+    .join(', ');
   const { ownerName } = banner;
 
   return (
@@ -75,13 +80,13 @@ export const ViewContractBannerContent = ({ viewId }: { viewId: string }) => {
       <StyledText>
         <strong>{getTitle()}</strong>
         {missingEvents !== '' && (
-          <span>{t`Missing events: ${missingEvents}`}</span>
+          <span>{t`No active trigger when: ${missingEvents}`}</span>
         )}
         <span>
           {isDefined(ownerName) ? t`Owner: ${ownerName}` : t`It has no owner`}
         </span>
       </StyledText>
-      {(hasViewsPermission || banner.isOwnedByCurrentMember) && (
+      {hasViewsPermission && (
         <Banner.Action onClick={() => openViewContractDialog({ viewId })}>
           {t`View contract`}
         </Banner.Action>

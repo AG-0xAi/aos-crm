@@ -129,7 +129,7 @@ describe('ViewContractBanner', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('gives the contract link to an owner without the VIEWS permission', async () => {
+  it('gives no contract link to an owner without the VIEWS permission, since the form needs it', async () => {
     renderBanner({
       banner: buildBanner(ViewContractStatus.STALE, {
         isOwnedByCurrentMember: true,
@@ -137,25 +137,36 @@ describe('ViewContractBanner', () => {
       permissionFlags: [],
     });
 
+    expect(await screen.findByRole('status')).toBeVisible();
     expect(
-      await screen.findByRole('button', { name: 'View contract' }),
-    ).toBeVisible();
+      screen.queryByRole('button', { name: 'View contract' }),
+    ).not.toBeInTheDocument();
   });
 
-  it('names the missing events of an incomplete view', async () => {
+  it('names the events without an active trigger in plain words', async () => {
     renderBanner({
       banner: buildBanner(ViewContractStatus.INCOMPLETE, {
-        missingEventNames: ['proposal sent'],
+        missingEventNames: ['proposal sent', 'opportunity.deleted'],
       }),
     });
 
     expect(
-      await screen.findByText('Missing events: proposal sent'),
+      await screen.findByText(
+        'No active trigger when: proposal sent, a record is deleted',
+      ),
     ).toBeVisible();
     expect(
-      screen.getByText('Nobody is set to keep this view up to date'),
+      screen.getByText('Some events of this view have no active trigger'),
     ).toBeVisible();
     expect(screen.getByText('Owner: Tim Apple')).toBeVisible();
+  });
+
+  it('says the contract is incomplete when no event is missing a trigger', async () => {
+    renderBanner({ banner: buildBanner(ViewContractStatus.INCOMPLETE) });
+
+    expect(
+      await screen.findByText('The contract of this view is incomplete'),
+    ).toBeVisible();
   });
 
   it('stays hidden until the status changes', async () => {

@@ -73,9 +73,10 @@ export const Incomplete: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
 
-    await canvas.findByText('Missing events: proposal sent');
+    await canvas.findByText('No active trigger when: proposal sent');
+    // The mock member owns the view but lacks VIEWS, which the form needs
     await expect(
-      canvas.getByRole('button', { name: 'View contract' }),
-    ).toBeVisible();
+      canvas.queryByRole('button', { name: 'View contract' }),
+    ).not.toBeInTheDocument();
   },
 };

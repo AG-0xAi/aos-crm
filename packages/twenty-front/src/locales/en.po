@@ -55,15 +55,40 @@ msgstr "Incomplete for too long"
 msgid "It has no owner"
 msgstr "It has no owner"
 
-#. js-lingui-id: sgyQ5K
-#: src/modules/views/view-contract/components/ViewContractBanner.tsx
-msgid "Missing events: {missingEvents}"
-msgstr "Missing events: {missingEvents}"
+#. js-lingui-id: AGlNuH
+#: src/modules/views/view-contract/components/ViewContractBannerContent.tsx
+msgid "Some events of this view have no active trigger"
+msgstr "Some events of this view have no active trigger"
 
-#. js-lingui-id: OANyLX
-#: src/modules/views/view-contract/components/ViewContractBanner.tsx
-msgid "Nobody is set to keep this view up to date"
-msgstr "Nobody is set to keep this view up to date"
+#. js-lingui-id: dLpYqy
+#: src/modules/views/view-contract/components/ViewContractBannerContent.tsx
+msgid "The contract of this view is incomplete"
+msgstr "The contract of this view is incomplete"
+
+#. js-lingui-id: cWOON1
+#: src/modules/views/view-contract/components/ViewContractBannerContent.tsx
+msgid "No active trigger when: {missingEvents}"
+msgstr "No active trigger when: {missingEvents}"
+
+#. js-lingui-id: 8AG1RR
+#: src/modules/views/view-contract/utils/getViewContractEventLabel.ts
+msgid "a record is created"
+msgstr "a record is created"
+
+#. js-lingui-id: paPp9h
+#: src/modules/views/view-contract/utils/getViewContractEventLabel.ts
+msgid "a record is updated"
+msgstr "a record is updated"
+
+#. js-lingui-id: y3YubL
+#: src/modules/views/view-contract/utils/getViewContractEventLabel.ts
+msgid "a record is created or updated"
+msgstr "a record is created or updated"
+
+#. js-lingui-id: XwamQQ
+#: src/modules/views/view-contract/utils/getViewContractEventLabel.ts
+msgid "a record is deleted"
+msgstr "a record is deleted"
 
 #. js-lingui-id: koiGSQ
 #: src/modules/views/view-contract/components/ViewContractBanner.tsx

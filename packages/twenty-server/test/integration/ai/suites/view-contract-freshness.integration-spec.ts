@@ -1014,5 +1014,24 @@ describe('View contract freshness (integration)', () => {
       ).toEqual([]);
       expect(await listTeamViewIds()).toEqual(expect.arrayContaining(viewIds));
     });
+
+    it('R2.1: leaves out of the registry a view its member made personal on purpose, even past its expiry date', async () => {
+      const expiresOn = new Date(Date.now() + 30 * DAY_IN_MS)
+        .toISOString()
+        .slice(0, 10);
+      const { id } = await createView('made personal on purpose', {
+        expiresOn,
+      });
+
+      await run('update_view', { id, visibility: 'UNLISTED' });
+      await job.handle({
+        now: new Date(new Date(expiresOn).getTime() + DAY_IN_MS),
+      });
+
+      expect((await readContract(id)).status).not.toBe('ARCHIVED');
+      expect(
+        await listArchivedInRegistry(APPLE_JANE_ADMIN_ACCESS_TOKEN, [id]),
+      ).toEqual([]);
+    });
   });
 });

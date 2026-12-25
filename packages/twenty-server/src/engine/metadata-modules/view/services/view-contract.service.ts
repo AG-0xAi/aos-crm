@@ -120,9 +120,12 @@ export class ViewContractService {
       ? await this.findByViewId(viewId, { workspaceId })
       : null;
 
+    // The 2.51 backfill gave every hand-made team view an empty contract: until
+    // someone declares it, only its owner is told, with a task
     if (
-      contract?.status !== ViewContractStatus.STALE &&
-      contract?.status !== ViewContractStatus.INCOMPLETE
+      !isDefined(contract?.purpose) ||
+      (contract.status !== ViewContractStatus.STALE &&
+        contract.status !== ViewContractStatus.INCOMPLETE)
     ) {
       return null;
     }
