@@ -3,6 +3,11 @@ import { randomUUID } from 'node:crypto';
 import gql from 'graphql-tag';
 import { buildViewContract } from 'test/integration/ai/utils/build-view-contract.util';
 import { executeToolThroughMcp } from 'test/integration/ai/utils/execute-tool-through-mcp.util';
+import {
+  coreWorkflowGraphqlRequest,
+  createCoreWorkflow,
+  deleteCoreWorkflows,
+} from 'test/integration/graphql/suites/workflow/utils/core-workflow.util';
 import { createOneOperationFactory } from 'test/integration/graphql/utils/create-one-operation-factory.util';
 import { destroyManyOperationFactory } from 'test/integration/graphql/utils/destroy-many-operation-factory.util';
 import { findManyOperationFactory } from 'test/integration/graphql/utils/find-many-operation-factory.util';
@@ -23,7 +28,7 @@ import { generateYCombinatorAdminAccessToken } from 'test/integration/utils/gene
 import { getAppProviderByClassName } from 'test/integration/utils/get-app-provider-by-class-name.util';
 import { jestExpectToBeDefined } from 'test/utils/jest-expect-to-be-defined.util.test';
 import { STANDARD_OBJECTS } from 'twenty-shared/metadata';
-import { FieldMetadataType } from 'twenty-shared/types';
+import { WorkflowVisibility, FieldMetadataType } from 'twenty-shared/types';
 
 import { type ViewContractFreshnessCronJob } from 'src/engine/metadata-modules/view/crons/view-contract-freshness.cron.job';
 import { type ViewContractService } from 'src/engine/metadata-modules/view/services/view-contract.service';
@@ -629,6 +634,168 @@ describe('View contract freshness (integration)', () => {
     expect(await findTasks(viewName)).toMatchObject([
       { id: task.id, status: 'DONE' },
     ]);
+  });
+
+  describe('a contract responsible that no longer exists', () => {
+    const coreWorkflowIds: string[] = [];
+
+    afterAll(async () => {
+      if (coreWorkflowIds.length > 0) {
+        await deleteCoreWorkflows({ coreWorkflowIds });
+      }
+    });
+
+    const createWorkflow = async (name: string) => {
+      const { coreWorkflowId } = await createCoreWorkflow({ name });
+
+      coreWorkflowIds.push(coreWorkflowId);
+
+      return coreWorkflowId;
+    };
+
+    const deleteWorkflow = async (coreWorkflowId: string) => {
+      await deleteCoreWorkflows({ coreWorkflowIds: [coreWorkflowId] });
+      coreWorkflowIds.splice(coreWorkflowIds.indexOf(coreWorkflowId), 1);
+    };
+
+    const createViewKeptBy = async (name: string, reference: string) => {
+      const view = await createView(name, {
+        responsible: { type: 'WORKFLOW', reference },
+        expectedFreshnessDays: 3650,
+      });
+
+      await job.handle();
+      expect((await readContract(view.id)).status).toBe('VALID');
+      expect(await findTasks(view.viewName)).toEqual([]);
+
+      return view;
+    };
+
+    const openTaskNaming = (viewName: string, reference: string) => ({
+      id: expect.any(String),
+      title: `Completa el contrato de la vista «${viewName}»: el responsable «${reference}» ya no existe`,
+      status: OPEN_STATUS,
+      assigneeId: WORKSPACE_MEMBER_DATA_SEED_IDS.JANE,
+      updatedAt: expect.any(String),
+      bodyV2: {
+        markdown: expect.stringContaining(
+          `El responsable «${reference}» ya no existe.`,
+        ),
+      },
+    });
+
+    it('marks the contract INCOMPLETE when its workflow, named by name, is deleted, and does not rewrite the task the next day', async () => {
+      const workflowName = `${PREFIX} deleted by name`;
+      const coreWorkflowId = await createWorkflow(workflowName);
+      const { id, viewName } = await createViewKeptBy(
+        'kept by a deleted name',
+        workflowName,
+      );
+
+      await deleteWorkflow(coreWorkflowId);
+      await job.handle();
+
+      expect((await readContract(id)).status).toBe('INCOMPLETE');
+
+      const tasks = await findTasks(viewName);
+
+      expect(tasks).toEqual([openTaskNaming(viewName, workflowName)]);
+
+      await job.handle({ now: new Date(Date.now() + DAY_IN_MS) });
+
+      expect(await findTasks(viewName)).toEqual(tasks);
+    });
+
+    it('marks the contract INCOMPLETE when its workflow is renamed, and closes the task once the name exists again', async () => {
+      const workflowName = `${PREFIX} renamed`;
+      const coreWorkflowId = await createWorkflow(workflowName);
+      const { id, viewName } = await createViewKeptBy(
+        'kept by a renamed workflow',
+        workflowName,
+      );
+
+      await coreWorkflowGraphqlRequest({
+        query: `
+          mutation UpdateCoreWorkflow($input: UpdateCoreWorkflowInput!) {
+            updateCoreWorkflow(input: $input) {
+              id
+            }
+          }
+        `,
+        variables: {
+          input: { coreWorkflowId, name: `${workflowName} again` },
+        },
+      });
+      await job.handle();
+
+      expect((await readContract(id)).status).toBe('INCOMPLETE');
+
+      const tasks = await findTasks(viewName);
+
+      expect(tasks).toEqual([openTaskNaming(viewName, workflowName)]);
+
+      await createWorkflow(workflowName);
+      await job.handle();
+
+      expect((await readContract(id)).status).toBe('VALID');
+      expect(await findTasks(viewName)).toMatchObject([
+        {
+          id: tasks[0].id,
+          status: 'DONE',
+          bodyV2: {
+            markdown: expect.stringMatching(
+              /Tarea cerrada automáticamente: el responsable del contrato existe y todos sus eventos tienen un disparador activo\.\s*$/,
+            ),
+          },
+        },
+      ]);
+    });
+
+    it('marks the contract INCOMPLETE when its workflow, named by id, is deleted', async () => {
+      const coreWorkflowId = await createWorkflow(`${PREFIX} deleted by id`);
+      const { id, viewName } = await createViewKeptBy(
+        'kept by a deleted id',
+        coreWorkflowId,
+      );
+
+      await deleteWorkflow(coreWorkflowId);
+      await job.handle();
+
+      expect((await readContract(id)).status).toBe('INCOMPLETE');
+      expect(await findTasks(viewName)).toEqual([
+        openTaskNaming(viewName, coreWorkflowId),
+      ]);
+    });
+
+    it('leaves VALID, with no task, a contract whose workflow a member made private', async () => {
+      const workflowName = `${PREFIX} made private`;
+      const coreWorkflowId = await createWorkflow(workflowName);
+      const views = [
+        await createViewKeptBy('kept by a private name', workflowName),
+        await createViewKeptBy('kept by a private id', coreWorkflowId),
+      ];
+
+      await coreWorkflowGraphqlRequest({
+        query: `
+          mutation UpdateCoreWorkflowVisibility(
+            $input: UpdateCoreWorkflowVisibilityInput!
+          ) {
+            updateCoreWorkflowVisibility(input: $input) {
+              id
+            }
+          }
+        `,
+        variables: {
+          input: { coreWorkflowId, visibility: WorkflowVisibility.PRIVATE },
+        },
+      });
+      await job.handle();
+
+      for (const { id, viewName } of views) {
+        expect((await readContract(id)).status).toBe('VALID');
+        expect(await findTasks(viewName)).toEqual([]);
+      }
+    });
   });
 
   describe('R3.1: the options of a select change', () => {
