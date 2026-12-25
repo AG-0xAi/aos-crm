@@ -229,3 +229,5 @@ The view becomes `UNLISTED` and is not deleted. Only its creator can see an unli
 ## Not in this delivery
 
 - Freshness of the filtered records only.
+- Event status and private workflows. The status of an event that names a workflow as `responsible` counts every workflow, also private ones the caller cannot see. So `VALID` or `INCOMPLETE` tells whether an active workflow with that name exists. Closing this needs the save and the daily pass to change together.
+- A contract `responsible` saved by name whose workflow is later deleted or renamed stays `VALID` with no task. The daily pass does not flag it yet, as it does for events.
