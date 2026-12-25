@@ -72,13 +72,15 @@ The reason is not stored. It is «expired» when `expiresOn` was already past on
 
 ### Notice in the view
 
-A table, kanban or calendar of a team view with a `STALE` or `INCOMPLETE` contract shows a banner above the records: the days without data changes, or that nobody keeps the view up to date and which events have no active trigger, then the owner, «Contrato de la vista» and «Ocultar». Valid views, views without a contract and personal views show nothing. It also shows nothing to a member without the `VIEWS` permission, who cannot read contracts.
+A table, kanban or calendar of a team view with a `STALE` or `INCOMPLETE` contract shows a banner above the records: the days without data changes, or that nobody keeps the view up to date and which events have no active trigger, then the owner, «Contrato de la vista» and «Ocultar». Valid views, views without a contract and personal views show nothing. Every member of the workspace gets it, with or without the `VIEWS` permission. «Contrato de la vista» shows only to the owner and to members with `VIEWS`. An owner without `VIEWS` gets the link, but the form still cannot read or save the contract for them.
 
 «Ocultar» is remembered per member in the browser, not on the server. The banner comes back when the status changes.
 
 ### GraphQL
 
-All of these need the `VIEWS` permission and only see the caller's workspace. The contract goes through the same schema and the same `ViewContractService` as the AI tools.
+`viewContractBanner(viewId)` is the only one open to every member signed in to the workspace (no API keys or apps). It returns `null` unless the view is a team view of the workspace with a `STALE` or `INCOMPLETE` contract, and otherwise only `status`, `daysWithoutDataChanges`, `missingEventNames`, `ownerName`, `isOwnedByCurrentMember` and `statusKey`, an opaque value that changes with the status.
+
+The rest need the `VIEWS` permission. All of them only see the caller's workspace. The contract goes through the same schema and the same `ViewContractService` as the AI tools.
 
 | Operation | Use |
 | --- | --- |
