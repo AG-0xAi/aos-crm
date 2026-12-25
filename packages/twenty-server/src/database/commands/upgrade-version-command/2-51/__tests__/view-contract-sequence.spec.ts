@@ -2,6 +2,9 @@ import { AddViewContractFastInstanceCommand } from 'src/database/commands/upgrad
 import { BackfillApplicationRegistrationAvailabilityCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-workspace-command-1795300000001-backfill-application-registration-availability.command';
 import { AddViewContractTableCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-workspace-command-1795400000001-add-view-contract-table.command';
 import { BackfillViewContractsCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-workspace-command-1795400000002-backfill-view-contracts.command';
+import { AddViewContractTaskFastInstanceCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-instance-command-fast-1795600000000-add-view-contract-task';
+import { AdoptViewContractTasksCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-workspace-command-1795600000001-adopt-view-contract-tasks.command';
+import { ADD_VIEW_CONTRACT_TASK_UPGRADE_COMMAND_NAME } from 'src/database/commands/upgrade-version-command/2-51/add-view-contract-task-upgrade-command-name.constant';
 import { ADD_VIEW_CONTRACT_UPGRADE_COMMAND_NAME } from 'src/database/commands/upgrade-version-command/2-51/add-view-contract-upgrade-command-name.constant';
 import { UpgradeCommandRegistryService } from 'src/engine/core-modules/upgrade/services/upgrade-command-registry.service';
 import {
@@ -12,12 +15,20 @@ import {
 const buildReader = () => {
   const providers = [
     new AddViewContractFastInstanceCommand(),
+    new AddViewContractTaskFastInstanceCommand(),
     new BackfillApplicationRegistrationAvailabilityCommand(
       {} as never,
       {} as never,
     ),
     new AddViewContractTableCommand({} as never, {} as never),
     new BackfillViewContractsCommand(
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    ),
+    new AdoptViewContractTasksCommand(
       {} as never,
       {} as never,
       {} as never,
@@ -44,6 +55,7 @@ describe('view contract in the upgrade sequence', () => {
   const lastReleasedStep = findStep(1795300000001);
   const tableStep = findStep(1795400000001);
   const backfillStep = findStep(1795400000002);
+  const adoptStep = findStep(1795600000001);
 
   const getPendingNames = (cursor: WorkspaceUpgradeStep) =>
     reader
@@ -56,9 +68,12 @@ describe('view contract in the upgrade sequence', () => {
       })
       .map(({ name }) => name);
 
-  it('names the instance command the entity is introduced by', () => {
-    expect(sequence.map(({ name }) => name)).toContain(
-      ADD_VIEW_CONTRACT_UPGRADE_COMMAND_NAME,
+  it('names the instance commands the entity and its task columns are introduced by', () => {
+    expect(sequence.map(({ name }) => name)).toEqual(
+      expect.arrayContaining([
+        ADD_VIEW_CONTRACT_UPGRADE_COMMAND_NAME,
+        ADD_VIEW_CONTRACT_TASK_UPGRADE_COMMAND_NAME,
+      ]),
     );
   });
 
@@ -66,10 +81,11 @@ describe('view contract in the upgrade sequence', () => {
     expect(getPendingNames(lastReleasedStep)).toEqual([
       tableStep.name,
       backfillStep.name,
+      adoptStep.name,
     ]);
   });
 
   it('is not pending again once completed', () => {
-    expect(getPendingNames(backfillStep)).toEqual([]);
+    expect(getPendingNames(adoptStep)).toEqual([]);
   });
 });

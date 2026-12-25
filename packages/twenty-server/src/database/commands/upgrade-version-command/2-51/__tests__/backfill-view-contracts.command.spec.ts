@@ -37,6 +37,7 @@ const buildCommand = (objectNames: string[]) => {
       }),
     } as never,
     workspaceOrmManager as never,
+    {} as never,
   );
 
   return { command, workspaceOrmManager };

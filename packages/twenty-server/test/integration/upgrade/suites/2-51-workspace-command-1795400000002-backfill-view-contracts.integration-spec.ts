@@ -26,6 +26,8 @@ import { createOnePageLayoutWidget } from 'test/integration/metadata/suites/page
 import { createOneView } from 'test/integration/metadata/suites/view/utils/create-one-view.util';
 import { destroyOneView } from 'test/integration/metadata/suites/view/utils/destroy-one-view.util';
 import { findViews } from 'test/integration/metadata/suites/view/utils/find-views.util';
+import { createConfigVariable } from 'test/integration/twenty-config/utils/create-config-variable.util';
+import { deleteConfigVariable } from 'test/integration/twenty-config/utils/delete-config-variable.util';
 import { generateYCombinatorAdminAccessToken } from 'test/integration/utils/generate-ycombinator-admin-access-token.util';
 import { getAppProviderByClassName } from 'test/integration/utils/get-app-provider-by-class-name.util';
 import { jestExpectToBeDefined } from 'test/utils/jest-expect-to-be-defined.util.test';
@@ -41,6 +43,7 @@ import { type DataSource } from 'typeorm';
 import { type AddViewContractFastInstanceCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-instance-command-fast-1795400000000-add-view-contract';
 import { type AddViewContractTableCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-workspace-command-1795400000001-add-view-contract-table.command';
 import { type BackfillViewContractsCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-workspace-command-1795400000002-backfill-view-contracts.command';
+import { type AdoptViewContractTasksCommand } from 'src/database/commands/upgrade-version-command/2-51/2-51-workspace-command-1795600000001-adopt-view-contract-tasks.command';
 import { BACKFILL_VIEW_CONTRACTS_MARKER_KEY } from 'src/database/commands/upgrade-version-command/2-51/constants/backfill-view-contracts-marker-key.constant';
 import { POSTGRESQL_ERROR_CODES } from 'src/engine/api/graphql/workspace-query-runner/constants/postgres-error-codes.constants';
 import {
@@ -62,7 +65,11 @@ const APP_VIEW_NAME = `${PREFIX} of an installed app`;
 const INITIAL_VIEW_NAME = 'All Companies';
 const TASK_TITLE_PREFIX =
   'Esta vista no tiene contrato: decláralo o se archivará';
-const TASK_FILTER = { title: { like: `${TASK_TITLE_PREFIX}%` } };
+const TASK_TITLE_PREFIX_WITHOUT_ARCHIVING =
+  'Esta vista no tiene contrato: decláralo';
+const TASK_FILTER = {
+  title: { like: `${TASK_TITLE_PREFIX_WITHOUT_ARCHIVING}%` },
+};
 
 type ListedView = {
   viewId: string;
@@ -184,6 +191,7 @@ describe('2-51 view contract steps (integration)', () => {
   let instanceCommand: AddViewContractFastInstanceCommand;
   let tableCommand: AddViewContractTableCommand;
   let backfillCommand: BackfillViewContractsCommand;
+  let adoptCommand: AdoptViewContractTasksCommand;
   let objectMetadataId: string;
   let standardViewId: string;
   let unlistedViewId: string;
@@ -324,10 +332,16 @@ describe('2-51 view contract steps (integration)', () => {
     }
   };
 
+  // The contract entity also reads the columns the later step adds
+  const createTable = async (workspaceId: string) => {
+    await tableCommand.runOnWorkspace(buildArgs(workspaceId));
+    await adoptCommand.runOnWorkspace(buildArgs(workspaceId));
+  };
+
   // down() also clears the markers and its tasks, so the backfill can run again
   const resetContracts = async () => {
     await runDown();
-    await tableCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID));
+    await createTable(SEED_APPLE_WORKSPACE_ID);
     await destroyTasks();
   };
 
@@ -409,6 +423,7 @@ describe('2-51 view contract steps (integration)', () => {
     );
     tableCommand = getAppProviderByClassName('AddViewContractTableCommand');
     backfillCommand = getAppProviderByClassName('BackfillViewContractsCommand');
+    adoptCommand = getAppProviderByClassName('AdoptViewContractTasksCommand');
 
     const { data: applicationData } = await findManyApplications({
       expectToFail: false,
@@ -547,9 +562,7 @@ describe('2-51 view contract steps (integration)', () => {
     expect(await canReadContracts()).toBe(false);
 
     await Promise.all(
-      [SEED_APPLE_WORKSPACE_ID, SEED_YCOMBINATOR_WORKSPACE_ID].map(
-        (workspaceId) => tableCommand.runOnWorkspace(buildArgs(workspaceId)),
-      ),
+      [SEED_APPLE_WORKSPACE_ID, SEED_YCOMBINATOR_WORKSPACE_ID].map(createTable),
     );
     expect(await canReadContracts()).toBe(true);
 
@@ -604,6 +617,31 @@ describe('2-51 view contract steps (integration)', () => {
     ]);
 
     await expectOneContractAndTaskPerHandMadeView();
+  });
+
+  it('does not mention archiving in the task titles when the variable is 0', async () => {
+    await createConfigVariable({
+      input: { key: 'VIEW_CONTRACT_ARCHIVE_AFTER_DAYS', value: 0 },
+    });
+
+    try {
+      await backfillCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID));
+    } finally {
+      await deleteConfigVariable({
+        input: { key: 'VIEW_CONTRACT_ARCHIVE_AFTER_DAYS' },
+      });
+    }
+
+    const titles = (await findTasks()).map(({ title }) => title);
+
+    expect(titles).toEqual(
+      expect.arrayContaining(
+        handMadeViews.map(
+          ({ name }) => `${TASK_TITLE_PREFIX_WITHOUT_ARCHIVING} («${name}»)`,
+        ),
+      ),
+    );
+    expect(titles.filter((title) => title.includes('archivará'))).toEqual([]);
   });
 
   it('R4.1: does not come back for a view created after it ran', async () => {
@@ -719,7 +757,7 @@ describe('2-51 view contract steps (integration)', () => {
     await runDown();
     expect((await findTasks()).map(({ id }) => id)).toEqual([ownTaskId]);
 
-    await tableCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID));
+    await createTable(SEED_APPLE_WORKSPACE_ID);
     await backfillCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID));
 
     const getSortedTitles = (tasks: TaskRecord[]) =>

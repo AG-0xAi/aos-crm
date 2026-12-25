@@ -2513,6 +2513,17 @@ export class ConfigVariables {
   VIEW_CONTRACT_ENFORCED_IN_UI = false;
 
   @ConfigVariablesMetadata({
+    group: ConfigVariablesGroup.ADVANCED_SETTINGS,
+    description:
+      'Days a view contract can stay INCOMPLETE before its team view is archived (set to UNLISTED). 0 disables it. Expired contracts are archived anyway.',
+    type: ConfigVariableType.NUMBER,
+  })
+  @CastToPositiveNumber()
+  @IsInt()
+  @IsOptional()
+  VIEW_CONTRACT_ARCHIVE_AFTER_DAYS = 14;
+
+  @ConfigVariablesMetadata({
     group: ConfigVariablesGroup.AWS_SES_SETTINGS,
     description:
       'Driver used for the emailing domain feature — AWS_SES (requires AWS credentials), RESEND (requires a Resend API key), LOG fakes registration/verification/sends locally',

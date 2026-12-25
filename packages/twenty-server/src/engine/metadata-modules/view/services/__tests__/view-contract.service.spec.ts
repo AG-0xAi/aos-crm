@@ -9,6 +9,7 @@ import { type ViewContractInput } from 'src/engine/metadata-modules/view/types/v
 
 const workspaceId = 'workspace-id';
 const OWNER_ID = 'member-id';
+const OTHER_OWNER_ID = 'other-member-id';
 
 const contract = {
   purpose: 'Follow open deals',
@@ -62,20 +63,49 @@ const buildWorkflowTrigger = (
 
 const setUp = ({
   existingContract = null,
-  lockedContract = existingContract,
-  tasks = [],
+  task = null,
+  taskStatuses = [],
 }: {
   existingContract?: object | null;
-  lockedContract?: object | null;
-  tasks?: object[];
+  task?: object | null;
+  taskStatuses?: string[];
 } = {}) => {
+  let row = existingContract as Record<string, unknown> | null;
   const executeRawQuery = jest.fn(
-    async (sql: string, _parameters: unknown[]) =>
-      sql.includes('FOR UPDATE') && lockedContract ? [lockedContract] : [],
+    async (sql: string, parameters: unknown[]) => {
+      if (sql.includes('INSERT INTO')) {
+        const status = parameters[10];
+
+        row = {
+          viewId: parameters[1],
+          taskId: null,
+          taskBody: null,
+          selectWarnings: [],
+          ...row,
+          ...contract,
+          events: JSON.parse(parameters[5] as string),
+          ownerWorkspaceMemberId: parameters[7],
+          status,
+          statusChangedAt:
+            row?.status === status ? row?.statusChangedAt : new Date(),
+        };
+      }
+
+      if (sql.includes('SET "taskId"')) {
+        row = {
+          ...row,
+          taskId: parameters[2],
+          taskBody: parameters[3],
+          selectWarnings: JSON.parse(parameters[4] as string),
+        };
+      }
+
+      return sql.includes('FOR UPDATE') && row ? [{ ...row }] : [];
+    },
   );
   const insert = jest.fn().mockResolvedValue(undefined);
   const update = jest.fn().mockResolvedValue(undefined);
-  const find = jest.fn().mockResolvedValue(tasks);
+  const findOneBy = jest.fn().mockResolvedValue(task);
   const caches = {
     flatViewMaps: toMaps([
       buildView('team-view'),
@@ -88,6 +118,7 @@ const setUp = ({
     ]),
     flatObjectMetadataMaps: toMaps([
       { id: 'opportunity-id', nameSingular: 'opportunity' } as never,
+      { id: 'task-id', nameSingular: 'task' } as never,
     ]),
     flatFieldMetadataMaps: toMaps([
       {
@@ -96,8 +127,19 @@ const setUp = ({
         objectMetadataId: 'opportunity-id',
       } as never,
       { id: 'city-id', name: 'city', objectMetadataId: 'company-id' } as never,
+      {
+        id: 'status-id',
+        name: 'status',
+        objectMetadataId: 'task-id',
+        options: taskStatuses.map((value, position) => ({ value, position })),
+      } as never,
     ]),
-    flatWorkspaceMemberMaps: { byId: { [OWNER_ID]: { id: OWNER_ID } } },
+    flatWorkspaceMemberMaps: {
+      byId: {
+        [OWNER_ID]: { id: OWNER_ID },
+        [OTHER_OWNER_ID]: { id: OTHER_OWNER_ID },
+      },
+    },
     flatSkillMaps: toMaps([
       { id: 'skill-id', name: 'crm-hygiene', label: 'CRM hygiene' } as never,
     ]),
@@ -150,12 +192,20 @@ const setUp = ({
         work({
           workspaceId,
           executeRawQuery,
-          getRepository: () => ({ insert, find, update }),
+          getRepository: () => ({ insert, findOneBy, update }),
         }),
     } as never,
+    { get: jest.fn().mockReturnValue(14) } as never,
   );
 
-  return { service, executeRawQuery, insert, find, update };
+  return {
+    service,
+    executeRawQuery,
+    insert,
+    update,
+    findOneBy,
+    getRow: () => row,
+  };
 };
 
 describe('ViewContractService', () => {
@@ -204,6 +254,17 @@ describe('ViewContractService', () => {
       await expect(
         save({ viewId: 'team-view' }, { id: 'contract-id' }),
       ).resolves.toBeUndefined();
+    });
+
+    it('should refuse to publish an archived view without a new contract', async () => {
+      await expect(
+        save(
+          { viewId: 'unlisted-view', visibility: ViewVisibility.WORKSPACE },
+          { status: ViewContractStatus.ARCHIVED },
+        ),
+      ).rejects.toMatchObject({
+        code: ViewExceptionCode.VIEW_CONTRACT_REQUIRED,
+      });
     });
 
     it('should validate a given contract even when it is not required', async () => {
@@ -283,6 +344,32 @@ describe('ViewContractService', () => {
       expect(executeRawQuery).not.toHaveBeenCalled();
     });
 
+    it('should refuse a contract that has already expired', async () => {
+      jest.useFakeTimers({ now: new Date('2027-07-01T00:00:00.000Z') });
+
+      try {
+        const { service, executeRawQuery } = setUp();
+        const save = (expiresOn: string) =>
+          service.validateAndUpsert(
+            'team-view',
+            { ...contract, expiresOn },
+            { workspaceId },
+          );
+
+        await expect(save('2027-06-30')).rejects.toMatchObject({
+          code: ViewExceptionCode.INVALID_VIEW_DATA,
+          message:
+            'The view contract is not valid: expiresOn 2027-06-30 has already passed, move it to a later date or remove it',
+        });
+        expect(executeRawQuery).not.toHaveBeenCalled();
+        await expect(save('2027-07-01')).resolves.toMatchObject({
+          status: ViewContractStatus.VALID,
+        });
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
     it.each([
       { eventName: 'company.updated', isActive: true },
       { eventName: 'company.created', isActive: false },
@@ -353,7 +440,7 @@ describe('ViewContractService', () => {
           status,
           missingTriggers: isActive ? [] : [eventName],
         });
-        expect(executeRawQuery).toHaveBeenLastCalledWith(
+        expect(executeRawQuery).toHaveBeenCalledWith(
           expect.stringContaining('INSERT INTO "core"."viewContract"'),
           expect.arrayContaining([status]),
         );
@@ -389,7 +476,7 @@ describe('ViewContractService', () => {
       expect(insert.mock.calls[0][0]).not.toHaveProperty('status');
     });
 
-    describe('when the same triggers are still missing', () => {
+    describe('the task of the contract', () => {
       const save = (
         service: ViewContractService,
         eventNames: string[],
@@ -408,84 +495,127 @@ describe('ViewContractService', () => {
           { workspaceId },
         );
 
-      const buildSavedTask = async (overrides: object = {}) => {
-        const { service, insert } = setUp();
+      const setUpSaved = async (
+        task: object | null = {},
+        taskStatuses?: string[],
+      ) => {
+        const { service, insert, getRow } = setUp();
 
         await save(service, ['proposal sent', 'note.created']);
 
-        return { id: 'task-id', ...insert.mock.calls[0][0], ...overrides };
+        const [createdTask] = insert.mock.calls[0];
+
+        return {
+          taskId: createdTask.id,
+          ...setUp({
+            existingContract: getRow(),
+            task: task === null ? null : { ...createdTask, ...task },
+            taskStatuses,
+          }),
+        };
       };
 
-      it.each([
-        { status: 'TODO', eventNames: ['proposal sent', 'note.created'] },
-        {
-          status: 'IN_PROGRESS',
-          eventNames: ['note.created', 'proposal sent'],
-        },
-        { status: null, eventNames: ['proposal sent', 'note.created'] },
-      ])(
-        'should reuse the $status task for $eventNames',
-        async ({ status, eventNames }) => {
-          const { service, insert, find, update } = setUp({
-            existingContract: { ownerWorkspaceMemberId: OWNER_ID },
-            tasks: [await buildSavedTask({ status })],
-          });
+      it.each(['TODO', 'IN_PROGRESS', null])(
+        'should leave the %s task alone when nothing changes',
+        async (status) => {
+          const { service, insert, update, findOneBy, taskId } =
+            await setUpSaved({ status });
 
-          await save(service, eventNames);
+          await save(service, ['proposal sent', 'note.created']);
 
-          expect(find.mock.calls[0][0].where.bodyV2.markdown.value).toBe(
-            '%team-view%',
-          );
+          expect(findOneBy).toHaveBeenCalledWith({ id: taskId });
           expect(insert).not.toHaveBeenCalled();
           expect(update).not.toHaveBeenCalled();
         },
       );
 
-      it.each([
-        { title: 'is done', task: { status: 'DONE' }, eventNames: undefined },
-        { title: 'names other events', eventNames: ['proposal sent'] },
-        { title: 'has no body', task: { bodyV2: null } },
-      ])(
-        'should create a task when the existing one $title',
-        async ({ task, eventNames }) => {
-          const { service, insert } = setUp({
-            existingContract: { ownerWorkspaceMemberId: OWNER_ID },
-            tasks: [await buildSavedTask(task)],
-          });
+      it('should update the open task in place when other events are missing', async () => {
+        const { service, insert, update, taskId } = await setUpSaved();
 
-          await save(service, eventNames ?? ['proposal sent', 'note.created']);
+        await save(service, ['proposal sent']);
+
+        expect(insert).not.toHaveBeenCalled();
+        expect(update).toHaveBeenCalledTimes(1);
+        expect(update).toHaveBeenCalledWith(taskId, {
+          title:
+            'Completa el contrato de la vista «Pipeline»: sin disparador activo para proposal sent',
+          bodyV2: expect.objectContaining({
+            markdown: expect.not.stringContaining('note.created'),
+          }),
+        });
+      });
+
+      it('should hand the open task to the new owner of the contract', async () => {
+        const { service, insert, update, taskId } = await setUpSaved();
+        const newContract = { ownerWorkspaceMemberId: OTHER_OWNER_ID };
+
+        await save(service, ['proposal sent', 'note.created'], newContract);
+
+        expect(insert).not.toHaveBeenCalled();
+        expect(update).toHaveBeenCalledWith(taskId, {
+          assigneeId: OTHER_OWNER_ID,
+        });
+      });
+
+      it('should close the open task, keep its text and say why when the contract becomes VALID', async () => {
+        const { service, update, taskId } = await setUpSaved({
+          bodyV2: { markdown: 'A note of the owner', tiptap: null },
+        });
+
+        await save(service, []);
+
+        expect(update).toHaveBeenCalledWith(taskId, {
+          status: 'DONE',
+          bodyV2: expect.objectContaining({
+            markdown: expect.stringMatching(
+              /^A note of the owner[^]*Tarea cerrada automáticamente: el contrato se ha guardado completo\.\s*$/,
+            ),
+          }),
+        });
+      });
+
+      it('should close the task with the last status when the workspace has no DONE', async () => {
+        const { service, update, taskId } = await setUpSaved({}, [
+          'NEW',
+          'CLOSED',
+        ]);
+
+        await save(service, []);
+
+        expect(update).toHaveBeenCalledWith(
+          taskId,
+          expect.objectContaining({ status: 'CLOSED' }),
+        );
+      });
+
+      it.each([
+        { title: 'finished', task: { status: 'DONE' } },
+        {
+          title: 'cancelled',
+          task: { status: 'CANCELLED' },
+          taskStatuses: ['TODO', 'DONE', 'CANCELLED'],
+        },
+        { title: 'deleted', task: null },
+        { title: 'soft-deleted', task: { deletedAt: new Date() } },
+      ])(
+        'should not reopen or replace a $title task until the contract changes status',
+        async ({ task, taskStatuses }) => {
+          const { service, insert, update } = await setUpSaved(
+            task,
+            taskStatuses,
+          );
+
+          await save(service, ['proposal sent']);
+
+          expect(insert).not.toHaveBeenCalled();
+          expect(update).not.toHaveBeenCalled();
+
+          await save(service, []);
+          await save(service, ['proposal sent']);
 
           expect(insert).toHaveBeenCalledTimes(1);
         },
       );
-
-      it('should hand the open task to the new owner of the contract', async () => {
-        const { service, insert, update } = setUp({
-          existingContract: { ownerWorkspaceMemberId: 'previous-owner' },
-          tasks: [await buildSavedTask({ assigneeId: 'previous-owner' })],
-        });
-
-        await save(service, ['proposal sent', 'note.created']);
-
-        expect(insert).not.toHaveBeenCalled();
-        expect(update).toHaveBeenCalledWith('task-id', {
-          assigneeId: OWNER_ID,
-        });
-      });
-
-      it('should compare with the owner an overlapping save has just written', async () => {
-        const { service, update } = setUp({
-          existingContract: { ownerWorkspaceMemberId: OWNER_ID },
-          lockedContract: { ownerWorkspaceMemberId: 'overlapping-owner' },
-          tasks: [await buildSavedTask({ assigneeId: 'overlapping-owner' })],
-        });
-
-        await save(service, ['proposal sent', 'note.created']);
-
-        expect(update).toHaveBeenCalledWith('task-id', {
-          assigneeId: OWNER_ID,
-        });
-      });
     });
   });
 });

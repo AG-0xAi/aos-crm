@@ -1,0 +1,1 @@
+export const VIEW_CONTRACT_FRESHNESS_CRON_PATTERN = '0 4 * * *';

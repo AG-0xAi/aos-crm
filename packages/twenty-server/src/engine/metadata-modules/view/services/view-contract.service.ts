@@ -3,11 +3,12 @@ import { Injectable } from '@nestjs/common';
 import { msg } from '@lingui/core/macro';
 import { ViewVisibility } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
-import { Like } from 'typeorm';
 
+import { TwentyConfigService } from 'src/engine/core-modules/twenty-config/twenty-config.service';
 import { findFlatEntityByIdInFlatEntityMaps } from 'src/engine/metadata-modules/flat-entity/utils/find-flat-entity-by-id-in-flat-entity-maps.util';
 import { type FlatView } from 'src/engine/metadata-modules/flat-view/types/flat-view.type';
 import { resolveEffectiveFlatEntity } from 'src/engine/metadata-modules/overrides/utils/resolve-effective-flat-entity.util';
+import { VIEW_CONTRACT_ARCHIVE_WARNING_DAYS } from 'src/engine/metadata-modules/view/constants/view-contract-archive-warning-days.constant';
 import { ViewContractEntity } from 'src/engine/metadata-modules/view/entities/view-contract.entity';
 import { ViewContractStatus } from 'src/engine/metadata-modules/view/enums/view-contract-status.enum';
 import {
@@ -16,11 +17,20 @@ import {
 } from 'src/engine/metadata-modules/view/exceptions/view.exception';
 import { type CompleteViewContract } from 'src/engine/metadata-modules/view/types/complete-view-contract.type';
 import { type ViewContractInput } from 'src/engine/metadata-modules/view/types/view-contract-input.type';
-import { createViewContractTask } from 'src/engine/metadata-modules/view/utils/create-view-contract-task.util';
+import { type ViewContractRow } from 'src/engine/metadata-modules/view/types/view-contract-row.type';
+import { buildViewContractTaskContent } from 'src/engine/metadata-modules/view/utils/build-view-contract-task-content.util';
+import { findFinalTaskStatuses } from 'src/engine/metadata-modules/view/utils/find-final-task-statuses.util';
 import { findMissingViewContractItems } from 'src/engine/metadata-modules/view/utils/find-missing-view-contract-items.util';
 import { findTeamFlatViews } from 'src/engine/metadata-modules/view/utils/find-team-flat-views.util';
 import { findViewContractEventsWithoutTrigger } from 'src/engine/metadata-modules/view/utils/find-view-contract-events-without-trigger.util';
+import {
+  addDaysToUtcDate,
+  getViewContractArchiveDate,
+  isViewContractExpired,
+} from 'src/engine/metadata-modules/view/utils/get-view-contract-archive-date.util';
 import { isViewContractExempt } from 'src/engine/metadata-modules/view/utils/is-view-contract-exempt.util';
+import { lockViewContract } from 'src/engine/metadata-modules/view/utils/lock-view-contract.util';
+import { syncViewContractTask } from 'src/engine/metadata-modules/view/utils/sync-view-contract-task.util';
 import { type WorkspaceTransactionScope } from 'src/engine/twenty-orm/types/workspace-transaction-scope.type';
 import { buildSystemAuthContext } from 'src/engine/twenty-orm/utils/build-system-auth-context.util';
 import { WorkspaceOrmManager } from 'src/engine/twenty-orm/workspace-orm.manager';
@@ -40,15 +50,10 @@ type ContractResponsible = {
   reference: string;
 };
 
-// Waits for an overlapping save, so the owner it returns is the committed one
-const LOCK_VIEW_CONTRACT_SQL = `SELECT "ownerWorkspaceMemberId" FROM "core"."viewContract"
-WHERE "workspaceId" = $1 AND "viewId" = $2
-FOR UPDATE`;
-
 const UPSERT_VIEW_CONTRACT_SQL = `INSERT INTO "core"."viewContract"
   ("workspaceId", "viewId", "purpose", "universe", "fieldSources", "events", "responsible",
-   "ownerWorkspaceMemberId", "expectedFreshnessDays", "expiresOn", "status", "lastReviewedAt")
-VALUES ($1, $2, $3, $4::jsonb, $5::jsonb, $6::jsonb, $7::jsonb, $8, $9, $10, $11, now())
+   "ownerWorkspaceMemberId", "expectedFreshnessDays", "expiresOn", "status", "statusChangedAt", "lastReviewedAt")
+VALUES ($1, $2, $3, $4::jsonb, $5::jsonb, $6::jsonb, $7::jsonb, $8, $9, $10, $11, now(), now())
 ON CONFLICT ("workspaceId", "viewId") DO UPDATE SET
   "purpose" = EXCLUDED."purpose",
   "universe" = EXCLUDED."universe",
@@ -59,6 +64,10 @@ ON CONFLICT ("workspaceId", "viewId") DO UPDATE SET
   "expectedFreshnessDays" = EXCLUDED."expectedFreshnessDays",
   "expiresOn" = EXCLUDED."expiresOn",
   "status" = EXCLUDED."status",
+  "statusChangedAt" = CASE
+    WHEN "viewContract"."status" = EXCLUDED."status" THEN "viewContract"."statusChangedAt"
+    ELSE now()
+  END,
   "lastReviewedAt" = now(),
   "updatedAt" = now()`;
 
@@ -69,6 +78,7 @@ export class ViewContractService {
     private readonly viewContractRepository: WorkspaceScopedRepository<ViewContractEntity>,
     private readonly workspaceCacheService: WorkspaceCacheService,
     private readonly workspaceOrmManager: WorkspaceOrmManager,
+    private readonly twentyConfigService: TwentyConfigService,
   ) {}
 
   findByViewId(
@@ -163,9 +173,19 @@ export class ViewContractService {
 
     if (
       !isTeamView ||
-      (isDefined(existingView) && isViewContractExempt(existingView)) ||
-      (isDefined(existingView) &&
-        isDefined(await this.findByViewId(existingView.id, { workspaceId })))
+      (isDefined(existingView) && isViewContractExempt(existingView))
+    ) {
+      return;
+    }
+
+    const existingContract = isDefined(existingView)
+      ? await this.findByViewId(existingView.id, { workspaceId })
+      : null;
+
+    // An archived view is only published again with a new contract
+    if (
+      isDefined(existingContract) &&
+      existingContract.status !== ViewContractStatus.ARCHIVED
     ) {
       return;
     }
@@ -188,10 +208,9 @@ export class ViewContractService {
       workspaceId,
     });
 
-    const missingTriggers = await this.findMissingTriggers({
-      events: completeContract.events,
-      workspaceId,
-    });
+    const findMissingTriggers =
+      await this.loadMissingTriggersFinder(workspaceId);
+    const missingTriggers = findMissingTriggers(completeContract.events);
     const status =
       missingTriggers.length > 0
         ? ViewContractStatus.INCOMPLETE
@@ -201,9 +220,9 @@ export class ViewContractService {
       () =>
         this.workspaceOrmManager.runInWorkspaceTransaction(
           async (transactionScope) => {
-            const [previousContract] = await transactionScope.executeRawQuery(
-              LOCK_VIEW_CONTRACT_SQL,
-              [workspaceId, viewId],
+            const previousContract = await lockViewContract(
+              transactionScope,
+              viewId,
             );
 
             await transactionScope.executeRawQuery(UPSERT_VIEW_CONTRACT_SQL, [
@@ -220,19 +239,29 @@ export class ViewContractService {
               status,
             ]);
 
-            if (missingTriggers.length > 0) {
-              await this.createOrReuseMissingTriggersTask({
-                transactionScope,
-                view,
-                missingTriggers,
-                ownerWorkspaceMemberId: completeContract.ownerWorkspaceMemberId,
-                previousOwnerWorkspaceMemberId:
-                  previousContract?.ownerWorkspaceMemberId as
-                    | string
-                    | null
-                    | undefined,
-              });
+            // Read again: two first saves of a view overlap without a row to lock
+            const savedContract = await lockViewContract(
+              transactionScope,
+              viewId,
+            );
+
+            if (!isDefined(savedContract)) {
+              return;
             }
+
+            await this.syncTask({
+              transactionScope,
+              view,
+              contract: savedContract,
+              shouldDropSelectWarnings: status === ViewContractStatus.VALID,
+              missingTriggers,
+              isTransition: previousContract?.status !== status,
+              hasOwnerChanged:
+                previousContract?.ownerWorkspaceMemberId !==
+                completeContract.ownerWorkspaceMemberId,
+              closingReason: 'el contrato se ha guardado completo',
+              now: new Date(),
+            });
           },
         ),
       buildSystemAuthContext(workspaceId),
@@ -241,56 +270,90 @@ export class ViewContractService {
     return { status, missingTriggers };
   }
 
-  // The contract row is locked by now, so two saves of the same view cannot
-  // both miss the open task.
-  private async createOrReuseMissingTriggersTask({
+  // The contract row must be locked
+  async syncTask({
     transactionScope,
     view,
+    contract,
     missingTriggers,
-    ownerWorkspaceMemberId,
-    previousOwnerWorkspaceMemberId,
+    now,
+    isExpired = false,
+    ...taskOptions
   }: {
     transactionScope: WorkspaceTransactionScope;
     view: FlatView;
+    contract: ViewContractRow;
     missingTriggers: string[];
-    ownerWorkspaceMemberId: string;
-    previousOwnerWorkspaceMemberId?: string | null;
+    now: Date;
+    isExpired?: boolean;
+    isTransition: boolean;
+    hasOwnerChanged?: boolean;
+    shouldDropSelectWarnings?: boolean;
+    newSelectWarning?: string;
+    closingReason: string;
   }): Promise<void> {
-    // LEAN-DEBT: the task is recognised by this line of its body, so removing
-    // it allows a second task. Upgrade path: a task id on the contract.
-    const reference = `Vista ${view.id}, sin disparador activo para ${[
-      ...missingTriggers,
-    ]
-      .sort()
-      .map((eventName) => `«${eventName}»`)
-      .join(', ')}.`;
-    const taskRepository = transactionScope.getRepository('task', {
-      shouldBypassPermissionChecks: true,
-    });
-    const viewTasks = await taskRepository.find({
-      where: { bodyV2: { markdown: Like(`%${view.id}%`) } },
-    });
-    const openTask = viewTasks.find(
-      ({ status, bodyV2 }) =>
-        status !== 'DONE' && bodyV2?.markdown?.includes(reference),
+    const {
+      flatWorkspaceMemberMaps,
+      flatObjectMetadataMaps,
+      flatFieldMetadataMaps,
+    } = await this.workspaceCacheService.getOrRecompute(
+      transactionScope.workspaceId,
+      [
+        'flatWorkspaceMemberMaps',
+        'flatObjectMetadataMaps',
+        'flatFieldMetadataMaps',
+      ],
     );
+    const { ownerWorkspaceMemberId } = contract;
+    const isOwnerMember =
+      isDefined(ownerWorkspaceMemberId) &&
+      isDefined(flatWorkspaceMemberMaps.byId[ownerWorkspaceMemberId]);
+    const archiveDate = this.getArchiveDate(contract);
 
-    if (!isDefined(openTask)) {
-      await createViewContractTask({
-        transactionScope,
-        title: `Completa el contrato de la vista «${view.name}»: sin disparador activo para ${missingTriggers.join(', ')}`,
-        body: reference,
-        ownerWorkspaceMemberId,
-      });
+    await syncViewContractTask({
+      ...taskOptions,
+      transactionScope,
+      contract,
+      assigneeId: isOwnerMember ? ownerWorkspaceMemberId : null,
+      finalTaskStatuses: findFinalTaskStatuses({
+        flatObjectMetadataMaps,
+        flatFieldMetadataMaps,
+      }),
+      buildContent: (selectWarnings) =>
+        buildViewContractTaskContent({
+          view,
+          contract,
+          missingItems: this.findMissingItems(contract),
+          missingTriggers,
+          selectWarnings,
+          isArchivingEnabled:
+            this.twentyConfigService.get('VIEW_CONTRACT_ARCHIVE_AFTER_DAYS') >
+            0,
+          archiveWarningDate:
+            isDefined(archiveDate) &&
+            addDaysToUtcDate(now, VIEW_CONTRACT_ARCHIVE_WARNING_DAYS) >=
+              archiveDate
+              ? archiveDate
+              : null,
+          isExpired,
+        }),
+    });
+  }
 
-      return;
-    }
+  getArchiveDate(
+    contract: Pick<ViewContractRow, 'status' | 'statusChangedAt'>,
+  ): string | null {
+    return getViewContractArchiveDate({
+      contract,
+      archiveAfterDays: this.twentyConfigService.get(
+        'VIEW_CONTRACT_ARCHIVE_AFTER_DAYS',
+      ),
+    });
+  }
 
-    if (previousOwnerWorkspaceMemberId !== ownerWorkspaceMemberId) {
-      await taskRepository.update(openTask.id, {
-        assigneeId: ownerWorkspaceMemberId,
-      });
-    }
+  // Only the contracts written by the 2.51 backfill lack any
+  findMissingItems(contract: ViewContractRow): string[] {
+    return findMissingViewContractItems(contract as Partial<ViewContractInput>);
   }
 
   private async findTeamViews(workspaceId: string): Promise<FlatView[]> {
@@ -421,6 +484,12 @@ export class ViewContractService {
       );
     }
 
+    if (isViewContractExpired(completeContract.expiresOn, new Date())) {
+      problems.push(
+        `expiresOn ${completeContract.expiresOn} has already passed, move it to a later date or remove it`,
+      );
+    }
+
     const findResponsibleIds = await this.buildResponsibleFinder(workspaceId);
     const responsibles: ContractResponsible[] = [
       completeContract.responsible,
@@ -450,25 +519,23 @@ export class ViewContractService {
     return completeContract;
   }
 
-  private async findMissingTriggers({
-    events,
-    workspaceId,
-  }: {
-    events: CompleteViewContract['events'];
-    workspaceId: string;
-  }): Promise<string[]> {
+  async loadMissingTriggersFinder(
+    workspaceId: string,
+  ): Promise<(events: CompleteViewContract['events']) => string[]> {
     const { workflowAutomatedTriggerMaps, flatAgentMaps } =
       await this.workspaceCacheService.getOrRecompute(workspaceId, [
         'workflowAutomatedTriggerMaps',
         'flatAgentMaps',
       ]);
+    const findResponsibleIds = await this.buildResponsibleFinder(workspaceId);
 
-    return findViewContractEventsWithoutTrigger({
-      events,
-      workflowAutomatedTriggerMaps,
-      flatAgentMaps,
-      findResponsibleIds: await this.buildResponsibleFinder(workspaceId),
-    });
+    return (events) =>
+      findViewContractEventsWithoutTrigger({
+        events,
+        workflowAutomatedTriggerMaps,
+        flatAgentMaps,
+        findResponsibleIds,
+      });
   }
 
   private async buildResponsibleFinder(
