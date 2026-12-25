@@ -124,6 +124,50 @@ export class ViewContractService {
       );
   }
 
+  // Archiving makes a view unlisted and gives it to the owner of its contract,
+  // so nobody else gets it back
+  async findArchivedViewContracts({
+    workspaceId,
+    userWorkspaceId,
+  }: ViewContractWriteContext): Promise<
+    { view: FlatView; contract: ViewContractEntity }[]
+  > {
+    if (!isDefined(userWorkspaceId)) {
+      return [];
+    }
+
+    const contracts = await this.viewContractRepository.find(workspaceId, {
+      where: { status: ViewContractStatus.ARCHIVED },
+    });
+    const { flatViewMaps } = await this.workspaceCacheService.getOrRecompute(
+      workspaceId,
+      ['flatViewMaps'],
+    );
+
+    return contracts.flatMap((contract) => {
+      const flatView = findFlatEntityByIdInFlatEntityMaps({
+        flatEntityId: contract.viewId,
+        flatEntityMaps: flatViewMaps,
+      });
+
+      if (!isDefined(flatView)) {
+        return [];
+      }
+
+      const view = resolveEffectiveFlatEntity({
+        metadataName: 'view',
+        flatEntity: flatView,
+      });
+
+      return view.visibility === ViewVisibility.UNLISTED &&
+        view.createdByUserWorkspaceId === userWorkspaceId &&
+        view.isActive &&
+        !isDefined(view.deletedAt)
+        ? [{ view, contract }]
+        : [];
+    });
+  }
+
   async findByEvent(
     eventName: string,
     { workspaceId }: ViewContractContext,

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import gql from 'graphql-tag';
 import { buildViewContract } from 'test/integration/ai/utils/build-view-contract.util';
 import { executeToolThroughMcp } from 'test/integration/ai/utils/execute-tool-through-mcp.util';
 import { createOneOperationFactory } from 'test/integration/graphql/utils/create-one-operation-factory.util';
@@ -135,6 +136,74 @@ const updateRecord = async (
   expect(response.body.errors).toBeUndefined();
 
   return Object.values<{ updatedAt: string }>(response.body.data)[0];
+};
+
+const listArchivedInRegistry = async (
+  token: string,
+  viewIds: string[],
+): Promise<
+  {
+    view: { id: string };
+    contract: { status: string; statusChangedAt: string };
+    archiveReason: string;
+  }[]
+> => {
+  const response = await makeMetadataApiRequest(
+    {
+      query: gql`
+        query ArchivedViewContracts {
+          viewContracts(status: ARCHIVED) {
+            view {
+              id
+            }
+            contract {
+              status
+              statusChangedAt
+            }
+            archiveReason
+          }
+        }
+      `,
+    },
+    token,
+  );
+
+  expect(response.body.errors).toBeUndefined();
+
+  return response.body.data.viewContracts.filter(
+    ({ view }: { view: { id: string } }) => viewIds.includes(view.id),
+  );
+};
+
+const restoreThroughGraphql = async (viewId: string, token: string) => {
+  const response = await makeMetadataApiRequest(
+    {
+      query: gql`
+        mutation RestoreView($viewId: UUID!, $contract: ViewContractInput!) {
+          setViewContract(
+            viewId: $viewId
+            contract: $contract
+            shouldPublish: true
+          ) {
+            contract {
+              status
+            }
+          }
+        }
+      `,
+      variables: {
+        viewId,
+        contract: buildViewContract({
+          ownerWorkspaceMemberId: WORKSPACE_MEMBER_DATA_SEED_IDS.JONY,
+        }),
+      },
+    },
+    token,
+  );
+
+  expect(response.body.errors).toBeUndefined();
+
+  return response.body.data.setViewContract.contract.status;
 };
 
 const findOpportunityObjectId = async (token?: string): Promise<string> => {
@@ -853,6 +922,78 @@ describe('View contract freshness (integration)', () => {
       ).toBeUndefined();
       expect((await readContract(expired.id)).status).toBe('VALID');
       expect(await listTeamViewIds()).toContain(expired.id);
+    });
+
+    it('R2.1: lists an archived view in the registry only for the member who got it, with its reason, until it is restored', async () => {
+      const expiresOn = new Date(Date.now() + 30 * DAY_IN_MS)
+        .toISOString()
+        .slice(0, 10);
+      const ownedByJony = {
+        ownerWorkspaceMemberId: WORKSPACE_MEMBER_DATA_SEED_IDS.JONY,
+      };
+      const abandoned = await createView('abandoned by its member', {
+        ...ownedByJony,
+        events: [UNCOVERED_EVENT],
+      });
+      const expired = await createView('expired of a member', {
+        ...ownedByJony,
+        expiresOn,
+      });
+      const viewIds = [abandoned.id, expired.id];
+
+      // Once archived, only their owner can delete them
+      for (const createdView of createdViews) {
+        if (viewIds.includes(createdView.id)) {
+          createdView.token = APPLE_JONY_MEMBER_ACCESS_TOKEN;
+        }
+      }
+
+      await job.handle({
+        now: new Date(new Date(expiresOn).getTime() + DAY_IN_MS),
+      });
+
+      const listed = await listArchivedInRegistry(
+        APPLE_JONY_MEMBER_ACCESS_TOKEN,
+        viewIds,
+      );
+      const archived = {
+        status: 'ARCHIVED',
+        statusChangedAt: expect.any(String),
+      };
+
+      expect(listed).toHaveLength(2);
+      expect(listed).toEqual(
+        expect.arrayContaining([
+          {
+            view: { id: abandoned.id },
+            contract: archived,
+            archiveReason: 'INCOMPLETE',
+          },
+          {
+            view: { id: expired.id },
+            contract: archived,
+            archiveReason: 'EXPIRED',
+          },
+        ]),
+      );
+      // Another member, even an admin, and another workspace
+      expect(
+        await listArchivedInRegistry(APPLE_JANE_ADMIN_ACCESS_TOKEN, viewIds),
+      ).toEqual([]);
+      expect(await listArchivedInRegistry(ycombinatorToken, viewIds)).toEqual(
+        [],
+      );
+
+      for (const viewId of viewIds) {
+        expect(
+          await restoreThroughGraphql(viewId, APPLE_JONY_MEMBER_ACCESS_TOKEN),
+        ).toBe('VALID');
+      }
+
+      expect(
+        await listArchivedInRegistry(APPLE_JONY_MEMBER_ACCESS_TOKEN, viewIds),
+      ).toEqual([]);
+      expect(await listTeamViewIds()).toEqual(expect.arrayContaining(viewIds));
     });
   });
 });

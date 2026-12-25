@@ -3435,6 +3435,7 @@ export interface TasksConfiguration {
 }
 
 export interface TeamViewContract {
+    archiveReason?: ViewContractArchiveReason
     contract?: ViewContract
     view: View
     __typename: 'TeamViewContract'
@@ -3865,10 +3866,14 @@ export interface ViewContract {
     purpose?: Scalars['String']
     responsible?: ViewContractResponsible
     status: ViewContractStatus
+    /** When the contract entered its current status. For an archived one, the archive date. */
+    statusChangedAt?: Scalars['DateTime']
     universe?: ViewContractUniverse
     viewId: Scalars['UUID']
     __typename: 'ViewContract'
 }
+
+export type ViewContractArchiveReason = 'EXPIRED' | 'INCOMPLETE'
 
 export interface ViewContractEvent {
     eventName: Scalars['String']
@@ -8040,6 +8045,7 @@ export interface TasksConfigurationGenqlSelection{
 }
 
 export interface TeamViewContractGenqlSelection{
+    archiveReason?: boolean | number
     contract?: ViewContractGenqlSelection
     view?: ViewGenqlSelection
     __typename?: boolean | number
@@ -8740,6 +8746,8 @@ export interface ViewContractGenqlSelection{
     purpose?: boolean | number
     responsible?: ViewContractResponsibleGenqlSelection
     status?: boolean | number
+    /** When the contract entered its current status. For an archived one, the archive date. */
+    statusChangedAt?: boolean | number
     universe?: ViewContractUniverseGenqlSelection
     viewId?: boolean | number
     __typename?: boolean | number
@@ -12804,6 +12812,11 @@ export const enumViewCalendarLayout = {
    DAY: 'DAY' as const,
    MONTH: 'MONTH' as const,
    WEEK: 'WEEK' as const
+}
+
+export const enumViewContractArchiveReason = {
+   EXPIRED: 'EXPIRED' as const,
+   INCOMPLETE: 'INCOMPLETE' as const
 }
 
 export const enumViewContractFieldSource = {

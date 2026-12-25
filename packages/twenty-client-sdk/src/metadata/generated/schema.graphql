@@ -4673,6 +4673,7 @@ type TasksConfiguration {
 }
 
 type TeamViewContract {
+  archiveReason: ViewContractArchiveReason
   contract: ViewContract
   view: View!
 }
@@ -5846,8 +5847,18 @@ type ViewContract {
   purpose: String
   responsible: ViewContractResponsible
   status: ViewContractStatus!
+
+  """
+  When the contract entered its current status. For an archived one, the archive date.
+  """
+  statusChangedAt: DateTime
   universe: ViewContractUniverse
   viewId: UUID!
+}
+
+enum ViewContractArchiveReason {
+  EXPIRED
+  INCOMPLETE
 }
 
 type ViewContractEvent {
