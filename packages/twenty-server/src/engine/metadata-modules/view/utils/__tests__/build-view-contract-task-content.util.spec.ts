@@ -47,6 +47,16 @@ describe('buildViewContractTaskContent', () => {
     );
   });
 
+  it('should name the responsible that no longer exists before the missing triggers', () => {
+    expect(
+      build({ missingResponsible: 'Nightly sync', missingTriggers: ['sent'] }),
+    ).toEqual({
+      title:
+        'Completa el contrato de la vista «Pipeline»: el responsable «Nightly sync» ya no existe',
+      body: 'Vista «Pipeline» (view-id).\n\nEl responsable «Nightly sync» ya no existe.\n\nSin disparador activo para «sent».',
+    });
+  });
+
   it('should mention archiving in the title and the body when it is on', () => {
     expect(
       build({ missingItems: ['purpose'], archiveWarningDate: '2027-01-01' }),

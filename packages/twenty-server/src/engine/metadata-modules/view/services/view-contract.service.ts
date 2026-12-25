@@ -445,6 +445,7 @@ export class ViewContractService {
     view,
     contract,
     missingTriggers,
+    missingResponsible,
     now,
     isExpired = false,
     shouldDropSelectWarnings = false,
@@ -454,6 +455,7 @@ export class ViewContractService {
     view: FlatView;
     contract: ViewContractRow;
     missingTriggers: string[];
+    missingResponsible?: string;
     now: Date;
     isExpired?: boolean;
     isTransition: boolean;
@@ -512,6 +514,7 @@ export class ViewContractService {
           contract,
           missingItems,
           missingTriggers,
+          missingResponsible,
           selectWarnings,
           isArchivingEnabled:
             this.twentyConfigService.get('VIEW_CONTRACT_ARCHIVE_AFTER_DAYS') >
@@ -528,7 +531,8 @@ export class ViewContractService {
           contract.status === ViewContractStatus.VALID ||
           (contract.status === ViewContractStatus.INCOMPLETE &&
             missingItems.length === 0 &&
-            missingTriggers.length === 0);
+            missingTriggers.length === 0 &&
+            !isDefined(missingResponsible));
 
         return hasOnlyWarnings &&
           isDefined(expiryWarning) &&
@@ -844,6 +848,22 @@ export class ViewContractService {
         flatAgentMaps,
         findResponsibleIds,
       });
+  }
+
+  // Every workflow counts: a private one still exists
+  async loadMissingResponsibleFinder(
+    workspaceId: string,
+  ): Promise<
+    (responsible: ContractResponsible | null | undefined) => string | undefined
+  > {
+    const findResponsibleIds = await this.buildResponsibleFinder(workspaceId);
+
+    return (responsible) =>
+      isDefined(responsible) &&
+      responsible.type !== 'INTEGRATION' &&
+      findResponsibleIds(responsible).length === 0
+        ? responsible.reference
+        : undefined;
   }
 
   // A private workflow the caller cannot see gets the answer of one that does
