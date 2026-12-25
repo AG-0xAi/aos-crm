@@ -27,6 +27,9 @@ locals {
     SENTRY_FRONT_DSN                      = ""
     ENTERPRISE_KEY                        = ""
     ENTERPRISE_VALIDITY_TOKEN             = ""
+    # View contracts (CRM-070): no team view is archived until the founder
+    # turns it on. Without this the server default (14 days) applies.
+    VIEW_CONTRACT_ARCHIVE_AFTER_DAYS = "0"
     # Private S3 driver (s3.tf), task-role credentials only (no static
     # STORAGE_S3_ACCESS_KEY_ID/SECRET -- see that file's comment).
     STORAGE_TYPE      = "s3"
@@ -265,6 +268,7 @@ resource "aws_ecs_task_definition" "migrate" {
         for k, v in merge(local.privacy_env, local.captcha_env, {
           DISABLE_DB_MIGRATIONS          = "false"
           DISABLE_CRON_JOBS_REGISTRATION = "false"
+          MIGRATIONS_STRICT              = "true"
         }) : { name = k, value = v }
       ]
       secrets = local.app_secrets

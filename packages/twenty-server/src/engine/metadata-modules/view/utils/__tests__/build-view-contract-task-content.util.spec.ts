@@ -19,6 +19,7 @@ const build = (
     missingItems: [],
     missingTriggers: [],
     selectWarnings: [],
+    isArchivingEnabled: true,
     archiveWarningDate: null,
     isExpired: false,
     ...overrides,
@@ -45,6 +46,29 @@ describe('buildViewContractTaskContent', () => {
       `Vista «Pipeline» (view-id).\n\nSin disparador activo para «proposal sent».\n\n${WARNING}`,
     );
   });
+
+  it('should mention archiving in the title and the body when it is on', () => {
+    expect(
+      build({ missingItems: ['purpose'], archiveWarningDate: '2027-01-01' }),
+    ).toEqual({
+      title:
+        'Esta vista no tiene contrato: decláralo o se archivará («Pipeline»)',
+      body: 'Vista «Pipeline» (view-id).\n\nFalta por declarar: purpose.\n\nSi sigue así, la vista se archivará el 2027-01-01.',
+    });
+  });
+
+  it.each([{ missingItems: ['purpose'] }, { missingTriggers: ['sent'] }])(
+    'should not mention archiving when it is off: %j',
+    (missing) => {
+      const { title, body } = build({
+        ...missing,
+        isArchivingEnabled: false,
+        archiveWarningDate: '2027-01-01',
+      });
+
+      expect(`${title}\n${body}`).not.toMatch(/archiv/i);
+    },
+  );
 
   it.each([true, false])(
     'should ask to move or remove expiresOn when archived for being expired: %s',

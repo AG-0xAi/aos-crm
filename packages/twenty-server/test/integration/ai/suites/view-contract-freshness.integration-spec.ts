@@ -289,6 +289,25 @@ describe('View contract freshness (integration)', () => {
     );
   }, 120000);
 
+  it('leaves alone a team view someone made personal: no task names it, whatever it is called now', async () => {
+    const { id, viewName } = await createView('made personal');
+    const lastDataChange = await readLastDataChange(id);
+    const personalName = `${PREFIX} renamed while personal`;
+
+    await run('update_view', {
+      id,
+      visibility: 'UNLISTED',
+      name: personalName,
+    });
+
+    await job.handle({
+      now: new Date(lastDataChange + 8 * DAY_IN_MS + 60_000),
+    });
+
+    expect(await findTasks(personalName)).toEqual([]);
+    expect(await findTasks(viewName)).toEqual([]);
+  });
+
   describe('R1.1: data that stops changing', () => {
     it('marks the contract STALE with one task in each workspace, changes nothing on a second run, and goes back to VALID when the data changes', async () => {
       const { id, viewName } = await createView('stale');

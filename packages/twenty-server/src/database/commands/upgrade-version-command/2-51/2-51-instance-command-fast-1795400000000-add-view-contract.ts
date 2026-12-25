@@ -14,7 +14,8 @@ export class AddViewContractFastInstanceCommand implements FastInstanceCommand {
 
   public async down(queryRunner: QueryRunner): Promise<void> {
     // The backfill writes into the table dropped here, so it must run again
-    // after the next up, without leaving a second task per view
+    // after the next up, without leaving a second task per view. Its tasks go
+    // to the trash, not away: someone may have worked on them
     const markers: { workspaceId: string; value: string[] }[] =
       await queryRunner.query(
         `SELECT "workspaceId", "value" FROM "core"."keyValuePair"
@@ -28,7 +29,7 @@ export class AddViewContractFastInstanceCommand implements FastInstanceCommand {
       }
 
       await queryRunner.query(
-        `DELETE FROM "${getWorkspaceSchemaName(workspaceId)}"."task" WHERE "id" = ANY($1::uuid[])`,
+        `UPDATE "${getWorkspaceSchemaName(workspaceId)}"."task" SET "deletedAt" = now() WHERE "id" = ANY($1::uuid[]) AND "deletedAt" IS NULL`,
         [taskIds],
       );
     }
