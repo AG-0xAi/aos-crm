@@ -45,6 +45,12 @@ export const buildViewContractResponsibleSelectOptions = ({
 
   const { type, reference } = parseViewContractResponsibleKey(selectedKey);
 
+  // The server lists only the workflows the user can see
+  const unknownLabel =
+    type === ViewContractResponsibleType.WORKFLOW
+      ? t`You cannot see this workflow: it is private or no longer exists`
+      : t`No longer exists`;
+
   const knownResponsible = knownResponsibles.find(
     (option) => option.type === type && option.id === reference,
   );
@@ -54,7 +60,7 @@ export const buildViewContractResponsibleSelectOptions = ({
       ? toSelectOption(knownResponsible)
       : {
           value: selectedKey,
-          label: isValidUuid(reference) ? t`No longer exists` : reference,
+          label: isValidUuid(reference) ? unknownLabel : reference,
           contextualText: labelByType[type],
         },
     ...selectOptions,

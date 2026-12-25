@@ -1,3 +1,5 @@
+import { buildViewContract } from 'test/integration/ai/utils/build-view-contract.util';
+import { executeToolThroughMcp } from 'test/integration/ai/utils/execute-tool-through-mcp.util';
 import { createOneSelectFieldMetadataForIntegrationTests } from 'test/integration/metadata/suites/field-metadata/utils/create-one-select-field-metadata-for-integration-tests.util';
 import { createOneObjectMetadata } from 'test/integration/metadata/suites/object-metadata/utils/create-one-object-metadata.util';
 import { deleteOneObjectMetadata } from 'test/integration/metadata/suites/object-metadata/utils/delete-one-object-metadata.util';
@@ -12,12 +14,34 @@ import {
 import { createTestViewWithRestApi } from 'test/integration/rest/utils/view-rest-api.util';
 import { generateRecordName } from 'test/integration/utils/generate-record-name';
 import { assertViewStructure } from 'test/integration/utils/view-test.util';
-import { allowTeamViewsWithoutContract } from 'test/integration/twenty-config/utils/allow-team-views-without-contract.util';
-import { ViewOpenRecordIn, ViewType } from 'twenty-shared/types';
+import { jestExpectToBeDefined } from 'test/utils/jest-expect-to-be-defined.util.test';
+import {
+  ViewOpenRecordIn,
+  ViewType,
+  ViewVisibility,
+} from 'twenty-shared/types';
 
 import { type ViewDTO } from 'src/engine/metadata-modules/view/dtos/view.dto';
 
-allowTeamViewsWithoutContract();
+// REST takes no contract, so the team views come from the tool that does
+const createTeamView = async (name: string): Promise<{ id: string }> => {
+  const { result, error } = await executeToolThroughMcp<{ id: string }>({
+    toolName: 'upsert_complete_view',
+    toolArguments: {
+      objectNameSingular: 'testViewObject',
+      name,
+      icon: 'IconTable',
+      type: ViewType.TABLE,
+      contract: buildViewContract({ objectNameSingular: 'testViewObject' }),
+    },
+    token: APPLE_JANE_ADMIN_ACCESS_TOKEN,
+  });
+
+  expect(error).toBeUndefined();
+  jestExpectToBeDefined(result);
+
+  return result;
+};
 
 describe('View REST API', () => {
   let testObjectMetadataId: string;
@@ -113,6 +137,7 @@ describe('View REST API', () => {
         position: 0,
         isCompact: false,
         openRecordIn: ViewOpenRecordIn.SIDE_PANEL,
+        visibility: ViewVisibility.UNLISTED,
         objectMetadataId: testObjectMetadataId,
       });
 
@@ -140,6 +165,7 @@ describe('View REST API', () => {
         position: 1,
         isCompact: true,
         openRecordIn: ViewOpenRecordIn.SIDE_PANEL,
+        visibility: ViewVisibility.UNLISTED,
         objectMetadataId: testObjectMetadataId,
         mainGroupByFieldMetadataId: testSelectFieldMetadataId,
       });
@@ -159,16 +185,7 @@ describe('View REST API', () => {
   describe('GET /metadata/views/:id', () => {
     it('should return a view by id', async () => {
       const viewName = generateRecordName('Test View for Get');
-      const view = await createTestViewWithRestApi({
-        name: viewName,
-        icon: 'IconTable',
-        type: ViewType.TABLE,
-        key: null,
-        position: 0,
-        isCompact: false,
-        openRecordIn: ViewOpenRecordIn.SIDE_PANEL,
-        objectMetadataId: testObjectMetadataId,
-      });
+      const view = await createTeamView(viewName);
 
       testViewId = view.id;
 
@@ -200,16 +217,7 @@ describe('View REST API', () => {
   describe('PATCH /metadata/views/:id', () => {
     it('should update an existing view', async () => {
       const viewName = generateRecordName('Test View for Update');
-      const view = await createTestViewWithRestApi({
-        name: viewName,
-        icon: 'IconTable',
-        type: ViewType.TABLE,
-        key: null,
-        position: 0,
-        isCompact: false,
-        openRecordIn: ViewOpenRecordIn.SIDE_PANEL,
-        objectMetadataId: testObjectMetadataId,
-      });
+      const view = await createTeamView(viewName);
 
       testViewId = view.id;
 
@@ -260,16 +268,7 @@ describe('View REST API', () => {
   describe('DELETE /metadata/views/:id', () => {
     it('should delete an existing view', async () => {
       const viewName = generateRecordName('Test View for Delete');
-      const view = await createTestViewWithRestApi({
-        name: viewName,
-        icon: 'IconTable',
-        type: ViewType.TABLE,
-        key: null,
-        position: 0,
-        isCompact: false,
-        openRecordIn: ViewOpenRecordIn.SIDE_PANEL,
-        objectMetadataId: testObjectMetadataId,
-      });
+      const view = await createTeamView(viewName);
 
       testViewId = view.id;
 

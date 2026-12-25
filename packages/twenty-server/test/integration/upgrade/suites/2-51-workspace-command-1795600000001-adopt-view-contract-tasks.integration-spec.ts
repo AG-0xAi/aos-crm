@@ -9,11 +9,13 @@ import { updateOneOperationFactory } from 'test/integration/graphql/utils/update
 import { findManyObjectMetadata } from 'test/integration/metadata/suites/object-metadata/utils/find-many-object-metadata.util';
 import { createOneView } from 'test/integration/metadata/suites/view/utils/create-one-view.util';
 import { destroyOneView } from 'test/integration/metadata/suites/view/utils/destroy-one-view.util';
+import { updateOneView } from 'test/integration/metadata/suites/view/utils/update-one-view.util';
 import { allowTeamViewsWithoutContract } from 'test/integration/twenty-config/utils/allow-team-views-without-contract.util';
 import { createConfigVariable } from 'test/integration/twenty-config/utils/create-config-variable.util';
 import { deleteConfigVariable } from 'test/integration/twenty-config/utils/delete-config-variable.util';
 import { getAppProviderByClassName } from 'test/integration/utils/get-app-provider-by-class-name.util';
 import { jestExpectToBeDefined } from 'test/utils/jest-expect-to-be-defined.util.test';
+import { ViewVisibility } from 'twenty-shared/types';
 import { isDefined } from 'twenty-shared/utils';
 import { type DataSource } from 'typeorm';
 
@@ -28,6 +30,7 @@ import {
   SEED_APPLE_WORKSPACE_ID,
   SEED_YCOMBINATOR_WORKSPACE_ID,
 } from 'src/engine/workspace-manager/dev-seeder/core/constants/seeder-workspaces.constant';
+import { WORKSPACE_MEMBER_DATA_SEED_IDS } from 'src/engine/workspace-manager/dev-seeder/data/constants/workspace-member-data-seeds.constant';
 
 const PREFIX = `Adopt ${randomUUID().slice(0, 8)}`;
 const BACKFILL_TITLE = 'Esta vista no tiene contrato: decláralo o se archivará';
@@ -45,6 +48,7 @@ type TaskRecord = {
   status: string;
   createdAt: string;
   updatedAt: string;
+  assigneeId: string | null;
   bodyV2: { markdown: string | null } | null;
 };
 
@@ -60,7 +64,8 @@ const findTasks = async (viewName: string): Promise<TaskRecord[]> => {
     findManyOperationFactory({
       objectMetadataSingularName: 'task',
       objectMetadataPluralName: 'tasks',
-      gqlFields: 'id title status createdAt updatedAt bodyV2 { markdown }',
+      gqlFields:
+        'id title status assigneeId createdAt updatedAt bodyV2 { markdown }',
       filter: { title: { like: `%«${viewName}»%` } },
     }),
   );
@@ -455,6 +460,73 @@ describe('2-51 adoption of the view contract tasks (integration)', () => {
       ]);
     },
   );
+
+  it('links each of two views with the same name to the task of its own owner', async () => {
+    const mine = await createView('same name');
+    const { data } = await createOneView({
+      expectToFail: false,
+      input: {
+        name: mine.viewName,
+        icon: 'IconList',
+        objectMetadataId,
+        visibility: ViewVisibility.UNLISTED,
+      },
+      gqlFields: 'id',
+      token: APPLE_JONY_MEMBER_ACCESS_TOKEN,
+    });
+    const viewIdByOwnerId = {
+      [WORKSPACE_MEMBER_DATA_SEED_IDS.JANE]: mine.id,
+      [WORKSPACE_MEMBER_DATA_SEED_IDS.JONY]: data.createView.id,
+    };
+
+    createdViewIds.push(data.createView.id);
+    await updateOneView({
+      viewId: data.createView.id,
+      input: { id: data.createView.id, visibility: ViewVisibility.WORKSPACE },
+      expectToFail: false,
+    });
+    await backfillCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID));
+
+    const tasks = await findTasks(mine.viewName);
+
+    expect(tasks.map(({ assigneeId }) => assigneeId).sort()).toEqual(
+      Object.keys(viewIdByOwnerId).sort(),
+    );
+
+    // The newest task goes first, so one of the two orders crosses them
+    for (const newestTask of tasks) {
+      for (const { id } of tasks) {
+        await updateTask(id, {
+          createdAt: new Date(
+            Date.now() - (id === newestTask.id ? 0 : DAY_IN_MS),
+          ).toISOString(),
+        });
+      }
+
+      await runInstanceCommand('down');
+
+      for (let runCount = 0; runCount < 2; runCount++) {
+        await adoptCommand.runOnWorkspace(buildArgs(SEED_APPLE_WORKSPACE_ID));
+
+        // No endpoint returns the task of a contract
+        const links = await global.testDataSource.query(
+          `SELECT "viewId", "taskId" FROM "core"."viewContract"
+           WHERE "workspaceId" = $1 AND "viewId" = ANY($2)`,
+          [SEED_APPLE_WORKSPACE_ID, Object.values(viewIdByOwnerId)],
+        );
+
+        expect(links).toHaveLength(2);
+        expect(links).toEqual(
+          expect.arrayContaining(
+            tasks.map(({ id, assigneeId }) => ({
+              viewId: viewIdByOwnerId[assigneeId ?? ''],
+              taskId: id,
+            })),
+          ),
+        );
+      }
+    }
+  });
 
   it('stops mentioning archiving in a task that gave the date once the variable is 0', async () => {
     const { viewName } = await createView('no longer archived');

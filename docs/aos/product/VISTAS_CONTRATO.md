@@ -13,7 +13,7 @@ A team view (visibility `WORKSPACE`) carries a contract that says what it is for
 | `responsible` | yes | `type` (`AGENT`, `SKILL` or `WORKFLOW`) and `reference`, an id or a name |
 | `ownerWorkspaceMemberId` | only without a user | Workspace member who answers for the view. By default, the member who sends the contract. An API key or an app has no member, so it must name one |
 | `expectedFreshnessDays` | no, default 7 | Days without data changes after which the view is stale |
-| `expiresOn` | no | Expiry date, `YYYY-MM-DD` |
+| `expiresOn` | no | Last day the view is shared, `YYYY-MM-DD`. The owner gets a task three days before |
 
 The server sets `status`, `lastReviewedAt` (each time the contract is saved) and `lastDataChangeAt` (empty until delivery 3).
 
@@ -25,7 +25,7 @@ A view that already is `WORKSPACE` can be edited without a contract, whatever th
 
 **Who owns it.** A contract without an owner belongs to the member who sends it. Saving a contract replaces the whole of it, so send the current owner again to keep it.
 
-**What is checked.** Every field named exists on the view's object, the owner is a member of the workspace, and the agents, skills and workflows named exist. Otherwise the write fails with `INVALID_VIEW_DATA` and nothing is written. The interface shows the first item refused, in the language of the user.
+**What is checked.** Every field named exists on the view's object, the owner is a member of the workspace, and the agents, skills and workflows named exist. Otherwise the write fails with `INVALID_VIEW_DATA` and nothing is written. A private workflow the caller cannot see gets the same answer as one that does not exist, also when the saved contract already named it: whoever edits that contract has to choose another one. The interface shows the first item refused, in the language of the user.
 
 **Triggers.** Each event needs one of these:
 
@@ -55,7 +55,10 @@ Choosing «Equipo» in the visibility of a personal view opens the contract form
 - The form asks for the source of every visible field and starts with none chosen. It also asks who maintains the view (`responsible`), because the server requires it.
 - The owner starts as the current member. An owner who is no longer a member counts as missing, so another one has to be chosen.
 - An agent, workflow or skill that can no longer be chosen still shows its name if the contract uses it: one without an active trigger, an inactive skill, or a system agent or workflow.
-- The form can be closed at any time, also while it loads or when it could not be loaded.
+- A workflow the user cannot see shows «No puedes ver este flujo: es privado o ya no existe», without its name when the contract keeps its id.
+- The form can be closed at any time, also while it loads or when it could not be loaded, with the close button or with Escape. A press outside does not close it, so nothing written is lost. The focus goes back to the button that opened it, or to «Opciones» when it was opened from that menu.
+- Next to «Caduca el», the form says that the view is shared until that date, included, and that the owner gets a task three days before.
+- If the server cannot be reached when saving, the form says so and keeps what was written.
 - Only agents and workflows with an active trigger can be picked for an event, plus «Integración».
 - Before saving, the form asks the server which events have no active trigger, with the rules of the save. If there are any, it says that the contract will be Incomplete and who gets the task. If the check fails, it says so and still lets the user save.
 - A new view starts personal, even when it is created from a team view. Before, it copied the visibility of that view.
@@ -209,7 +212,9 @@ Saving a contract gives `VALID` or `INCOMPLETE`, as before. `STALE` only comes f
 **Archiving.** The check archives:
 
 - a contract that has been `INCOMPLETE` for more than `VIEW_CONTRACT_ARCHIVE_AFTER_DAYS` days (default 14, `0` disables it), counted in UTC days from when it became `INCOMPLETE`. Saving it still `INCOMPLETE` does not restart the count. From three days before, its open task says the date;
-- a contract whose `expiresOn` has passed, whatever the variable says.
+- a contract whose `expiresOn` has passed, whatever the variable says. The view is shared until the end of that day (UTC) and the check of the next day withdraws it.
+
+**Expiry warning.** From three days before `expiresOn`, whatever the variable says, the daily check writes the date in the task of the contract, and creates that task if there is none open. It says it once per date: a task the owner finishes is not created again. Saving the contract with a later date, or none, closes the task. Saving it with the same date leaves the task open. A contract saved with less than three days left gets the task in the next daily check, so one that expires the same day gets no warning.
 
 The view becomes `UNLISTED` and is not deleted. Only its creator can see an unlisted view, so the owner of the contract becomes its creator. A standard view that someone gave a contract is archived too.
 
@@ -219,7 +224,7 @@ The view becomes `UNLISTED` and is not deleted. Only its creator can see an unli
 
 **Before deploying.** The contracts written by the 2a backfill are archived 14 days after they became `INCOMPLETE`, that is, 14 days after the 2a deploy unless someone declares them. If this delivery is deployed later than that, the first check archives them at once, without the three days of warning. To avoid it, set `VIEW_CONTRACT_ARCHIVE_AFTER_DAYS` to `0` or a higher number first.
 
-**Upgrade.** The 2.51 step `1795600000001` adds the columns to `core."viewContract"` and links each `INCOMPLETE` contract to its open task, once. Tasks written by a save are found by their body line. Those of the backfill have no body, so they are found by their exact title, with or without «o se archivará», and one whose view was renamed since is not linked. If a contract had several open tasks, the newest is linked and the others stay open. A linked task is not rewritten, so the notes of its owner stay, until there is something it does not say yet: other events without a trigger, or the archive date. `down()` of `AddViewContractTaskFastInstanceCommand` drops the columns.
+**Upgrade.** The 2.51 step `1795600000001` adds the columns to `core."viewContract"` and links each `INCOMPLETE` contract to its open task, once. Tasks written by a save are found by their body line. Those of the backfill have no body, so they are found by their exact title, with or without «o se archivará», and one whose view was renamed since is not linked. If two views share a name, each contract takes the task assigned to its owner. If a contract had several open tasks, the newest is linked and the others stay open. A linked task is not rewritten, so the notes of its owner stay, until there is something it does not say yet: other events without a trigger, or the archive date. `down()` of `AddViewContractTaskFastInstanceCommand` drops the columns.
 
 ## Not in this delivery
 

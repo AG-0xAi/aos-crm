@@ -121,6 +121,28 @@ describe('useSaveViewContract', () => {
   });
 });
 
+describe('saving a contract without a GraphQL answer', () => {
+  it.each([
+    {
+      error: new TypeError('Failed to fetch'),
+      message:
+        'Could not reach the server. Check your connection and try again.',
+    },
+    {
+      error: new Error('Response not successful: Received status code 500'),
+      message: 'Response not successful: Received status code 500',
+    },
+  ])('shows "$message"', async ({ error, message }) => {
+    const { result, onSaved } = renderSave({ error });
+
+    await act(() => result.current.saveViewContract(contract));
+
+    expect(result.current.saveErrorMessage).toBe(message);
+    expect(result.current.visibility).toBe(ViewVisibility.UNLISTED);
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+});
+
 describe('editing a team view without a contract', () => {
   it('saves the edit without opening the contract form', async () => {
     const variables = { id: personalView.id, input: { name: 'Renamed' } };

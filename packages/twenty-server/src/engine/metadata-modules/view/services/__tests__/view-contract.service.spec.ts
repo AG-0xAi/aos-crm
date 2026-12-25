@@ -5,6 +5,7 @@ import { AutomatedTriggerType } from 'src/engine/core-modules/workflow/enums/aut
 import { ViewContractStatus } from 'src/engine/metadata-modules/view/enums/view-contract-status.enum';
 import { ViewExceptionCode } from 'src/engine/metadata-modules/view/exceptions/view.exception';
 import { ViewContractService } from 'src/engine/metadata-modules/view/services/view-contract.service';
+import { type ViewContractRow } from 'src/engine/metadata-modules/view/types/view-contract-row.type';
 import { type ViewContractInput } from 'src/engine/metadata-modules/view/types/view-contract-input.type';
 
 const workspaceId = 'workspace-id';
@@ -174,6 +175,11 @@ const setUp = ({
       { id: 'event-workflow', name: 'On company', workspaceWorkflowId: null },
       { id: 'cron-workflow', name: 'Daily', workspaceWorkflowId: 'legacy-id' },
       { id: 'draft-workflow', name: 'Draft', workspaceWorkflowId: null },
+      {
+        id: 'private-workflow',
+        name: 'Someone else',
+        workspaceWorkflowId: null,
+      },
     ] as never),
     workflowAutomatedTriggerMaps: {
       byWorkflowId: {
@@ -204,6 +210,14 @@ const setUp = ({
         }),
     } as never,
     { get: jest.fn().mockReturnValue(14) } as never,
+    {
+      getRepository: () => ({
+        find: async () =>
+          ['event-workflow', 'cron-workflow', 'draft-workflow'].map((id) => ({
+            id,
+          })),
+      }),
+    } as never,
   );
 
   return {
@@ -622,6 +636,30 @@ describe('ViewContractService', () => {
       expect(insert.mock.calls[0][0]).not.toHaveProperty('status');
     });
 
+    it('should answer the same for a workflow the caller cannot see and one that does not exist', async () => {
+      const { service } = setUp();
+      const save = (reference: string) =>
+        service.validateAndUpsert(
+          'team-view',
+          {
+            ...contract,
+            responsible: { type: 'WORKFLOW', reference },
+          } as ViewContractInput,
+          { workspaceId },
+        );
+
+      await expect(save('Someone else')).rejects.toMatchObject({
+        code: ViewExceptionCode.INVALID_VIEW_DATA,
+        message:
+          'The view contract is not valid: workflow "Someone else" does not exist',
+      });
+      await expect(save('Missing')).rejects.toMatchObject({
+        code: ViewExceptionCode.INVALID_VIEW_DATA,
+        message:
+          'The view contract is not valid: workflow "Missing" does not exist',
+      });
+    });
+
     describe('the task of the contract', () => {
       const save = (
         service: ViewContractService,
@@ -762,6 +800,104 @@ describe('ViewContractService', () => {
           expect(insert).toHaveBeenCalledTimes(1);
         },
       );
+    });
+  });
+
+  describe('the warning that a contract is about to expire', () => {
+    const warnedOn = new Date('2027-01-07T04:00:00.000Z');
+    const expiringContract = {
+      ...contract,
+      viewId: 'team-view',
+      status: ViewContractStatus.VALID,
+      expiresOn: '2027-01-10',
+      taskId: null,
+      taskBody: null,
+      selectWarnings: [],
+    } as unknown as ViewContractRow;
+    const { service: warningService } = setUp();
+    const warning = warningService.findNewExpiryWarning(
+      expiringContract,
+      warnedOn,
+    ) as string;
+    const warnedContract = {
+      ...expiringContract,
+      taskId: 'task-id',
+      taskBody: warning,
+      selectWarnings: ['Han cambiado las opciones.', warning],
+    };
+
+    const saveAsValid = async (contractToSave: ViewContractRow) => {
+      const { service, update, insert } = setUp({
+        taskStatuses: ['TODO', 'DONE'],
+      });
+
+      await service.syncTask({
+        transactionScope: {
+          workspaceId,
+          executeRawQuery: jest.fn(),
+          getRepository: () => ({
+            findOneBy: async () => ({ id: 'task-id', status: 'TODO' }),
+            insert,
+            update,
+          }),
+        } as never,
+        view: buildView('team-view') as never,
+        contract: contractToSave,
+        missingTriggers: [],
+        isTransition: false,
+        shouldDropSelectWarnings: true,
+        closingReason: 'el contrato se ha guardado completo',
+        now: warnedOn,
+      });
+
+      return update.mock.calls;
+    };
+
+    it('should start three days before and name the date', () => {
+      expect(warning).toContain('caduca el 2027-01-10');
+      expect(
+        warningService.findNewExpiryWarning(
+          expiringContract,
+          new Date('2027-01-06T23:59:00.000Z'),
+        ),
+      ).toBeUndefined();
+    });
+
+    it.each([
+      { title: 'already given', overrides: { taskBody: warning } },
+      { title: 'without a date', overrides: { expiresOn: null } },
+      {
+        title: 'archived',
+        overrides: { status: ViewContractStatus.ARCHIVED },
+      },
+    ])('should not be given when $title', ({ overrides }) => {
+      expect(
+        warningService.findNewExpiryWarning(
+          { ...expiringContract, ...overrides },
+          warnedOn,
+        ),
+      ).toBeUndefined();
+    });
+
+    it('should stay in the open task when the contract is saved with the same date', async () => {
+      expect(await saveAsValid(warnedContract)).toEqual([
+        [
+          'task-id',
+          {
+            title:
+              'La vista «Pipeline» dejará de estar compartida: su contrato caduca el 2027-01-10',
+            bodyV2: expect.objectContaining({
+              markdown: expect.not.stringContaining('opciones'),
+            }),
+          },
+        ],
+      ]);
+    });
+
+    it('should close the task when the contract is saved with a later date', async () => {
+      expect(
+        await saveAsValid({ ...warnedContract, expiresOn: '2027-06-30' }),
+      ).toEqual([['task-id', expect.objectContaining({ status: 'DONE' })]]);
     });
   });
 });

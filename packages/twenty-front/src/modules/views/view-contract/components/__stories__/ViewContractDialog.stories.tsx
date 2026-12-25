@@ -55,3 +55,24 @@ export const LoadErrorCanBeClosed: Story = {
     await waitFor(() => expect(dialog).not.toBeInTheDocument());
   },
 };
+
+export const EscapeReturnsFocusToTheOpener: Story = {
+  parameters: LoadErrorCanBeClosed.parameters,
+  play: async ({ canvasElement }) => {
+    const body = within(canvasElement.ownerDocument.body);
+    const opener = body.getByRole('button', { name: 'Open contract' });
+
+    await userEvent.click(opener);
+
+    const dialog = await body.findByRole('dialog', { name: 'View contract' });
+
+    await waitFor(() =>
+      expect(dialog).toContainElement(
+        dialog.ownerDocument.activeElement as HTMLElement,
+      ),
+    );
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    await waitFor(() => expect(opener).toHaveFocus());
+  },
+};
