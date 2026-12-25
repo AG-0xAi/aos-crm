@@ -49,7 +49,10 @@ describe('buildViewContractTaskContent', () => {
 
   it('should name the responsible that no longer exists before the missing triggers', () => {
     expect(
-      build({ missingResponsible: 'Nightly sync', missingTriggers: ['sent'] }),
+      build({
+        missingResponsible: 'el responsable «Nightly sync»',
+        missingTriggers: ['sent'],
+      }),
     ).toEqual({
       title:
         'Completa el contrato de la vista «Pipeline»: el responsable «Nightly sync» ya no existe',

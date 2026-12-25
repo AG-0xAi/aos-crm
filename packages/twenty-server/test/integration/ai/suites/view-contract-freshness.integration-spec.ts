@@ -671,16 +671,15 @@ describe('View contract freshness (integration)', () => {
       return view;
     };
 
-    const openTaskNaming = (viewName: string, reference: string) => ({
+    // Everybody reads tasks, and the workflow can have been private
+    const openTaskWithoutTheName = (viewName: string, reference: string) => ({
       id: expect.any(String),
-      title: `Completa el contrato de la vista «${viewName}»: el responsable «${reference}» ya no existe`,
+      title: `Completa el contrato de la vista «${viewName}»: el flujo de trabajo responsable ya no existe`,
       status: OPEN_STATUS,
       assigneeId: WORKSPACE_MEMBER_DATA_SEED_IDS.JANE,
       updatedAt: expect.any(String),
       bodyV2: {
-        markdown: expect.stringContaining(
-          `El responsable «${reference}» ya no existe.`,
-        ),
+        markdown: expect.not.stringContaining(reference),
       },
     });
 
@@ -699,7 +698,7 @@ describe('View contract freshness (integration)', () => {
 
       const tasks = await findTasks(viewName);
 
-      expect(tasks).toEqual([openTaskNaming(viewName, workflowName)]);
+      expect(tasks).toEqual([openTaskWithoutTheName(viewName, workflowName)]);
 
       await job.handle({ now: new Date(Date.now() + DAY_IN_MS) });
 
@@ -732,7 +731,7 @@ describe('View contract freshness (integration)', () => {
 
       const tasks = await findTasks(viewName);
 
-      expect(tasks).toEqual([openTaskNaming(viewName, workflowName)]);
+      expect(tasks).toEqual([openTaskWithoutTheName(viewName, workflowName)]);
 
       await createWorkflow(workflowName);
       await job.handle();
@@ -763,7 +762,7 @@ describe('View contract freshness (integration)', () => {
 
       expect((await readContract(id)).status).toBe('INCOMPLETE');
       expect(await findTasks(viewName)).toEqual([
-        openTaskNaming(viewName, coreWorkflowId),
+        openTaskWithoutTheName(viewName, coreWorkflowId),
       ]);
     });
 

@@ -199,7 +199,7 @@ Delivery 3. It replaces three things said above: the status no longer waits for 
 
 Saving a contract gives `VALID` or `INCOMPLETE`, as before. `STALE` only comes from the daily check.
 
-**Missing responsible.** The check looks for the agent, skill or workflow named in the `responsible` of the contract, by id or by name, so a deletion or a rename is noticed. Every workflow counts: one that is private to another member still exists. `INTEGRATION` is accepted as declared. The task names the missing responsible, and closes on the first check that finds it again. Saving does not change: an unchanged workflow name is accepted without looking it up, so it can give `VALID` until the next check.
+**Missing responsible.** The check looks for the agent, skill or workflow named in the `responsible` of the contract, by id or by name, so a deletion or a rename is noticed. Every workflow counts: one that is private to another member still exists. `INTEGRATION` is accepted as declared. The task names a missing agent or skill, but not a workflow: it can have been private, and people without `VIEWS` read tasks. It closes on the first check that finds the responsible again. Saving does not change: an unchanged workflow name is accepted without looking it up, so it can give `VALID` until the next check.
 
 **One task per contract.** The contract keeps the id of its task (`taskId`).
 

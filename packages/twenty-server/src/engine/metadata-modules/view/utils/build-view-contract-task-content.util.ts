@@ -1,4 +1,4 @@
-import { assertUnreachable, isDefined } from 'twenty-shared/utils';
+import { assertUnreachable, capitalize, isDefined } from 'twenty-shared/utils';
 
 import { ViewContractStatus } from 'src/engine/metadata-modules/view/enums/view-contract-status.enum';
 import { type ViewContractRow } from 'src/engine/metadata-modules/view/types/view-contract-row.type';
@@ -82,14 +82,14 @@ const buildStatusContent = ({
       }
 
       const problem = isDefined(missingResponsible)
-        ? `el responsable «${missingResponsible}» ya no existe`
+        ? `${missingResponsible} ya no existe`
         : `sin disparador activo para ${missingTriggers.join(', ')}`;
 
       return {
         title: `Completa el contrato de la vista «${view.name}»: ${problem}`,
         lines: [
           ...(isDefined(missingResponsible)
-            ? [`El responsable «${missingResponsible}» ya no existe.`]
+            ? [`${capitalize(missingResponsible)} ya no existe.`]
             : []),
           ...(missingTriggers.length > 0
             ? [`Sin disparador activo para ${quote(missingTriggers)}.`]

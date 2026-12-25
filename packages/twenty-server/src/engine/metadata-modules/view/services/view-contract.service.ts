@@ -850,7 +850,8 @@ export class ViewContractService {
       });
   }
 
-  // Every workflow counts: a private one still exists
+  // Every workflow counts: a private one still exists. The task does not name a
+  // workflow: it can have been private, and people without VIEWS read tasks
   async loadMissingResponsibleFinder(
     workspaceId: string,
   ): Promise<
@@ -862,7 +863,9 @@ export class ViewContractService {
       isDefined(responsible) &&
       responsible.type !== 'INTEGRATION' &&
       findResponsibleIds(responsible).length === 0
-        ? responsible.reference
+        ? responsible.type === 'WORKFLOW'
+          ? 'el flujo de trabajo responsable'
+          : `el responsable «${responsible.reference}»`
         : undefined;
   }
 
