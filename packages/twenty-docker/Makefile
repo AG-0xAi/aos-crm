@@ -21,10 +21,10 @@ prod-build:
 	@cd ../.. && docker build --target twenty -f ./packages/twenty-docker/twenty/Dockerfile --platform $(PLATFORM) --tag twenty:$(TAG) . && cd -
 
 prod-run:
-	@docker run -d -p 3000:3000 --name twenty twenty:$(TAG)
+	@docker run -d $(AOS_DOCKER_LABELS) -p 3000:3000 --name twenty twenty:$(TAG)
 
 prod-postgres-run:
-	@docker run -d -p 5432:5432 -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres --name twenty-postgres twenty-postgres:$(TAG)
+	@docker run -d $(AOS_DOCKER_LABELS) -p 5432:5432 -e POSTGRES_USER=postgres -e POSTGRES_PASSWORD=postgres --name twenty-postgres twenty-postgres:$(TAG)
 
 # =============================================================================
 # Local Development Services
@@ -35,7 +35,7 @@ ensure-docker-network:
 	docker network inspect $(DOCKER_NETWORK) >/dev/null 2>&1 || docker network create $(DOCKER_NETWORK)
 
 postgres-on-docker: ensure-docker-network
-	docker run -d --network $(DOCKER_NETWORK) \
+	docker run -d $(AOS_DOCKER_LABELS) --network $(DOCKER_NETWORK) \
 	--name twenty_pg \
 	-e POSTGRES_USER=postgres \
 	-e POSTGRES_PASSWORD=postgres \
@@ -53,13 +53,13 @@ postgres-on-docker: ensure-docker-network
 		-c "CREATE DATABASE \"test\" WITH OWNER postgres;"
 
 redis-on-docker: ensure-docker-network
-	docker run -d --network $(DOCKER_NETWORK) --name twenty_redis -p 6379:6379 redis/redis-stack-server:latest
+	docker run -d $(AOS_DOCKER_LABELS) --network $(DOCKER_NETWORK) --name twenty_redis -p 6379:6379 redis/redis-stack-server:latest
 
 clickhouse-on-docker: ensure-docker-network
-	docker run -d --network $(DOCKER_NETWORK) --name twenty_clickhouse -p 8123:8123 -p 9000:9000 -e CLICKHOUSE_PASSWORD=devPassword clickhouse/clickhouse-server:latest \
+	docker run -d $(AOS_DOCKER_LABELS) --network $(DOCKER_NETWORK) --name twenty_clickhouse -p 8123:8123 -p 9000:9000 -e CLICKHOUSE_PASSWORD=devPassword clickhouse/clickhouse-server:latest \
 
 grafana-on-docker: ensure-docker-network
-	docker run -d --network $(DOCKER_NETWORK) \
+	docker run -d $(AOS_DOCKER_LABELS) --network $(DOCKER_NETWORK) \
 	--name twenty_grafana \
 	-p 4000:3000 \
 	-e GF_SECURITY_ADMIN_USER=admin \
@@ -69,7 +69,7 @@ grafana-on-docker: ensure-docker-network
 	grafana/grafana-oss:latest
 
 opentelemetry-collector-on-docker: ensure-docker-network
-	docker run -d --network $(DOCKER_NETWORK) \
+	docker run -d $(AOS_DOCKER_LABELS) --network $(DOCKER_NETWORK) \
 	--name twenty_otlp_collector \
 	-p 4317:4317 \
 	-p 4318:4318 \
